@@ -1,11 +1,11 @@
 SHELL := bash
 .DEFAULT_GOAL := help
-.PHONY: help check lint text facts fmt vet test up facts-live down
+.PHONY: help check lint text healthy facts fmt vet test up facts-live down
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /\t/' | expand -t 14
 
-check: lint text facts fmt vet test ## Every cheap check, no cluster needed (CI runs this)
+check: lint text healthy facts fmt vet test ## Every cheap check, no cluster needed (CI runs this)
 
 lint: ## shellcheck all shell scripts
 	@scripts/get-tools.sh shellcheck
@@ -13,6 +13,9 @@ lint: ## shellcheck all shell scripts
 
 text: ## No em dashes, home paths, email addresses or tokens
 	scripts/check-text.sh
+
+healthy: ## Try the health check of the test bed on made-up answers
+	bed/healthy_test.sh
 
 facts: ## Count the rules in the pinned chart and compare with bed/facts.txt
 	bed/facts.sh

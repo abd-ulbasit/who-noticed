@@ -14,8 +14,9 @@ keeps a notebook of predictions and explanations.
 `noticed`, the one program, has its four commands (`record`, `replay`, `score`, `table`). None is built yet: each
 says so and exits with status 2.
 
-The test bed: a three-node kind cluster with `kube-prometheus-stack` at a pinned version.
-One node is only for the monitoring, and Prometheus is read through a port on it, `127.0.0.1:30090`.
+The test bed: a three-node kind cluster with `kube-prometheus-stack` at a pinned version, and a CronJob that
+starts a short Pod every 2 minutes. One node is only for the monitoring, and Prometheus is read through a port
+on it, `127.0.0.1:30090`. Its admin API is on, so that a snapshot of its data can be made.
 
 You need macOS on Apple silicon or Linux on x86-64, a running Docker, `make`, `curl`, `tar`,
 `diff` and `shasum`.
@@ -26,9 +27,9 @@ says otherwise. Other tools are downloaded into `.tools/` at pinned versions and
 | Command | What it does |
 |---|---|
 | `make help` | Lists the targets |
-| `make check` | Shell lint, text check, rule counts, and Go format, vet, tests and coverage. No cluster |
+| `make check` | Shell lint, text check, the health check on made-up answers, rule counts, and Go format, vet, tests and coverage. No cluster |
 | `make facts` | Compares the rule counts and a digest of the rules in the chart with [bed/facts.txt](bed/facts.txt) |
-| `make up` | Creates the cluster and waits until nodes and Pods are ready, targets are up, and no alert but `Watchdog` is pending or firing |
+| `make up` | Creates the cluster and waits until [bed/healthy.sh](bed/healthy.sh) finds nothing wrong: nodes and Pods ready, targets up, the CronJob has succeeded, and no alert but `Watchdog` is pending or firing |
 | `make facts-live` | The same, and compares each rule in the running Prometheus with the chart's |
 | `make down` | Deletes the cluster |
 

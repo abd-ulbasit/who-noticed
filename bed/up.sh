@@ -32,51 +32,11 @@ kind create cluster --name "$CLUSTER" --config "$root/bed/kind.yaml" --wait 3m
 kubectl taint nodes --selector who-noticed/role=monitoring who-noticed/role=monitoring:NoSchedule
 helm install "$RELEASE" "$chart_file" --namespace "$NAMESPACE" --create-namespace \
   --values "$root/bed/values.yaml" --timeout 10m
+kubectl apply -f "$root/bed/workload.yaml"
 
-# Print one line for each reason the test bed is not healthy yet. No output means healthy.
-problems() {
-  local targets alerts='' monitors cluster
-  if ! targets=$(prom 'targets?state=active' 2>&1) || ! alerts=$(prom alerts 2>&1); then
-    echo "Prometheus does not answer: ${alerts:-$targets}"
-    return
-  fi
-  if ! monitors=$(kubectl --namespace "$NAMESPACE" get servicemonitors -o json) ||
-    ! cluster=$(kubectl get nodes,pods,deployments,statefulsets,daemonsets --all-namespaces -o json); then
-    echo "the Kubernetes API does not answer"
-    return
-  fi
-  # Sent through a pipe: Linux refuses an argument longer than 128 KiB, and the cluster's state is longer.
-  printf '%s\n' "$targets" "$alerts" "$monitors" "$cluster" | jq -rn '
-    input as $t | input as $a | input as $m | input as $c |
-    def ready: any(.status.conditions[]?; .type == "Ready" and .status == "True");
-    [$c.items[] | select(.kind == "Node")] as $nodes
-    |
-    $t.data.activeTargets as $targets
-    | ($targets[] | select(.health != "up") | "target down: \(.scrapePool) \(.lastError)"),
-      # A part that cannot be found has no target at all, so "all up" alone would miss it.
-      ($m.items[].metadata.name as $name
-        | select(all($targets[]; .scrapePool | contains("/" + $name + "/") | not))
-        | "no target for ServiceMonitor \($name)"),
-      # A pending alert is a problem already there, which a fault would get the blame for.
-      ($a.data.alerts[] | select(.labels.alertname != "Watchdog")
-        | "alert \(.state): \(.labels.alertname)"),
-      ($nodes[] | select(ready | not) | "node not ready: \(.metadata.name)"),
-      ($c.items[] | select(.kind == "Pod" and .status.phase != "Succeeded" and (ready | not))
-        | "pod not ready: \(.metadata.namespace)/\(.metadata.name)"),
-      ($c.items[] | select(.kind == "Deployment" or .kind == "StatefulSet")
-        | select((.status.readyReplicas // 0) != .spec.replicas)
-        | "\(.kind) not ready: \(.metadata.namespace)/\(.metadata.name)"),
-      # Every DaemonSet here belongs on every node. Its own "desired" number shrinks
-      # when it is limited to some nodes, so compare with the number of nodes.
-      ($c.items[] | select(.kind == "DaemonSet" and (.status.numberReady // 0) != ($nodes | length))
-        | "DaemonSet not ready on every node: \(.metadata.namespace)/\(.metadata.name)"),
-      (select(all($a.data.alerts[]; .labels.alertname != "Watchdog" or .state != "firing"))
-        | "Watchdog is not firing")'
-}
-
-echo "waiting up to ${UP_TIMEOUT}s for all Pods ready, all targets up and no alert but Watchdog"
+echo "waiting up to ${UP_TIMEOUT}s for bed/healthy.sh to find nothing wrong"
 deadline=$((SECONDS + UP_TIMEOUT))
-until left=$(problems) && [[ -z $left ]]; do
+until left=$("$root/bed/healthy.sh"); do
   if ((SECONDS >= deadline)); then
     printf 'timed out after %ss. Still wrong:\n%s\n' "$UP_TIMEOUT" "$left" >&2
     exit 1
