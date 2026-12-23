@@ -36,22 +36,35 @@ func TestReadRules(t *testing.T) {
 	}
 }
 
-const reply = `{"status":"success","data":{"groups":[{"file":"f","name":"g","rules":[{"type":"recording","name":"r","query":"up"}]}]}}`
+// Two groups with two rules each. The cases break the last one, so that a check
+// which stops early shows.
+const reply = `{"status":"success","data":{"groups":[` +
+	`{"file":"f","name":"g","rules":[{"type":"recording","name":"r","query":"up"},{"type":"alerting","name":"a","query":"up"}]},` +
+	`{"file":"f2","name":"g2","rules":[{"type":"recording","name":"r2","query":"up2"},{"type":"alerting","name":"b","query":"up3"}]}]}}`
 
 func TestReadRulesRefuses(t *testing.T) {
 	if _, err := readRules(reply); err != nil {
 		t.Fatalf("the reply that the cases change is refused: %v", err)
 	}
-	change := func(old, new string) string { return strings.Replace(reply, old, new, 1) }
+	// change changes the last place that has old.
+	change := func(old, new string) string {
+		at := strings.LastIndex(reply, old)
+		return reply[:at] + new + reply[at+len(old):]
+	}
+	const list = `,"rules":[{"type":"recording","name":"r2","query":"up2"},{"type":"alerting","name":"b","query":"up3"}]`
 	tests := []struct{ name, text, want string }{
 		{"the query failed", change("success", "error"), `status "error"`},
 		{"no data", `{"status":"success"}`, "JSON"},
 		{"no groups", `{"status":"success","data":{}}`, "no rule groups"},
-		{"no file", change(`"file":"f",`, ""), "no file or no name"},
-		{"no group name", change(`"name":"g",`, ""), "no file or no name"},
-		{"no rule name", change(`"name":"r",`, ""), "no name or no query"},
-		{"no query", change(`,"query":"up"`, ""), "no name or no query"},
-		{"no kind", change(`"type":"recording",`, ""), `type ""`},
+		{"no file", change(`"file":"f2",`, ""), "no file or no name"},
+		{"no group name", change(`"name":"g2",`, ""), "no file or no name"},
+		{"no list of rules", change(list, ""), "no list of rules"},
+		{"null for the list of rules", change(list, `,"rules":null`), "no list of rules"},
+		{"list of rules misspelt", change(`"rules"`, `"rulez"`), "no list of rules"},
+		{"no rule name", change(`"name":"b",`, ""), "no name or no query"},
+		{"no query", change(`,"query":"up3"`, ""), "no name or no query"},
+		{"no kind", change(`"type":"alerting",`, ""), `type ""`},
+		{"another kind", change(`"alerting"`, `"other"`), `type "other"`},
 		{"text after it", reply + "{}", "after top-level value"},
 		{"not JSON", "no", "invalid character"},
 	}
@@ -60,6 +73,14 @@ func TestReadRulesRefuses(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: error %v, want one with %q", test.name, err, test.want)
 		}
+	}
+}
+
+// A rule file may have a group without rules. Its list is empty, not missing.
+func TestReadRulesTakesAGroupWithAnEmptyList(t *testing.T) {
+	_, err := readRules(`{"status":"success","data":{"groups":[{"file":"f","name":"g","rules":[]}]}}`)
+	if err != nil {
+		t.Error(err)
 	}
 }
 

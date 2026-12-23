@@ -1,0 +1,136 @@
+[
+  {
+    "format": 0,
+    "recording": "",
+    "fault": "",
+    "set": {
+      "name": "",
+      "sha256": ""
+    },
+    "quiet_used": null,
+    "quiet_refused": null,
+    "scored": false,
+    "problems": null,
+    "verdict": "",
+    "earned_by": null,
+    "verdict_if_pending_counted": "",
+    "unjudged_match": null,
+    "target_changed": false,
+    "any_critical_seconds": null,
+    "compared": 0,
+    "new": null,
+    "left_out": null,
+    "cannot_be_judged": null,
+    "notes": null
+  },
+  {
+    "format": 0,
+    "recording": "",
+    "fault": "",
+    "set": {
+      "name": "",
+      "sha256": ""
+    },
+    "quiet_used": null,
+    "quiet_refused": [
+      {
+        "id": "",
+        "reasons": null
+      }
+    ],
+    "scored": false,
+    "problems": [
+      {
+        "kind": "",
+        "text": ""
+      }
+    ],
+    "verdict": "",
+    "earned_by": {
+      "alert": "",
+      "rule": "",
+      "severity": "",
+      "seconds": 0,
+      "labels": null,
+      "matched": ""
+    },
+    "verdict_if_pending_counted": "",
+    "unjudged_match": null,
+    "target_changed": false,
+    "any_critical_seconds": null,
+    "compared": 0,
+    "new": [
+      {
+        "rule": "",
+        "labels": null,
+        "seconds": 0,
+        "severity": "",
+        "is": "",
+        "pending_in_quiet_run": false
+      }
+    ],
+    "left_out": [
+      {
+        "rule": "",
+        "labels": null,
+        "seconds": 0,
+        "why": ""
+      }
+    ],
+    "cannot_be_judged": [
+      {
+        "rule": "",
+        "alert": "",
+        "fired": false,
+        "why": null
+      }
+    ],
+    "notes": null
+  },
+  {
+    "format": 0,
+    "recording": "",
+    "fault": "",
+    "set": {
+      "name": "",
+      "sha256": ""
+    },
+    "quiet_used": null,
+    "quiet_refused": [
+      {
+        "id": "",
+        "reasons": [
+          {
+            "kind": "",
+            "text": ""
+          }
+        ]
+      }
+    ],
+    "scored": false,
+    "problems": null,
+    "verdict": "",
+    "earned_by": null,
+    "verdict_if_pending_counted": "",
+    "unjudged_match": null,
+    "target_changed": false,
+    "any_critical_seconds": null,
+    "compared": 0,
+    "new": null,
+    "left_out": null,
+    "cannot_be_judged": [
+      {
+        "rule": "",
+        "alert": "",
+        "fired": false,
+        "why": [
+          {
+            "kind": "",
+            "text": ""
+          }
+        ]
+      }
+    ],
+    "notes": null
+  }
+]

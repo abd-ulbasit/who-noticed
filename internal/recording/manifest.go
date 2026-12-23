@@ -5,7 +5,6 @@
 package recording
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"time"
@@ -78,7 +77,7 @@ type Times struct {
 
 // MarshalJSON writes the times as result.Time does.
 func (t Times) MarshalJSON() ([]byte, error) {
-	return json.Marshal(struct {
+	return result.Marshal(struct {
 		Healthy     result.Time `json:"healthy"`
 		InjectStart result.Time `json:"inject_start"`
 		InjectEnd   result.Time `json:"inject_end"`
@@ -104,7 +103,7 @@ type CheckRun struct {
 // MarshalJSON writes the times as result.Time does.
 func (c CheckRun) MarshalJSON() ([]byte, error) {
 	type fields CheckRun // without this method, so that it does not call itself
-	return json.Marshal(struct {
+	return result.Marshal(struct {
 		fields
 		Start result.Time `json:"start"`
 		End   result.Time `json:"end"`
@@ -120,7 +119,7 @@ type Failure struct {
 // MarshalJSON writes the time as result.Time does.
 func (f Failure) MarshalJSON() ([]byte, error) {
 	type fields Failure
-	return json.Marshal(struct {
+	return result.Marshal(struct {
 		fields
 		Time result.Time `json:"time"`
 	}{fields(f), result.Time(f.Time)})
@@ -133,8 +132,8 @@ type File struct {
 	SHA256 string `json:"sha256"`
 }
 
-// ReadManifest reads a manifest. It refuses a field it does not know. It does not
-// say whether the run may be scored: an odd format or time is read as it is.
+// ReadManifest reads a manifest, as strictly as result.ReadStrict does. It does
+// not say whether the run may be scored: an odd format or time is read as it is.
 func ReadManifest(r io.Reader) (Manifest, error) {
 	var manifest Manifest
 	if err := result.ReadStrict(r, &manifest); err != nil {

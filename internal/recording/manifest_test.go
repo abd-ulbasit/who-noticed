@@ -71,6 +71,11 @@ func TestReadManifestRefuses(t *testing.T) {
 		{"unknown field in a check", strings.Replace(good, `"moment"`, `"extra": 1, "moment"`, 1), `unknown field "extra"`},
 		{"text after it", good + "{}", "more text after"},
 		{"cut off", good[:100], "EOF"},
+		{"nothing in it", "{}", "is missing"},
+		{"no trial", strings.Replace(good, `"trial": true,`, "", 1), "$.trial is missing"},
+		{"no injection_skipped", strings.Replace(good, `"injection_skipped": true,`, "", 1), "$.injection_skipped is missing"},
+		{"no time of the injection", strings.Replace(good, `"inject_start": "2001-02-03T10:10:00.000Z",`, "", 1), "$.times.inject_start is missing"},
+		{"a check with no answer", strings.Replace(good, `"answer": "works",`, "", 1), "$.checks[0].answer is missing"},
 	}
 	for _, test := range tests {
 		_, err := ReadManifest(strings.NewReader(test.text))
@@ -80,9 +85,18 @@ func TestReadManifestRefuses(t *testing.T) {
 	}
 }
 
+// Zero, false and empty are answers too. A field that must always be written has
+// to be there when it holds one of them. An omitempty only shows on a list that
+// is empty, so each list is shown empty and with an element of zeros in it.
+func TestManifestWritesEveryFieldAlsoWhenItIsZero(t *testing.T) {
+	zero := []Manifest{{}, {Checks: []CheckRun{{}}, PrometheusFailures: []Failure{{}}, Files: []File{{}}}}
+	if got, want := written(t, zero), example(t, "zero-manifest.json"); got != want {
+		t.Errorf("written as\n%s\nwant\n%s", got, want)
+	}
+}
+
 // A reader must not panic, and what it accepts must survive: written, read and
-// written again it stays the same. A year that leaves four digits when moved to
-// UTC is the one thing that is read and cannot be written back.
+// written again it stays the same.
 func FuzzReadManifest(f *testing.F) {
 	f.Add(example(f, "manifest.json"))
 	f.Fuzz(func(t *testing.T, text string) {
@@ -92,9 +106,6 @@ func FuzzReadManifest(f *testing.F) {
 		}
 		var first bytes.Buffer
 		if err := result.WriteJSON(&first, manifest); err != nil {
-			if strings.Contains(err.Error(), "four digits") {
-				return
-			}
 			t.Fatalf("accepted but not written: %v", err)
 		}
 		again, err := ReadManifest(strings.NewReader(first.String()))

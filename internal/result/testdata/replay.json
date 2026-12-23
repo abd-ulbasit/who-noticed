@@ -12,7 +12,7 @@
     {
       "id": "made-up.yaml/group/0",
       "alert": "MadeUpAlert",
-      "expr": "made_up_total == 0",
+      "expr": "made_up_total{job!=\"a&b\"} < 1 and made_up_total > -1",
       "severity": "critical",
       "for_seconds": 600,
       "evaluations": 190,

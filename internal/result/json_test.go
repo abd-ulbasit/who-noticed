@@ -82,7 +82,7 @@ func TestReadersRefuse(t *testing.T) {
 		{"score: unknown field", readScore, with(score, "{"), `unknown field "extra"`},
 		{"score: unknown field deep down", readScore, with(score, `"earned_by": {`), `unknown field "extra"`},
 		{"score: text after it", readScore, score + "x", "more text after"},
-		{"score: no format", readScore, "{}", "format 0"},
+		{"score: format 0", readScore, strings.Replace(score, `"format": 1`, `"format": 0`, 1), "format 0"},
 	}
 	for _, test := range tests {
 		err := test.read(test.text)
@@ -124,9 +124,37 @@ func TestWriteJSONSaysWhatFailed(t *testing.T) {
 	}
 }
 
+// Zero, false and empty are answers too. A field that must always be written has
+// to be there when it holds one of them. An omitempty only shows on a list that
+// is empty, so each list is shown empty and with an element of zeros in it.
+func TestEveryFieldIsWrittenAlsoWhenItIsZero(t *testing.T) {
+	replays := []Replay{
+		{},
+		{Rules: []Rule{{}}, Alerts: []Alert{{}}, Agreement: &Agreement{}},
+		{
+			Rules:     []Rule{{CannotBeJudged: []Reason{{}}}},
+			Alerts:    []Alert{{Changes: []Change{{}}}},
+			Agreement: &Agreement{Differences: []Difference{{}}},
+		},
+	}
+	if got, want := written(t, replays), example(t, "zero-replay.json"); got != want {
+		t.Errorf("replays written as\n%s\nwant\n%s", got, want)
+	}
+	scores := []Score{
+		{},
+		{
+			QuietRefused: []Refused{{}}, Problems: []Reason{{}}, EarnedBy: &Earned{},
+			New: []NewAlert{{}}, LeftOut: []LeftOut{{}}, CannotBeJudged: []Unjudged{{}},
+		},
+		{QuietRefused: []Refused{{Reasons: []Reason{{}}}}, CannotBeJudged: []Unjudged{{Why: []Reason{{}}}}},
+	}
+	if got, want := written(t, scores), example(t, "zero-score.json"); got != want {
+		t.Errorf("scores written as\n%s\nwant\n%s", got, want)
+	}
+}
+
 // A reader must not panic, and what it accepts must survive: written, read and
-// written again it stays the same. A year that leaves four digits when moved to
-// UTC is the one thing that is read and cannot be written back.
+// written again it stays the same.
 func survives[T any](t *testing.T, read func(string) (T, error), text string) {
 	v, err := read(text)
 	if err != nil {
@@ -134,9 +162,6 @@ func survives[T any](t *testing.T, read func(string) (T, error), text string) {
 	}
 	var first bytes.Buffer
 	if err := WriteJSON(&first, v); err != nil {
-		if strings.Contains(err.Error(), "four digits") {
-			return
-		}
 		t.Fatalf("accepted but not written: %v", err)
 	}
 	again, err := read(first.String())
@@ -150,7 +175,8 @@ func survives[T any](t *testing.T, read func(string) (T, error), text string) {
 
 func FuzzReadReplay(f *testing.F) {
 	f.Add(example(f, "replay.json"))
-	f.Add(`{"format":1,"from":"0000-01-01T00:00:00+01:00"}`)
+	// A year that leaves four digits when moved to UTC.
+	f.Add(strings.Replace(example(f, "replay.json"), "2001-02-03T10:00:00.000Z", "0000-01-01T00:00:00+01:00", 1))
 	f.Fuzz(func(t *testing.T, text string) {
 		survives(t, func(s string) (Replay, error) { return ReadReplay(strings.NewReader(s)) }, text)
 	})

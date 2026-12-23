@@ -54,6 +54,10 @@ func (rules Rules) check() error {
 		if group.File == "" || group.Name == "" {
 			return fmt.Errorf("group %q of file %q: no file or no name", group.Name, group.File)
 		}
+		// An empty list is fine. Without one, rules may be there that we miss.
+		if group.Rules == nil {
+			return fmt.Errorf("group %q: no list of rules", group.Name)
+		}
 		for i, rule := range group.Rules {
 			if rule.Name == "" || rule.Query == "" {
 				return fmt.Errorf("group %q, rule %d: no name or no query", group.Name, i)

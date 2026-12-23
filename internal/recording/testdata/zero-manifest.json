@@ -1,0 +1,111 @@
+[
+  {
+    "format": 0,
+    "id": "",
+    "trial": false,
+    "fault": {
+      "id": "",
+      "action_sha256": ""
+    },
+    "injection_skipped": false,
+    "bed_sha256": "",
+    "commit": "",
+    "commit_clean": false,
+    "versions": {
+      "kubernetes": "",
+      "kind": "",
+      "chart": "",
+      "prometheus": "",
+      "go": ""
+    },
+    "machine": {
+      "os": "",
+      "arch": "",
+      "cpus": 0,
+      "memory_mib": 0,
+      "run": ""
+    },
+    "settings": {
+      "warmup_seconds": 0,
+      "window_seconds": 0,
+      "evaluation_interval_seconds": 0,
+      "scrape_interval_seconds": 0,
+      "look_back_delta_seconds": 0
+    },
+    "times": {
+      "healthy": "0001-01-01T00:00:00.000Z",
+      "inject_start": "0001-01-01T00:00:00.000Z",
+      "inject_end": "0001-01-01T00:00:00.000Z",
+      "snapshot": "0001-01-01T00:00:00.000Z"
+    },
+    "checks": null,
+    "stopped_early": "",
+    "prometheus_failures": null,
+    "files": null
+  },
+  {
+    "format": 0,
+    "id": "",
+    "trial": false,
+    "fault": {
+      "id": "",
+      "action_sha256": ""
+    },
+    "injection_skipped": false,
+    "bed_sha256": "",
+    "commit": "",
+    "commit_clean": false,
+    "versions": {
+      "kubernetes": "",
+      "kind": "",
+      "chart": "",
+      "prometheus": "",
+      "go": ""
+    },
+    "machine": {
+      "os": "",
+      "arch": "",
+      "cpus": 0,
+      "memory_mib": 0,
+      "run": ""
+    },
+    "settings": {
+      "warmup_seconds": 0,
+      "window_seconds": 0,
+      "evaluation_interval_seconds": 0,
+      "scrape_interval_seconds": 0,
+      "look_back_delta_seconds": 0
+    },
+    "times": {
+      "healthy": "0001-01-01T00:00:00.000Z",
+      "inject_start": "0001-01-01T00:00:00.000Z",
+      "inject_end": "0001-01-01T00:00:00.000Z",
+      "snapshot": "0001-01-01T00:00:00.000Z"
+    },
+    "checks": [
+      {
+        "moment": "",
+        "fault": "",
+        "check_sha256": "",
+        "answer": "",
+        "output": "",
+        "start": "0001-01-01T00:00:00.000Z",
+        "end": "0001-01-01T00:00:00.000Z"
+      }
+    ],
+    "stopped_early": "",
+    "prometheus_failures": [
+      {
+        "error": "",
+        "time": "0001-01-01T00:00:00.000Z"
+      }
+    ],
+    "files": [
+      {
+        "path": "",
+        "bytes": 0,
+        "sha256": ""
+      }
+    ]
+  }
+]

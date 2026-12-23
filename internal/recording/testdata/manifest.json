@@ -44,7 +44,7 @@
       "fault": "99",
       "check_sha256": "made-up-check",
       "answer": "works",
-      "output": "made-up output\n",
+      "output": "made-up <output> & more\n",
       "start": "2001-02-03T10:09:50.000Z",
       "end": "2001-02-03T10:09:59.500Z"
     }
@@ -52,7 +52,7 @@
   "stopped_early": "made-up reason",
   "prometheus_failures": [
     {
-      "error": "made-up error",
+      "error": "made-up <error> & more",
       "time": "2001-02-03T10:30:00.250Z"
     }
   ],

@@ -1,8 +1,8 @@
 package result
 
 import (
+	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -11,12 +11,16 @@ import (
 // The one format of the files this package reads.
 const format = 1
 
-// ReadReplay reads a replay output. It refuses a field it does not know.
+// ReadReplay reads a replay output, as strictly as ReadStrict does.
 func ReadReplay(r io.Reader) (Replay, error) {
 	var replay Replay
 	err := ReadStrict(r, &replay)
 	if err == nil && replay.Format != format {
 		err = fmt.Errorf("format %d, want %d", replay.Format, format)
+	}
+	// agreement may be left out, so ReadStrict does not ask for it.
+	if err == nil && replay.RanLive != (replay.Agreement != nil) {
+		err = fmt.Errorf("ran_live is %t, but agreement is there only if the set ran live", replay.RanLive)
 	}
 	if err != nil {
 		return Replay{}, fmt.Errorf("read replay output: %w", err)
@@ -24,7 +28,7 @@ func ReadReplay(r io.Reader) (Replay, error) {
 	return replay, nil
 }
 
-// ReadScore reads a score. It refuses a field it does not know.
+// ReadScore reads a score, as strictly as ReadStrict does.
 func ReadScore(r io.Reader) (Score, error) {
 	var score Score
 	err := ReadStrict(r, &score)
@@ -37,30 +41,27 @@ func ReadScore(r io.Reader) (Score, error) {
 	return score, nil
 }
 
-// ReadStrict reads one JSON value into v. A field that v does not have is an
-// error, so that a misspelt or newer field is not dropped without a word. So is
-// anything after the value.
-func ReadStrict(r io.Reader, v any) error {
-	decoder := json.NewDecoder(r)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(v); err != nil {
-		return err
-	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return errors.New("more text after the JSON value")
-	}
-	return nil
-}
-
-// WriteJSON writes v indented, for people to read too. If v cannot be written as
-// JSON, nothing is written.
+// WriteJSON writes v indented, for people to read too: <, > and & stay as they
+// are. If v cannot be written as JSON, nothing is written.
 func WriteJSON(w io.Writer, v any) error {
 	encoder := json.NewEncoder(w)
+	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(v); err != nil {
 		return fmt.Errorf("write %T as JSON: %w", v, err)
 	}
 	return nil
+}
+
+// Marshal is json.Marshal, but leaves <, > and & as they are: alert expressions
+// are full of them. Every MarshalJSON of our files uses it, because what one of
+// them has escaped stays escaped.
+func Marshal(v any) ([]byte, error) {
+	var out bytes.Buffer
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	err := encoder.Encode(v)
+	return out.Bytes(), err
 }
 
 // Time is a time as our files have it: UTC, with three digits of a second. A

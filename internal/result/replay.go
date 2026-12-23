@@ -4,10 +4,7 @@
 // on the way, and a verdict would be made from something that was never measured.
 package result
 
-import (
-	"encoding/json"
-	"time"
-)
+import "time"
 
 // Replay is what one rule set did over one recording.
 type Replay struct {
@@ -29,7 +26,7 @@ type Replay struct {
 // MarshalJSON writes the two times as Time does.
 func (r Replay) MarshalJSON() ([]byte, error) {
 	type fields Replay // without this method, so that it does not call itself
-	return json.Marshal(struct {
+	return Marshal(struct {
 		fields
 		From Time `json:"from"`
 		To   Time `json:"to"`
@@ -86,7 +83,7 @@ type Change struct {
 // MarshalJSON writes the time as Time does.
 func (c Change) MarshalJSON() ([]byte, error) {
 	type fields Change
-	return json.Marshal(struct {
+	return Marshal(struct {
 		fields
 		At Time `json:"at"`
 	}{fields(c), Time(c.At)})
