@@ -30,7 +30,7 @@ func TestEveryCaseLoads(t *testing.T) {
 	want := []string{"both-silent", "critical-later", "critical-once", "equal", "five-minutes-apart",
 		"misleading-other-alert", "much-differs", "one-millisecond-more", "other-alert", "other-bed-differs",
 		"other-bed-no-third", "other-severity", "other-verdict", "silent-once", "third-not-scored",
-		"three-first-and-last", "three-second-and-third", "unjudged-later"}
+		"three-first-and-last", "three-reasons-together", "three-second-and-third", "unjudged-later"}
 	var names []string
 	for name := range cases {
 		names = append(names, name)
@@ -238,6 +238,18 @@ func TestReadAcceptsMisleading(t *testing.T) {
 		if _, err := ReadAll(written(t, text)); err != nil {
 			t.Errorf("%s: %v", alert, err)
 		}
+	}
+}
+
+// TestCaseBecomesScores reads a true. A reader that always said so would pass it.
+func TestThirdMissingFalseIsReadAsFalse(t *testing.T) {
+	text := strings.Replace(good, "third_missing: true", "third_missing: false", 1)
+	cases, err := ReadAll(written(t, text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cases[0].ThirdMissing {
+		t.Error("third_missing: false was read as true")
 	}
 }
 

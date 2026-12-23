@@ -124,6 +124,9 @@ The two **disagree** if at least one of these differs. Each has a name, which is
   *Why: these can change while the verdict, its alert and the critical alert stay the same.*
 - **More than two:** every pair is compared.
   *+14, +10 and +18: the second and the third disagree, so the three disagree.*
+- **The reasons for more than two (C)** are those of all pairs together, each once, in the order of the table.
+  *Why: stopping at the first pair that disagrees would hide what the others differ in.*
+  *A warning at +10, a warning at +16 and "unset" at +13 give `severity` and `alert_time`, though no pair differs in both.*
 
 **A third recording is missing** when two recordings of one fault and bed disagree for a rule set, and fewer than
 three of that fault and bed are scored for that set. A disagreement for one of the two rule sets is enough: one
