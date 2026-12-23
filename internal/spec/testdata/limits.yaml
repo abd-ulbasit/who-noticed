@@ -1,0 +1,15 @@
+format: 1
+window: 1h
+warmup: 2m
+clock_within: 3s
+after_window: 5s
+agree_within: 4s
+look_back: 6h
+quiet_runs: 7
+overload:
+  before: 8m
+  missed_evaluations: 9
+  self_scrape_gap: 10s
+  cpu_waiting_5m: 0.11
+  etcd_commit_5m: 12ms
+on_failure_metrics: [{name: errors_total, source: "https://example.com/errors.go"}]
