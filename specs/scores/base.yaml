@@ -2,16 +2,23 @@
 # worked out by hand from ../README.md, before there was a scorer.
 #
 # This file is the healthy starting point: one run of a made-up fault and three
-# quiet runs. A case is read on top of a fresh copy of it. A field that the case
-# writes replaces the one here, a list as a whole. The rest stays.
+# quiet runs, and a fourth that a case can add. A case is read on top of a fresh
+# copy of it. A field that the case writes replaces the one here, a list as a
+# whole. The rest stays.
 #
 # An alert is its labels and its states. "1m pending, 6m firing" means: pending
 # 1 minute after the injection, firing 6 minutes after it. In a quiet run the
-# times count from the mark where the injection would have been. Each alert has a
-# rule of its own, and is named by its alertname.
+# times count from the mark where the injection would have been. The bed is
+# healthy at -11m and the window ends at 75m. states "" is a rule that never
+# became active.
+#
+# Each alert has a rule of its own. Both are named by the alertname, or by id,
+# which is needed when two alerts of one run share a name. "rule: look_back" or
+# "rule: missing_metric" says why the rule cannot be judged.
 #
 # A case says under want what the scorer must answer. earned_by, new, left_out
-# and cannot_be_judged name alerts. A run that must not be scored has only
+# and unjudged_match name alerts, cannot_be_judged names rules. The verdict
+# "unjudged" is "Cannot be judged". A run that must not be scored has only
 # not_scored, with the kinds of problem, and quiet_refused.
 #
 # The severity shown for the verdict is not written under want: it is the one in
@@ -32,3 +39,4 @@ run: &good
 quiet1: *good
 quiet2: *good
 quiet3: *good
+quiet4: *good                     # used only where a case adds it to use_quiet

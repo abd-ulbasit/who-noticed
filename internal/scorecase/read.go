@@ -35,6 +35,7 @@ type world struct {
 	Quiet1   side     `yaml:"quiet1"`
 	Quiet2   side     `yaml:"quiet2"`
 	Quiet3   side     `yaml:"quiet3"`
+	Quiet4   side     `yaml:"quiet4"`
 }
 
 // caseFile is a file in cases/. The base may not have the two fields of its own,

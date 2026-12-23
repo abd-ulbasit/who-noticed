@@ -1,0 +1,24 @@
+format: 1
+asks: The same, but the fourth ran on another test bed. Is ours left out?
+use_quiet: [quiet1, quiet2, quiet3, quiet4]
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+quiet4:
+  bed: bed-b
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 18m pending, 20m firing
+want:
+  verdict: named
+  earned_by: SchedulerGone
+  after: 12m
+  any_critical_after: none
+  verdict_if_pending_counted: named
+  new: {SchedulerGone: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {quiet4: [bed]}

@@ -1,0 +1,22 @@
+format: 1
+asks: Two rules make the same alert. One had it pending at the injection. Does the other count?
+run:
+  alerts:
+    - id: slow
+      labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: -5m pending
+    - id: fast
+      labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 18m pending, 20m firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {fast: active since before the injection}
+  cannot_be_judged: []
+  quiet_refused: {}

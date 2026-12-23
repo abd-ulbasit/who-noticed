@@ -1,0 +1,19 @@
+format: 1
+asks: A rule needs a missing metric, but it fired on the target. Is it judged?
+run:
+  alerts:
+    - rule: missing_metric
+      labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+want:
+  verdict: named
+  earned_by: SchedulerGone
+  after: 12m
+  any_critical_after: none
+  verdict_if_pending_counted: named
+  new: {SchedulerGone: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

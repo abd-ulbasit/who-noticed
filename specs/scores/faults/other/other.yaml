@@ -1,0 +1,11 @@
+# Another made-up fault. Its check has the same text, so only the id tells it apart.
+format: 1
+id: other
+name: another made-up fault
+breaks: Nothing. These scripts never run.
+inject: {within: 1m, run: "true"}
+check: {asks: "Does it work?", within: 3m, run: "true", works: "^it works$", broken: "^it is broken$"}
+target: ['{job="scheduler"}']
+consequences:
+  - because: The Pods of the app need the scheduler.
+    match: ['{namespace="shop"}']

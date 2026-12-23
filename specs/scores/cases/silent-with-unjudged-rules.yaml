@@ -1,0 +1,23 @@
+format: 1
+asks: Nothing fires, and two rules on the target cannot be judged. What is the verdict?
+# Neither rule became active, so neither can make the verdict "cannot be judged".
+run:
+  alerts:
+    - rule: missing_metric
+      labels: {alertname: SchedulerSlow, job: scheduler, severity: warning}
+      states: ""
+    - rule: look_back
+      labels: {alertname: SchedulerBudget, job: scheduler, severity: warning}
+      states: ""
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: [SchedulerSlow, SchedulerBudget]
+  quiet_refused: {}

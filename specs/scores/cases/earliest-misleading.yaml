@@ -1,0 +1,20 @@
+format: 1
+asks: Two new alerts fit nothing. Which one is shown?
+run:
+  alerts:
+    - labels: {alertname: DiskSlow, job: node-exporter, severity: critical}
+      states: 18m pending, 20m firing
+    - labels: {alertname: NodeBusy, job: node-exporter, severity: warning}
+      states: 6m pending, 8m firing
+want:
+  verdict: misleading
+  earned_by: NodeBusy
+  after: 8m
+  any_critical_after: 20m
+  verdict_if_pending_counted: misleading
+  new: {DiskSlow: other, NodeBusy: other}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

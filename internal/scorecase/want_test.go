@@ -124,6 +124,21 @@ func TestRefusedQuietRunIsNotExpectedAsUsed(t *testing.T) {
 	}
 }
 
+// Rules that cannot be judged have no order of their own.
+func TestOrderOfUnjudgedRulesMeansNothing(t *testing.T) {
+	c := theCase(t, "silent-with-unjudged-rules")
+	for _, ids := range [][]string{{"SchedulerSlow", "SchedulerBudget"}, {"SchedulerBudget", "SchedulerSlow"}} {
+		got := result.Score{Scored: true, Verdict: "silent", VerdictIfPendingCounted: "silent",
+			Compared: 2, QuietUsed: []string{"quiet1", "quiet2", "quiet3"}}
+		for _, id := range ids {
+			got.CannotBeJudged = append(got.CannotBeJudged, result.Unjudged{Rule: id})
+		}
+		if differences := c.Differences(got); len(differences) > 0 {
+			t.Errorf("%v: differences %q, want none", ids, differences)
+		}
+	}
+}
+
 // The severity that is shown is that of the alert that earned the verdict. An
 // alert without one is shown as "unset".
 func TestSeverityOfAnAlertWithoutOneIsUnset(t *testing.T) {
@@ -143,28 +158,45 @@ func TestSeverityOfAnAlertWithoutOneIsUnset(t *testing.T) {
 	}
 }
 
+// The cases whose right answer is silent. A scorer that always says so has their
+// verdict.
+var silentCases = strings.Fields(`
+	silent silent-with-unjudged-rules
+	injection-still-active injection-cleared-pending injection-cleared-firing injection-fires-at-it
+	window-fires-after-end two-rules-one-active
+	quiet-other-pod quiet-from-unjudged-rule quiet-in-warmup quiet-started-before-healthy quiet-fourth-run
+	look-back-on-neither look-back-in-quiet look-back-active
+	severity-info severity-none made-by-check
+`)
+
 // Scorers that are not one: each case has to tell them apart from a right one by
 // the answer itself. So they are given the bookkeeping that a right one would have.
 func TestScorersThatKnowNothingPassNoCase(t *testing.T) {
+	cases := readScores(t)
 	for name, scorer := range map[string]func(score.Input) result.Score{
-		// No case here has silent as its right answer. One that does has to be
-		// named here as an exception for this scorer.
 		"always silent": func(score.Input) result.Score {
 			return result.Score{Scored: true, Verdict: "silent", VerdictIfPendingCounted: "silent"}
 		},
 		"says nothing": func(score.Input) result.Score { return result.Score{} },
 		"not written":  score.Score,
 	} {
-		for _, c := range readScores(t) {
+		for _, c := range cases {
 			got := scorer(c.Input)
 			got.Compared, got.QuietUsed = c.Input.Run.Agreement.Compared, used(c.Input.Quiet, nil)
 			differences := c.Differences(got)
-			if !slices.ContainsFunc(differences, func(d string) bool {
+			told := slices.ContainsFunc(differences, func(d string) bool {
 				return strings.HasPrefix(d, "got scored:") || strings.HasPrefix(d, "got not_scored:") ||
 					strings.HasPrefix(d, "got verdict:")
-			}) {
-				t.Errorf("%s: %s is not told apart by its answer: %q", c.Name, name, differences)
+			})
+			// Exactly the listed cases, so that a name cannot stay here by mistake.
+			if excepted := name == "always silent" && slices.Contains(silentCases, c.Name); told == excepted {
+				t.Errorf("%s: %s is told apart by its answer: %t, %q", c.Name, name, told, differences)
 			}
+		}
+	}
+	for _, name := range silentCases {
+		if !slices.ContainsFunc(cases, func(c Case) bool { return c.Name == name }) {
+			t.Errorf("there is no case %q to except", name)
 		}
 	}
 }

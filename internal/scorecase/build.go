@@ -1,6 +1,8 @@
 package scorecase
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -68,8 +70,10 @@ func (l load) finite() error {
 }
 
 type alert struct {
+	ID     string            `yaml:"id"`   // how want names it: the alertname, unless two alerts of a run share that
+	Rule   string            `yaml:"rule"` // why its rule cannot be judged: missing_metric or look_back
 	Labels map[string]string `yaml:"labels"`
-	States string            `yaml:"states"` // "1m pending, 6m firing"
+	States *string           `yaml:"states"` // "1m pending, 6m firing". "": the rule never became active
 }
 
 // count is a whole number from 0 to maxCount. The library would cut 2.9 down to 2.
@@ -108,7 +112,7 @@ func build(dir string, w world, limits spec.Limits) (score.Input, error) {
 	if input.Run, err = buildSide(dir, "run", w.Run, limits); err != nil {
 		return score.Input{}, err
 	}
-	quiet := map[string]side{"quiet1": w.Quiet1, "quiet2": w.Quiet2, "quiet3": w.Quiet3}
+	quiet := map[string]side{"quiet1": w.Quiet1, "quiet2": w.Quiet2, "quiet3": w.Quiet3, "quiet4": w.Quiet4}
 	for _, id := range w.UseQuiet {
 		written, ok := quiet[id]
 		if !ok {
@@ -139,29 +143,65 @@ func buildSide(dir, id string, s side, limits spec.Limits) (score.Side, error) {
 	recorded := made(id, faults, s, limits)
 	replay := result.Replay{
 		Format: 1, Recording: id, Set: result.Set{Name: "made-up", SHA256: s.SetVersion},
-		From: recorded.Manifest.Times.Healthy, To: recorded.LastSample, Load: result.Load(s.Load),
-		Rules: []result.Rule{}, Alerts: []result.Alert{},
+		// Prometheus had data for a while before the bed was healthy.
+		From: recorded.Manifest.Times.Healthy.Add(-30 * time.Minute), To: recorded.LastSample,
+		Load: result.Load(s.Load), Rules: []result.Rule{}, Alerts: []result.Alert{},
 	}
-	seen := map[string]bool{}
-	for _, a := range s.Alerts {
-		// The name is how a case points at an alert, so two may not share one.
-		name := a.Labels["alertname"]
-		if name == "" || seen[name] {
-			return score.Side{}, fmt.Errorf("%s: each alert needs an alertname of its own, not %q", id, name)
-		}
-		seen[name] = true
-		changes, err := parseStates(a.States)
-		if err != nil {
-			return score.Side{}, fmt.Errorf("%s, alert %s: %w", id, name, err)
-		}
-		replay.Rules = append(replay.Rules, result.Rule{ID: name, Alert: name, Severity: a.Labels["severity"],
-			CannotBeJudged: []result.Reason{}, Notes: []string{}})
-		replay.Alerts = append(replay.Alerts, result.Alert{Rule: name, Labels: a.Labels, Changes: changes})
+	if err := addAlerts(&replay, s.Alerts); err != nil {
+		return score.Side{}, fmt.Errorf("%s: %w", id, err)
 	}
 	agreement := result.Agreement{
 		Compared: int(s.Compared), Same: s.Differences == 0, Differences: make([]result.Difference, s.Differences),
 	}
 	return score.Side{Recording: recorded, Replay: replay, Agreement: agreement}, nil
+}
+
+// addAlerts gives each alert a rule of its own.
+func addAlerts(replay *result.Replay, alerts []alert) error {
+	seen := map[string]bool{}
+	for _, a := range alerts {
+		name := a.Labels["alertname"]
+		if name == "" {
+			return fmt.Errorf("an alert needs an alertname, in %v", a.Labels)
+		}
+		// The id is how a case points at an alert, so two may not share one.
+		id := cmp.Or(a.ID, name)
+		if seen[id] {
+			return fmt.Errorf("each alert needs an id of its own, not %q", id)
+		}
+		seen[id] = true
+		if err := addAlert(replay, id, a); err != nil {
+			return fmt.Errorf("alert %s: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// addAlert adds the rule of an alert and, if it ever became active, its changes.
+func addAlert(replay *result.Replay, id string, a alert) error {
+	// Left out, it would read like an alert that fires and be one that never did.
+	if a.States == nil {
+		return errors.New(`states must be written. "" is a rule that never became active`)
+	}
+	reasons := []result.Reason{}
+	switch a.Rule {
+	case "":
+	case "missing_metric", "look_back":
+		reasons = append(reasons, result.Reason{Kind: a.Rule, Text: "made up"})
+	default:
+		return fmt.Errorf("%q is not why a rule cannot be judged", a.Rule)
+	}
+	replay.Rules = append(replay.Rules, result.Rule{ID: id, Alert: a.Labels["alertname"],
+		Severity: a.Labels["severity"], CannotBeJudged: reasons, Notes: []string{}})
+	if *a.States == "" {
+		return nil
+	}
+	changes, err := parseStates(*a.States)
+	if err != nil {
+		return err
+	}
+	replay.Alerts = append(replay.Alerts, result.Alert{Rule: id, Labels: a.Labels, Changes: changes})
+	return nil
 }
 
 // made is the recording of a run that went well, as proof.Problems wants it,
