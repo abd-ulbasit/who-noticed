@@ -1,0 +1,7 @@
+format: 1
+asks: Two of one bed agree, and one of another bed does not. Is a third missing?
+recordings:
+  - {bed: b, verdict: silent, earned_by: none, severity: none, after: none, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 13m, any_critical_after: none}
+want: {differ: [], third_missing: false}

@@ -1,0 +1,7 @@
+format: 1
+asks: Each is close to the next, but the first and the last are not. Do they disagree?
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 10m, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 14m, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 18m, any_critical_after: none}
+want: {differ: [alert_time], third_missing: false}

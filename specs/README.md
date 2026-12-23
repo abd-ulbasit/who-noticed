@@ -2,7 +2,8 @@
 
 The exact meaning of the words in the [PRD](../docs/PRD.md#words-with-a-fixed-meaning). The program follows this page.
 All numbers are in [limits.yaml](limits.yaml). A change here gets a pull request of its own.
-**(C)** marks a point the PRD left open and Claude chose. The reasons are in `docs/milestones/1.md`.
+**(C)** marks a point the PRD left open and Claude chose. The reasons are in `docs/milestones/1.md`,
+and for repeated recordings in `docs/milestones/2.md`.
 
 Examples use minutes after the injection: "+12" is 12 minutes after it.
 
@@ -88,3 +89,42 @@ Every full run that is not scored is kept and listed with its reasons. A trial, 
 - **The injection or the check is not the one in the fault file.** Target and consequences are written before the run. If they are changed later, every recording is scored again, and the table marks each run that was recorded before the change (C).
 - **Fewer than three quiet runs fit (C).** To fit, a quiet run must pass the points above, come from the same test bed, have run this fault's check in the same version, and be replayed with the same version of the rule set.
   All that fit are used. Nobody picks: the program takes every one it finds, and lists the ones it refused with the reason.
+
+## When two recordings disagree
+
+Each fault is recorded more than once. Two recordings are compared only if all of this holds (C):
+they are of the same fault and the same test bed (the same `bed_sha256`), both are scored, and both scores
+are for the same version of the same rule set.
+A recording of another bed, or one that is not scored, is never compared, and never counts as one of the recordings here.
+
+The two **disagree** if at least one of these differs. Each has a name, which is given as the reason.
+
+| Reason | It differs when | Example |
+|---|---|---|
+| `verdict` | the verdicts are not the same | "named it" and "symptom" |
+| `alert` | the alerts that earned the verdict have other names (`alertname`) | `SchedulerGone` and `TargetGone` |
+| `severity` | those alerts have other severities | warning and "unset" |
+| `alert_time` | their times are more than 5 minutes apart (`repeat_within`) | +12 and +18 |
+| `critical` | a new critical alert fired in one and not in the other | one at +9, and none |
+| `critical_time` | the first new critical alerts are more than 5 minutes apart (`repeat_within`) | +9 and +15 |
+
+- **Each point is looked at on its own (C),** and every one that differs is a reason.
+- **The alert that earned it:** `alert`, `severity` and `alert_time` are compared only when both recordings have such an alert.
+  "Silent" has none, so it can differ only in `verdict` and `critical`. "Cannot be judged" has one, so all count.
+- **Nothing else of that alert is compared (C):** not its other labels, such as the name of a Pod, which changes
+  from cluster to cluster, and not the rule that made it.
+- **Of the first critical alert only the time is compared,** not its name. It need not be the alert that earned the verdict.
+- **Times:** each is counted from the injection of its own recording. They are compared to the millisecond,
+  not in the whole minutes of the table. Exactly 5 minutes apart is no difference, in either direction.
+  *+12:00 and +17:00 agree. +12:00 and +17:00.001 do not. +12:00 and +17:59 do not, although a table shows 12 and 17.*
+- **Nothing else in a score is compared (C),** such as the other new alerts or the number of rules not judged.
+- **More than two:** every pair is compared.
+  *+14, +10 and +18: the second and the third disagree, so the three disagree.*
+
+**A third recording is missing** when two recordings of one fault and bed disagree for a rule set, and fewer than
+three of that fault and bed are scored for that set. A disagreement for one of the two rule sets is enough: one
+third run is made and scored with both. A third run that is not scored does not count, so one is still missing.
+All three are shown. No majority, no average.
+
+The cases in [repeats/](repeats/) are written by hand from this section. Each is a few recordings of one fault, scored
+with one rule set, and the answer: the reasons, in the order of the table above, and whether a third is missing.

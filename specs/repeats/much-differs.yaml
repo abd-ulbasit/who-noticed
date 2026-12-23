@@ -1,0 +1,6 @@
+format: 1
+asks: Almost everything differs. Are all the reasons given?
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: critical, after: 12m, any_critical_after: 12m}
+  - {bed: a, verdict: symptom, earned_by: PodStuck, severity: warning, after: 20m, any_critical_after: 18m}
+want: {differ: [verdict, alert, severity, alert_time, critical_time], third_missing: true}

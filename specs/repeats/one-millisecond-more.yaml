@@ -1,0 +1,6 @@
+format: 1
+asks: The older recording is 5 minutes and 1 millisecond later. Do they disagree?
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 17m0.001s, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: none}
+want: {differ: [alert_time], third_missing: true}

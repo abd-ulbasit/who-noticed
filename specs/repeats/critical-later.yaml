@@ -1,0 +1,6 @@
+format: 1
+asks: The first critical alert came 5 minutes and 1 second later. Do they disagree?
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: 9m}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: 14m1s}
+want: {differ: [critical_time], third_missing: true}
