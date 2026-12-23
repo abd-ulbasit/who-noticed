@@ -1,0 +1,7 @@
+fault	rule set	recording	verdict	alert	severity	minutes	any critical	compared	rules not judged	if pending counted	unjudged match
+91	set-a	91-run	named	MadeUpGone	critical	11	11	4	0	-	-
+91	set-b	91-run	symptom*	MadeUpStuck	warning	12	none	4 (pending differences: 1)	1	silent	MadeUpDayOld
+92	set-a	92-run	misleading (target changed)	MadeUp|Odd Name	unset	5	none	2	0	-	-
+92	set-b	92-run	unjudged	MadeUpDayOld	warning	6	none	2	1	-	-
+93	set-a	93-run	silent (2 rules not judged)	-	-	-	none	3	2	-	-
+93	set-b	93-run	not scored	-	-	-	-	0	-	-	-

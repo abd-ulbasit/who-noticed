@@ -1,0 +1,260 @@
+package table_test
+
+import (
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/abd-ulbasit/who-noticed/internal/proof"
+	"github.com/abd-ulbasit/who-noticed/internal/recording"
+	"github.com/abd-ulbasit/who-noticed/internal/result"
+	"github.com/abd-ulbasit/who-noticed/internal/spec"
+	"github.com/abd-ulbasit/who-noticed/internal/table"
+)
+
+// made is a made-up score with the lists the reader asks for.
+func made(fault, set, run, verdict string) result.Score {
+	return result.Score{
+		Format: 1, Recording: run, Fault: fault, Set: result.Set{Name: set, SHA256: "v1"}, BedSHA256: "bed",
+		QuietUsed: []string{"quiet-1", "quiet-2", "quiet-3"}, QuietRefused: []result.Refused{},
+		Scored: true, Problems: []result.Reason{}, Verdict: verdict, VerdictIfPendingCounted: verdict,
+		New: []result.NewAlert{}, LeftOut: []result.LeftOut{}, CannotBeJudged: []result.Unjudged{}, Notes: []string{},
+	}
+}
+
+func earned(alert, severity string, seconds float64) *result.Earned {
+	return &result.Earned{Alert: alert, Rule: "made-up.yaml/group/0", Severity: severity, Seconds: seconds,
+		Labels: map[string]string{"alertname": alert}}
+}
+
+func fresh(alert, severity string, seconds float64) result.NewAlert {
+	return result.NewAlert{Rule: "made-up.yaml/group/0", Labels: map[string]string{"alertname": alert},
+		Severity: severity, Seconds: seconds, Is: "other"}
+}
+
+func unjudged(alert, rule string, why ...string) result.Unjudged {
+	u := result.Unjudged{Rule: rule, Alert: alert}
+	for _, text := range why {
+		u.Why = append(u.Why, result.Reason{Kind: "look_back", Text: text})
+	}
+	return u
+}
+
+// scores is one row for each verdict, one run that is not scored and one trial.
+// The alert name with a | and a line break may not break a row.
+func scores() []result.Score {
+	dayOld := unjudged("MadeUpDayOld", "made-up.yaml/group/1", "looks back 24h5m")
+
+	named := made("91", "set-a", "91-run", "named")
+	named.EarnedBy, named.Compared = earned("MadeUpGone", "critical", 719.999), 4
+	critical := 719.999
+	named.AnyCriticalSeconds = &critical
+
+	symptom := made("91", "set-b", "91-run", "symptom")
+	symptom.EarnedBy, symptom.Compared = earned("MadeUpStuck", "warning", 720), 4
+	symptom.PendingDifferences, symptom.VerdictIfPendingCounted = 1, "silent"
+	symptom.UnjudgedMatch, symptom.CannotBeJudged = earned("MadeUpDayOld", "warning", 360), []result.Unjudged{dayOld}
+
+	misleading := made("92", "set-a", "92-run", "misleading")
+	misleading.EarnedBy, misleading.Compared = earned("MadeUp|Odd\nName", "unset", 300), 2
+	misleading.TargetChanged = true
+	misleading.New = []result.NewAlert{fresh("MadeUp|Odd\nName", "unset", 300), fresh("MadeUpLater", "warning", 420)}
+
+	cannot := made("92", "set-b", "92-run", "unjudged")
+	cannot.EarnedBy, cannot.Compared = earned("MadeUpDayOld", "warning", 360), 2
+	cannot.UnjudgedMatch, cannot.CannotBeJudged = cannot.EarnedBy, []result.Unjudged{dayOld}
+
+	silent := made("93", "set-a", "93-run", "silent")
+	silent.Compared = 3
+	silent.QuietRefused = []result.Refused{{ID: "quiet-4", Reasons: []result.Reason{
+		{Kind: "bed", Text: "another test bed"}, {Kind: "set", Text: "replayed with another version of the rule set"}}}}
+	silent.CannotBeJudged = []result.Unjudged{dayOld,
+		unjudged("MadeUpNoData", "made-up.yaml/group/2", "no metric made_up_total", "looks back 48h0m")}
+
+	refused := made("93", "set-b", "93-run", "")
+	refused.Scored, refused.QuietUsed = false, []string{}
+	refused.Problems = []result.Reason{{Kind: "overload", Text: "made-up load over its limit"},
+		{Kind: "quiet_count", Text: "0 quiet runs fit, want at least 3"}}
+
+	trial := made("91", "set-a", "91-trial", "")
+	trial.Scored, trial.Problems = false, []result.Reason{{Kind: "proof", Text: "trial run: never scored"}}
+
+	return []result.Score{named, symptom, misleading, cannot, silent, refused, trial}
+}
+
+// write puts a score where noticed score would.
+func write(t testing.TB, runs, run, set string, s result.Score) {
+	t.Helper()
+	var text strings.Builder
+	if err := result.WriteJSON(&text, s); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(runs, run, set+".score.json"), text.String())
+}
+
+func put(t testing.TB, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t testing.TB, all []result.Score) table.Table {
+	t.Helper()
+	runs := t.TempDir()
+	for _, s := range all {
+		write(t, runs, s.Recording, s.Set.Name, s)
+	}
+	// What stands beside the score files is not looked at.
+	put(t, filepath.Join(runs, "91-run", "set-a.json"), "a replay")
+	put(t, filepath.Join(runs, "notes.txt"), "a file, not the folder of a run")
+	got, err := table.Read(runs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func golden(t *testing.T, name, got string) {
+	t.Helper()
+	want, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("%s differs. Got:\n%s", name, got)
+	}
+}
+
+func TestTableOfMadeUpScores(t *testing.T) {
+	got := read(t, scores())
+	golden(t, "table.md", got.Markdown())
+	golden(t, "table.tsv", got.TSV())
+}
+
+func TestOrderOfTheScoresDoesNotMatter(t *testing.T) {
+	seed := rand.Uint64()
+	t.Logf("seed %d", seed)
+	random := rand.New(rand.NewPCG(seed, 0))
+	got := read(t, scores())
+	markdown, tsv := got.Markdown(), got.TSV()
+	for range 100 {
+		random.Shuffle(len(got.Scores), func(i, j int) { got.Scores[i], got.Scores[j] = got.Scores[j], got.Scores[i] })
+		if got.Markdown() != markdown || got.TSV() != tsv {
+			t.Fatalf("seed %d: the table depends on the order %v", seed, got.Scores)
+		}
+	}
+}
+
+func TestATrialIsOnlyMentionedIfThereWasOne(t *testing.T) {
+	all := scores()
+	without := read(t, all[:len(all)-1]).Markdown()
+	if strings.Contains(without, "trial") {
+		t.Errorf("there was no trial, but the text says:\n%s", without)
+	}
+}
+
+// The score file says that a run was a trial only in the words of proof.
+func TestATrialIsKnownByTheWordsOfProof(t *testing.T) {
+	trial := recording.Recording{Manifest: recording.Manifest{Trial: true, StoppedEarly: "made up"}}
+	s := made("91", "set-a", "91-trial", "")
+	for _, text := range proof.Problems(trial, spec.Limits{}) {
+		s.Problems = append(s.Problems, result.Reason{Kind: "proof", Text: text})
+	}
+	other := made("91", "set-a", "91-run", "silent")
+	got := read(t, []result.Score{s, other})
+	if !got.TrialSeen || !slices.EqualFunc(got.Scores, []string{"91-run"},
+		func(s result.Score, run string) bool { return s.Recording == run }) {
+		t.Errorf("trial seen %t, listed %v, want only 91-run", got.TrialSeen, got.Scores)
+	}
+}
+
+func TestReadRefusesAndNamesTheFile(t *testing.T) {
+	good := made("91", "set-a", "91-run", "silent")
+	cases := map[string]struct {
+		file  string // the file that the error must name
+		plant func(t *testing.T, runs string)
+	}{
+		"same recording and set twice": {"copy/set-a.score.json", func(t *testing.T, runs string) {
+			write(t, runs, "copy", "set-a", good)
+		}},
+		"another recording than its folder": {"91-other/set-a.score.json", func(t *testing.T, runs string) {
+			write(t, runs, "91-other", "set-a", good)
+		}},
+		"another set than its name": {"91-run/set-b.score.json", func(t *testing.T, runs string) {
+			write(t, runs, "91-run", "set-b", good)
+		}},
+		"not a score": {"92-run/set-a.score.json", func(t *testing.T, runs string) {
+			put(t, filepath.Join(runs, "92-run", "set-a.score.json"), `{"format": 1}`)
+		}},
+		"cannot be read": {"92-run/set-a.score.json", func(t *testing.T, runs string) {
+			put(t, filepath.Join(runs, "92-run", "set-a.score.json", "inside"), "a folder, not a file")
+		}},
+		"a link that leads nowhere": {"92-run", func(t *testing.T, runs string) {
+			if err := os.Symlink("nowhere", filepath.Join(runs, "92-run")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for name, c := range cases {
+		runs := t.TempDir()
+		write(t, runs, "91-run", "set-a", good)
+		c.plant(t, runs)
+		got, err := table.Read(runs)
+		if want := filepath.Join(runs, c.file); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error %v, want one that names %s", name, err, want)
+		}
+		if len(got.Scores) != 0 {
+			t.Errorf("%s: gave %d scores with the error", name, len(got.Scores))
+		}
+	}
+}
+
+func TestWithoutAScoreTheErrorSaysHowToMakeOne(t *testing.T) {
+	empty, replayed := t.TempDir(), t.TempDir()
+	put(t, filepath.Join(replayed, "91-run", "set-a.json"), "a replay")
+	for _, runs := range []string{empty, replayed, filepath.Join(empty, "not-there")} {
+		_, err := table.Read(runs)
+		for _, want := range []string{"no score file", "noticed replay", "noticed score"} {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("Read(%s): error %v, want one with %q", runs, err, want)
+			}
+		}
+	}
+}
+
+// A name comes from a rule file or a fault file and may hold anything. It may
+// not add a column or a line.
+func FuzzNamesDoNotBreakTheTable(f *testing.F) {
+	for _, name := range []string{"a|b", `a\|b`, "a\nb", "a\r\tb", "a\u2028b", `a\`, "*"} {
+		f.Add(name)
+	}
+	f.Fuzz(func(t *testing.T, name string) {
+		s := made(name, name, name, "misleading")
+		s.EarnedBy = earned(name, name, 1)
+		s.New = []result.NewAlert{fresh(name, name, 1)}
+		s.QuietUsed = []string{name}
+		s.CannotBeJudged = []result.Unjudged{unjudged(name, name, name)}
+		got := table.Table{Scores: []result.Score{s}}
+
+		tsv := strings.Split(strings.TrimSuffix(got.TSV(), "\n"), "\n")
+		if len(tsv) != 2 || strings.Count(tsv[1], "\t") != strings.Count(tsv[0], "\t") || strings.ContainsRune(got.TSV(), '\r') {
+			t.Errorf("name %q broke the TSV:\n%q", name, got.TSV())
+		}
+		markdown := strings.Split(got.Markdown(), "\n")
+		if want := 12; len(markdown) != want || strings.ContainsRune(got.Markdown(), '\r') {
+			t.Errorf("name %q: %d lines of Markdown, want %d:\n%q", name, len(markdown), want, got.Markdown())
+		}
+		// A | that ends a cell is one without a \ of its own before it.
+		row := strings.NewReplacer(`\\`, "", `\|`, "").Replace(markdown[2])
+		if bars := strings.Count(row, "|"); bars != 11 {
+			t.Errorf("name %q: the row has %d cell borders, want 11: %q", name, bars, markdown[2])
+		}
+	})
+}
