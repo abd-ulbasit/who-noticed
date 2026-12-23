@@ -23,7 +23,8 @@ func Score(in Input) result.Score {
 	used, refused := fitQuiet(in)
 	s := result.Score{
 		Format: 1, Recording: manifest.ID, Fault: manifest.Fault.ID, Set: in.Run.Replay.Set,
-		BedSHA256: manifest.BedSHA256, Compared: in.Run.Agreement.Compared,
+		BedSHA256: manifest.BedSHA256,
+		Compared:  in.Run.Agreement.Compared, PendingDifferences: in.Run.Agreement.PendingDifferences,
 		QuietUsed: []string{}, QuietRefused: refused, Problems: problems(in, len(used)),
 		New: []result.NewAlert{}, LeftOut: []result.LeftOut{}, CannotBeJudged: []result.Unjudged{}, Notes: []string{},
 	}

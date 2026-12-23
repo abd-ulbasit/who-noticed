@@ -263,6 +263,11 @@ func TestScoreSaysWhatItWasMadeFrom(t *testing.T) {
 	got := score.Score(input(t, "named"))
 	equal(t, "made from", fmt.Sprint(got.Format, got.Recording, got.Fault, got.Set, got.BedSHA256),
 		fmt.Sprint(1, "run", "example", result.Set{Name: "made-up", SHA256: "v1"}, "bed-a"))
+	// What the live comparison counted is carried along, for the table.
+	in := input(t, "named")
+	in.Run.Agreement.Compared, in.Run.Agreement.PendingDifferences = 4, 2
+	got = score.Score(in)
+	equal(t, "compared", fmt.Sprint(got.Compared, got.PendingDifferences), "4 2")
 }
 
 func TestRulesThatCannotBeJudged(t *testing.T) {

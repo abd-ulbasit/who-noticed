@@ -47,8 +47,8 @@ func TestRunDoesNothingAndSaysWhy(t *testing.T) {
 		{[]string{"recrod"}, `unknown command "recrod"`},
 		{[]string{"replay"}, "-recording is missing"},
 		{[]string{"score"}, "noticed score: not built yet"},
-		{[]string{"table"}, "noticed table: not built yet"},
-		{[]string{"table", "-tsv"}, "noticed table: not built yet"},
+		{[]string{"table", "-runs", "no-such-folder"}, "no score file"},
+		{[]string{"table", "-tsv", "-runs", "no-such-folder"}, "no score file"},
 	}
 	for _, test := range tests {
 		var stdout, stderr strings.Builder

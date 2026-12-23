@@ -11,7 +11,7 @@ keeps a notebook of predictions and explanations.
 
 ## What works today
 
-`noticed`, the one program, has four commands. `record` and `replay` are built. `score` and `table` are not: each
+`noticed`, the one program, has four commands. `record`, `replay` and `table` are built. `score` is not: it
 says so and exits with status 2.
 
 `noticed replay -recording ID -set NAME -rules DIR` runs the `*.yaml` rule files of `DIR` over the recording unpacked
@@ -19,6 +19,12 @@ in `.recordings/ID`. It writes `.runs/ID/NAME.json`: the alerts, the rules that 
 was and, for the rule set that ran live, whether replayed and live alerts agree. It gives no verdict. `NAME` is a file
 name, without a path, that does not end in `.score`. Status 0 means that the file is written, also when live and replay
 do not agree. Status 2 means that it is not, with the reason.
+
+`noticed table` puts every score file, `.runs/ID/NAME.score.json`, into one Markdown table with notes below it, or
+with `-tsv` into tab-separated lines. `-runs DIR` reads another folder. To make the table for a recording: run
+`noticed replay` with each rule set over the recording and over each quiet run, then
+`noticed score -recording ID -set NAME` with each rule set, then `noticed table`. No result is printed here: the
+authors of the rule sets [see the table before it is public](docs/PRD.md#risks-and-when-to-stop).
 
 `noticed record` does one run on the test bed: it checks that a user's action works, breaks the cluster, checks that
 the action now fails, waits, and saves what Prometheus recorded as an archive in `.recordings/`. Status 0 means that

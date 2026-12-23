@@ -19,10 +19,13 @@ type Score struct {
 	VerdictIfPendingCounted string  `json:"verdict_if_pending_counted"`
 	// UnjudgedMatch is an alert of a rule that cannot be judged, on the target
 	// or a consequence.
-	UnjudgedMatch      *Earned    `json:"unjudged_match"`
-	TargetChanged      bool       `json:"target_changed"`
-	AnyCriticalSeconds *float64   `json:"any_critical_seconds"` // nil if none
-	Compared           int        `json:"compared"`
+	UnjudgedMatch      *Earned  `json:"unjudged_match"`
+	TargetChanged      bool     `json:"target_changed"`
+	AnyCriticalSeconds *float64 `json:"any_critical_seconds"` // nil if none
+	Compared           int      `json:"compared"`
+	// PendingDifferences is how many alerts that only went pending differ between
+	// live and replay. See Agreement.
+	PendingDifferences int        `json:"pending_differences"`
 	New                []NewAlert `json:"new"`
 	LeftOut            []LeftOut  `json:"left_out"`
 	CannotBeJudged     []Unjudged `json:"cannot_be_judged"`
