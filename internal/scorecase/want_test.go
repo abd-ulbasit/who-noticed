@@ -179,7 +179,10 @@ func TestScorersThatKnowNothingPassNoCase(t *testing.T) {
 			return result.Score{Scored: true, Verdict: "silent", VerdictIfPendingCounted: "silent"}
 		},
 		"says nothing": func(score.Input) result.Score { return result.Score{} },
-		"not written":  score.Score,
+		// What Score answered before it was written. Not Score itself: it knows something now.
+		"not written": func(score.Input) result.Score {
+			return result.Score{Problems: []result.Reason{{Kind: "not_built", Text: "the scorer is not written yet"}}}
+		},
 	} {
 		for _, c := range cases {
 			got := scorer(c.Input)
