@@ -1,6 +1,6 @@
 # Who Noticed? What we are building
 
-Status: draft for the owner to read. No product code is written until it is accepted.
+Status: accepted by the owner on 2026-12-23. Being built, one milestone at a time.
 Written 2026-12-23, and rewritten the same day after we found a project that had already done the first version of
 this plan. Facts marked (spike) were measured that day; see [Evidence](#evidence).
 
@@ -166,14 +166,16 @@ database, or paid monitoring products.
 | The comparison is dull | If both sets get the same verdict on all six outages of milestone 2, publish the recordings and stop |
 | A comparison can be unfair: a rule set may expect other labels or exporters | Use each set as shipped, list every rule that cannot be judged, and send its authors the table before it is public |
 | A young cluster can fool rules that look back a day. In the spike, one such rule in the second set fired while nothing was wrong | Those rules are "cannot be judged" |
-| Time: 18 faults twice plus three quiet runs, at about 95 minutes each, is about 62 hours | Run side by side on GitHub. The free 4-CPU runners need a public repository |
+| Time: 18 faults twice plus three quiet runs, at about 95 minutes each, is about 62 hours | Run side by side on GitHub's free runners for public repositories |
 | kind is not a real cluster | Say so beside the table. No claim about managed clusters |
 
-## Decisions for you
+## Decisions
 
-1. **Is this narrower project still worth it to you?** BlindSpot already did much of the first plan. I suggest yes, up to milestone 2: about three weeks, and the first table above already shows something BlindSpot does not. The alternative is to drop it and give the time to the other two projects.
-2. **When does this repository go public?** I suggest at milestone 2. Milestone 3 needs it: runners for private repositories are half the size and use up a monthly allowance, then cost money.
-3. **Is the fault list right?** Swap any that you have never met for ones you have.
+Taken by the owner on 2026-12-23.
+
+1. **The narrower project goes ahead,** although BlindSpot already did much of the first plan. The stop rules above still apply.
+2. **The repository is public from the start,** so that outages can be recorded side by side on GitHub's free runners.
+3. **The 18 faults stay as listed.** One can still be swapped before its first scored run.
 
 ## Evidence
 

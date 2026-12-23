@@ -4,10 +4,10 @@ Break a small Kubernetes cluster on purpose and record each outage. Then replay 
 recordings, and say for each outage whether an alert named the thing that broke, showed only a symptom,
 misled, or stayed silent, and after how many minutes.
 
-**Status: being planned. No faults, recordings or scores yet.** The plan is a draft in [docs/PRD.md](docs/PRD.md).
+**Status: being built. No faults, recordings or scores yet.** The plan is in [docs/PRD.md](docs/PRD.md).
 
-All code in this repository is written by Claude, an AI model. The owner decides what is built, reviews it,
-and keeps a notebook of predictions and explanations.
+All code in this repository is written and reviewed by Claude, an AI model. The owner decides what is built and
+keeps a notebook of predictions and explanations.
 
 ## What works today
 
