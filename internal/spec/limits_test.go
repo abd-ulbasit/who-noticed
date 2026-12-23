@@ -15,7 +15,8 @@ func TestReadLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	if l.Format != 1 || l.Window != time.Hour || l.Warmup != 2*time.Minute || l.ClockWithin != 3*time.Second ||
-		l.AfterWindow != 5*time.Second || l.AgreeWithin != 4*time.Second || l.LookBack != 6*time.Hour || l.QuietRuns != 7 {
+		l.AfterWindow != 5*time.Second || l.AgreeWithin != 4*time.Second || l.RepeatWithin != 13*time.Second ||
+		l.LookBack != 6*time.Hour || l.QuietRuns != 7 {
 		t.Errorf("wrong values: %+v", l)
 	}
 	o := l.Overload
@@ -69,6 +70,7 @@ func TestReadLimitsRefuses(t *testing.T) {
 		{"look_back: 6h", "look_back: 0s", "look_back"},
 		{"after_window: 5s", "after_window: 4s", "after_window"},
 		{"agree_within: 4s", "agree_within: 0s", "agree_within"},
+		{"repeat_within: 13s", "repeat_within: 0s", "repeat_within"},
 		{"quiet_runs: 7", "quiet_runs: 0", "quiet_runs"},
 		{"quiet_runs: 7", "quiet_runs: 2.9", "quiet_runs"},
 		{"before: 8m", "before: 0s", "overload.before"},

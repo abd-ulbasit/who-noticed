@@ -1,0 +1,22 @@
+format: 1
+asks: The target alert was only pending in a quiet run. Does it count, and would it if pending did?
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+quiet3:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 20m pending, 21m inactive
+want:
+  verdict: named
+  earned_by: SchedulerGone
+  after: 12m
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {SchedulerGone: "target, pending in a quiet run"}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

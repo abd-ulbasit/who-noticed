@@ -44,15 +44,16 @@ This area is busier than it looks. The README must say so.
 
 | Work | What it does | What is left for us |
 |---|---|---|
-| **[BlindSpot](https://github.com/aymen-nasri/blindspot)** (Nov 2026, v0.5.0) | The closest, and very good. Breaks a fresh cluster 235 times with 18 kinds of failure, proves users were hurt, and scores what was **delivered** by the default rules: 7 of 18 caught. Adds five tested rules | It scores one rule set by running clusters, and publishes results, not metrics. Testing another rule set means running everything again. The scheduler and etcd are on its list but not done |
+| **[BlindSpot](https://github.com/aymen-nasri/blindspot)** (Nov 2026, v0.5.0) | The closest, and very good. Breaks a fresh cluster 235 times with 18 kinds of failure, proves users were hurt, and scores what was **delivered** by the default rules: 7 of 18 caught. Adds five tested rules | It scores the default rules, alone and with its own, by running clusters, and publishes results, not metrics. Testing another rule set means running everything again. The scheduler, etcd and `awesome-prometheus-alerts` are on its list but not done |
+| [OpenShift's CI](https://storage.googleapis.com/storage/v1/b/test-platform-results-public/o?prefix=logs/periodic-ci-openshift-release-main-nightly-4.23-e2e-metal-ovn-two-node-fencing-recovery-1of3/2135681740692262912/artifacts/e2e-metal-ovn-two-node-fencing-recovery/gather-extra/artifacts/metrics/) | Publishes Prometheus data of test runs on full OpenShift clusters, among them runs that [break control plane parts on purpose](https://storage.googleapis.com/test-platform-results-public/logs/periodic-ci-openshift-release-main-nightly-4.23-e2e-metal-ovn-two-node-fencing-recovery-1of3/2135681740692262912/artifacts/e2e-metal-ovn-two-node-fencing-recovery/baremetalds-e2e-test/artifacts/junit/junit_e2e__20261223-120643.xml) | One dump covers a whole run of several tests, with no target or quiet run for a fault. We saw no comparison of rule sets made from them |
 | [alert-backtest](https://github.com/gkoufie1/alert-backtest) | Records incidents to files and replays rules over them | Its sample incidents are made-up application errors |
 | [alertreplay](https://github.com/filippo-agent/alertreplay), [another alertreplay](https://github.com/steved/alertreplay), [vmalert replay](https://victoriametrics.com/blog/rules-replay) | Replay rules over a server's past data | They need data. Our recordings can feed them too |
 | [Aurora](https://www.aurorasre.ai/blog/alert-fatigue) | Two faults on kind. Already reported that no default rule reads Service or endpoint metrics | More faults, scored by fixed rules |
 | [ITBench-Lite](https://huggingface.co/datasets/ibm-research/ITBench-Lite) (IBM) | 35 recorded incidents with alerts and metrics, for testing AI agents | Its metrics are exported per Pod, so rules about the control plane cannot be run on them |
 | [Mutiny](https://arxiv.org/abs/2404.11169), [Validating Alerts](https://arxiv.org/abs/2510.23970), [SREGym](https://github.com/SREGym/SREGym) | Large fault experiments. None scores free rule sets on control plane outages | Ideas for faults |
 
-So the parts exist. What we add is **real control plane outages, recorded and shared**, and a fair comparison made from
-them. Two of our 18 faults repeat BlindSpot's on purpose, to check that we agree with it.
+So the parts exist. What we add is **shared recordings of one named fault each, with a proof of harm and quiet runs**,
+and a fair comparison made from them. Two of our 18 faults repeat BlindSpot's on purpose, to check that we agree with it.
 
 ## Words with a fixed meaning
 

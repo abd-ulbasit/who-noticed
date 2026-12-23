@@ -3,6 +3,7 @@ package scorecase
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"time"
@@ -11,8 +12,8 @@ import (
 	"github.com/abd-ulbasit/who-noticed/internal/score"
 )
 
-// Want is what a case expects of a score. Alerts and quiet runs are named by
-// their ids. A run that must not be scored says only NotScored and QuietRefused.
+// Want is what a case expects of a score. Alerts, rules and quiet runs are named
+// by their ids. A run that must not be scored says only NotScored and QuietRefused.
 type Want struct {
 	NotScored               []string            `yaml:"not_scored"` // the kinds of problem, in order
 	Verdict                 string              `yaml:"verdict"`
@@ -87,8 +88,34 @@ func (w *Want) complete(in score.Input) error {
 		}
 		w.severity = severity
 	}
+	if err := w.namesRules(in.Run.Replay.Rules); err != nil {
+		return err
+	}
+	slices.Sort(w.CannotBeJudged) // rules have no order of their own
 	w.compared = in.Run.Agreement.Compared
 	w.quietUsed = used(in.Quiet, w.QuietRefused)
+	return nil
+}
+
+// namesRules refuses a name that is no rule of the run. A mistyped one would be
+// an answer that no scorer can give.
+func (w Want) namesRules(rules []result.Rule) error {
+	for _, field := range []struct {
+		name string
+		ids  []string
+	}{
+		{"new", slices.Sorted(maps.Keys(w.New))},
+		{"left_out", slices.Sorted(maps.Keys(w.LeftOut))},
+		{"cannot_be_judged", w.CannotBeJudged},
+		{"unjudged_match", []string{w.UnjudgedMatch}},
+	} {
+		for _, id := range field.ids {
+			known := slices.ContainsFunc(rules, func(r result.Rule) bool { return r.ID == id })
+			if !known && !(field.name == "unjudged_match" && id == "none") {
+				return fmt.Errorf("want.%s: the run has no rule %q", field.name, id)
+			}
+		}
+	}
 	return nil
 }
 
@@ -188,6 +215,7 @@ func answers(got result.Score) Want {
 	for _, rule := range got.CannotBeJudged {
 		w.CannotBeJudged = append(w.CannotBeJudged, rule.Rule)
 	}
+	slices.Sort(w.CannotBeJudged)
 	for _, refused := range got.QuietRefused {
 		var kinds []string
 		for _, reason := range refused.Reasons {

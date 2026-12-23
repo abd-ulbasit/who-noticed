@@ -1,0 +1,22 @@
+format: 1
+asks: A quiet run had the alert about another Pod of the same job. Does it still count?
+run:
+  alerts:
+    - labels: {alertname: PodStuck, namespace: shop, job: kube-state-metrics, pod: web-a, severity: warning}
+      states: 1m pending, 6m firing
+quiet2:
+  alerts:
+    - labels: {alertname: PodStuck, namespace: shop, job: kube-state-metrics, pod: web-b, severity: warning}
+      states: 18m pending, 20m firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {PodStuck: fired in quiet run quiet2}
+  cannot_be_judged: []
+  quiet_refused: {}

@@ -1,0 +1,18 @@
+format: 1
+asks: An alert fires that fits neither the target nor a consequence. What is the verdict?
+run:
+  alerts:
+    - labels: {alertname: NodeBusy, job: node-exporter, severity: warning}
+      states: 2m pending, 8m firing
+want:
+  verdict: misleading
+  earned_by: NodeBusy
+  after: 8m
+  any_critical_after: none
+  verdict_if_pending_counted: misleading
+  new: {NodeBusy: other}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

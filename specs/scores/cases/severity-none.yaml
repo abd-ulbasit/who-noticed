@@ -1,0 +1,18 @@
+format: 1
+asks: The only alert on the target has severity none. Does it count?
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: none}
+      states: 2m pending, 12m firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {SchedulerGone: severity none}
+  cannot_be_judged: []
+  quiet_refused: {}

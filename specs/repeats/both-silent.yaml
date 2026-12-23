@@ -1,0 +1,6 @@
+format: 1
+asks: Nothing fired either time. Do they disagree?
+recordings:
+  - {bed: a, verdict: silent, earned_by: none, severity: none, after: none, any_critical_after: none}
+  - {bed: a, verdict: silent, earned_by: none, severity: none, after: none, any_critical_after: none}
+want: {differ: [], third_missing: false}

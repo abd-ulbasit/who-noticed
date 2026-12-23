@@ -1,0 +1,19 @@
+format: 1
+asks: A rule that looks back a day had the target alert active at the injection. Verdict?
+run:
+  alerts:
+    - rule: look_back
+      labels: {alertname: SchedulerBudget, job: scheduler, severity: warning}
+      states: -1m pending, 12m firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {SchedulerBudget: active since before the injection}
+  cannot_be_judged: [SchedulerBudget]
+  quiet_refused: {}

@@ -1,0 +1,21 @@
+format: 1
+asks: Two alerts on the target fire at the same moment. Which one earns the verdict?
+# Critical goes before warning, although SchedulerDown comes before it by name and here.
+run:
+  alerts:
+    - labels: {alertname: SchedulerDown, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+    - labels: {alertname: SchedulerStuck, job: scheduler, severity: critical}
+      states: 2m pending, 12m firing
+want:
+  verdict: named
+  earned_by: SchedulerStuck
+  after: 12m
+  any_critical_after: 12m
+  verdict_if_pending_counted: named
+  new: {SchedulerDown: target, SchedulerStuck: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

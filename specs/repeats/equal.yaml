@@ -1,0 +1,7 @@
+format: 1
+asks: The same verdict and alert, a little later, on a Pod with another name. Do the two disagree?
+# The reader gives every recording a Pod name and a rule of its own, as two clusters would.
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: critical, after: 12m, any_critical_after: 12m}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: critical, after: 13m30s, any_critical_after: 13m30s}
+want: {differ: [], third_missing: false}

@@ -1,0 +1,7 @@
+format: 1
+asks: Both times are exactly 5 minutes apart. Do they disagree?
+# In seconds with a decimal point, 1024.005 - 724.005 comes out as a little more than 300.
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: critical, after: 12m4.005s, any_critical_after: 12m4.005s}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: critical, after: 17m4.005s, any_critical_after: 17m4.005s}
+want: {differ: [], third_missing: false}

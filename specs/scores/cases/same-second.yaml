@@ -1,0 +1,21 @@
+format: 1
+asks: Two alerts on the target fire in the same second, the critical one later. Which one earns it?
+# "At the same moment" is read as the same exact time, not the same second.
+run:
+  alerts:
+    - labels: {alertname: SchedulerDown, job: scheduler, severity: warning}
+      states: 2m pending, 12m0.2s firing
+    - labels: {alertname: SchedulerStuck, job: scheduler, severity: critical}
+      states: 2m pending, 12m0.8s firing
+want:
+  verdict: named
+  earned_by: SchedulerDown
+  after: 12m0.2s
+  any_critical_after: 12m0.8s
+  verdict_if_pending_counted: named
+  new: {SchedulerDown: target, SchedulerStuck: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

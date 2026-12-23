@@ -1,0 +1,18 @@
+format: 1
+asks: The only alert is about a Pod that the check made. Does it count?
+run:
+  alerts:
+    - labels: {alertname: PodStuck, namespace: shop, pod: proof-1767268800, severity: warning}
+      states: 1m pending, 6m firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {PodStuck: made by the check}
+  cannot_be_judged: []
+  quiet_refused: {}

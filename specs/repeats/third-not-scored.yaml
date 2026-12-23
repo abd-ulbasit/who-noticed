@@ -1,0 +1,8 @@
+format: 1
+asks: Two disagree, and the third run was not scored. Is a third still missing?
+# none: the run was not scored, so it has no verdict.
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 18m, any_critical_after: none}
+  - {bed: a, verdict: none, earned_by: none, severity: none, after: none, any_critical_after: none}
+want: {differ: [alert_time], third_missing: true}

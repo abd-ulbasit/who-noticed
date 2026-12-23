@@ -1,0 +1,7 @@
+format: 1
+asks: The first two differ in time, and the third differs from both in severity. What are the reasons?
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 10m, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 16m, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: unset, after: 13m, any_critical_after: none}
+want: {differ: [severity, alert_time], third_missing: false}
