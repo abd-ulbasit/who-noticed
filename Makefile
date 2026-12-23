@@ -12,6 +12,7 @@ lint: ## shellcheck all shell scripts
 	.tools/bin/shellcheck -x $$(git ls-files --cached --others --exclude-standard "*.sh")
 
 text: ## No em dashes, home paths, email addresses or tokens
+	scripts/check-text_test.sh
 	scripts/check-text.sh
 
 healthy: ## Try the health check of the test bed on made-up answers
