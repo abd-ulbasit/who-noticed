@@ -34,6 +34,8 @@ else
   done
 fi
 
+# With dotglob, "*" also takes a file whose name starts with a dot.
+shopt -s dotglob
 got=$(cd "$dir" && shasum -a 256 -- *)
 # The chart makes many files, so one sha256 of that whole list is pinned, under the file name "*".
 [[ $name != stack-defaults ]] || got="$(shasum -a 256 <<<"$got" | awk '{print $1}')  *"
