@@ -27,7 +27,8 @@ import (
 // library is the version of the Prometheus module in go.mod.
 const library = "v0.317.0"
 
-// noLog: what goes wrong with a rule is kept beside the rule, not logged.
+// noLog: nothing is logged. That a rule failed is said in the output, beside the
+// alert rules it silences.
 var noLog = slog.New(slog.DiscardHandler)
 
 // Options say what to replay.
@@ -95,11 +96,17 @@ func replaySet(ctx context.Context, o Options, set Set) (result.Replay, error) {
 		Format: 1, Set: result.Set{Name: o.SetName, SHA256: set.SHA256},
 		PrometheusLibrary: library, From: data.from, To: data.to, Rules: slices.Clone(set.alerts),
 	}
-	replay.Alerts, err = evaluate(ctx, groups, replay.Rules, data.from, data.to)
+	seen, ran, err := evaluate(ctx, groups, data.from, data.to)
 	if err != nil {
 		return none, err
 	}
-	if err := addNotes(ctx, replay.Rules, p, queryable, data.from, data.to); err != nil {
+	for i := range replay.Rules {
+		row := &replay.Rules[i]
+		t := ran[row.ID]
+		row.Evaluations, row.Failures, row.LastError = t.evaluations, t.failures, t.lastError
+	}
+	replay.Alerts = seen.alerts(replay.Rules)
+	if err := addNotes(ctx, replay.Rules, set.Rules, ran, p, queryable, data.from, data.to); err != nil {
 		return none, err
 	}
 	return replay, nil
@@ -172,32 +179,34 @@ func schedule(groups []group, from, to time.Time) []evaluation {
 	return all
 }
 
-// evaluate runs the groups over the data. It counts in alertRules how each alert
-// rule did, and gives the alerts.
-func evaluate(ctx context.Context, groups []group, alertRules []result.Rule, from, to time.Time) ([]result.Alert, error) {
-	rows := map[string]*result.Rule{}
-	for i := range alertRules {
-		rows[alertRules[i].ID] = &alertRules[i]
-	}
-	seen := history{}
+// tally is how one rule of the set did, alert or recording.
+type tally struct {
+	evaluations, failures int
+	lastError             string
+}
+
+// evaluate runs the groups over the data. It gives the changes of every alert,
+// and how each rule did, by its id.
+func evaluate(ctx context.Context, groups []group, from, to time.Time) (history, map[string]tally, error) {
+	seen, ran := history{}, map[string]tally{}
 	for _, e := range schedule(groups, from, to) {
 		e.Eval(ctx, e.at)
 		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("stopped while evaluating: %w", err)
+			return nil, nil, fmt.Errorf("stopped while evaluating: %w", err)
 		}
 		for i, r := range e.Rules() {
-			alerting, ok := r.(*rules.AlertingRule)
-			if !ok {
-				continue
+			id := ruleID(e.file, e.Name(), i)
+			t := ran[id]
+			t.evaluations++
+			if err := r.LastError(); err != nil {
+				t.failures++
+				t.lastError = err.Error()
 			}
-			row := rows[ruleID(e.file, e.Name(), i)]
-			row.Evaluations++
-			if err := alerting.LastError(); err != nil {
-				row.Failures++
-				row.LastError = err.Error()
+			ran[id] = t
+			if alerting, ok := r.(*rules.AlertingRule); ok {
+				seen.look(id, e.at, alerting)
 			}
-			seen.look(row.ID, e.at, alerting)
 		}
 	}
-	return seen.alerts(alertRules), nil
+	return seen, ran, nil
 }

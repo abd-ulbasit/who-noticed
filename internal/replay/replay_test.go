@@ -3,6 +3,7 @@ package replay
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io/fs"
 	"math/rand/v2"
 	"os"
@@ -142,8 +143,8 @@ func TestPendingAndKeepFiringFor(t *testing.T) {
 
 // A snapshot has more than one block: the older data and the newest.
 func TestTwoBlocks(t *testing.T) {
-	data := record(t, t.TempDir(), 0, 10*minute, goesDown)
-	record(t, data, 10*minute+30*time.Second, 30*minute, goesDown)
+	data := record(t, t.TempDir(), 0, 10*minute, samples{`up{job="s"}`: goesDown[`up{job="s"}`], "early": always(1)})
+	record(t, data, 10*minute+30*time.Second, 30*minute, samples{`up{job="s"}`: goesDown[`up{job="s"}`], "late": always(1)})
 
 	replay := run(t, data, down)
 
@@ -151,6 +152,28 @@ func TestTwoBlocks(t *testing.T) {
 	if !replay.From.Equal(start) || !replay.To.Equal(start.Add(30*minute)) {
 		t.Errorf("from %v to %v", replay.From, replay.To)
 	}
+	// A metric of any block counts, and each name is given once.
+	names, err := MetricNames(context.Background(), data, liveWrote())
+	if want := []string{"early", "late", "up"}; err != nil || !reflect.DeepEqual(names, want) {
+		t.Errorf("metric names %v, error %v, want %v", names, err, want)
+	}
+}
+
+// Rules may ask for a fixed moment, or look ahead with a negative offset. Both
+// are on in Prometheus, and have to be on here.
+func TestAtModifierAndNegativeOffset(t *testing.T) {
+	at := start.Add(10 * minute).Unix() // while up is 0
+	replay := run(t, recorded(t, goesDown), fmt.Sprintf(`groups:
+- name: a
+  rules:
+  - alert: FixedMoment
+    expr: up @ %d == 0
+  - alert: LooksAhead
+    expr: up offset -1m == 0
+`, at))
+
+	expect(t, replay, "FixedMoment", "firing@0s")
+	expect(t, replay, "LooksAhead", "firing@4m0s inactive@19m0s")
 }
 
 // What the live rules recorded must not be seen: the replay would agree with

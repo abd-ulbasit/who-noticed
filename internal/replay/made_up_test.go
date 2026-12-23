@@ -39,6 +39,11 @@ func between(from, to time.Duration, v, otherwise float64) func(time.Duration) (
 	}
 }
 
+// during is 1 from one time until just before another, and else has no sample.
+func during(from, to time.Duration) func(time.Duration) (float64, bool) {
+	return func(at time.Duration) (float64, bool) { return 1, at >= from && at < to }
+}
+
 // record adds to dir a block with a sample every 30s from one time to another.
 func record(t *testing.T, dir string, from, to time.Duration, series samples) string {
 	t.Helper()
