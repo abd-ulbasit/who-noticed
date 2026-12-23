@@ -18,7 +18,10 @@ func byEnd(a, b recording.CheckRun) int { return a.End.Compare(b.End) }
 // the injection.
 func (p *problems) beforeInjection(m recording.Manifest, before []recording.CheckRun, l spec.Limits) {
 	start := m.Times.InjectStart
-	if got, want := start.Sub(m.Times.Healthy), seconds(m.Settings.WarmupSeconds); got < want {
+	switch got, want := start.Sub(m.Times.Healthy), seconds(m.Settings.WarmupSeconds); {
+	case m.Times.Healthy.IsZero():
+		p.add("healthy is missing") // from a zero time, any warm-up is long enough
+	case got < want:
 		p.add("inject_start is %v after healthy, want at least %v", got, want)
 	}
 	p.every(before, Works)

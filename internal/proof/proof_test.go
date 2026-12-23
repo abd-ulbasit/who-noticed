@@ -111,6 +111,9 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+// noHealthy takes away the time at which the bed was healthy.
+func noHealthy(r *recording.Recording) { r.Manifest.Times.Healthy = time.Time{} }
+
 // shortTrial turns good() into a trial: no warm-up, and a window of 3 minutes.
 // The bed was healthy 5 s before the injection, far less than a full run needs.
 func shortTrial(r *recording.Recording) {
@@ -149,8 +152,27 @@ func TestProblems(t *testing.T) {
 				"no check after the injection says broken", `the end check of fault "02" says works, want broken`}},
 		"a commit that is not clean": {good, func(r *recording.Recording) { r.Manifest.CommitClean = false },
 			[]string{`the code had changes that were not committed, on commit "c0ffee"`}},
+		"a trial of code that was not committed": {good,
+			func(r *recording.Recording) { shortTrial(r); r.Manifest.CommitClean = false },
+			[]string{"trial run: never scored", `the code had changes that were not committed, on commit "c0ffee"`}},
+		"a trial that skips the injection and stops early": {good,
+			func(r *recording.Recording) {
+				shortTrial(r)
+				skipInjection(r)
+				r.Manifest.StoppedEarly = "never broken"
+				r.Manifest.Times.WindowEnd = time.Time{}
+				r.Manifest.Checks = r.Manifest.Checks[:2]
+			},
+			[]string{"trial run: never scored", "the injection was skipped", "the run stopped early: never broken"}},
+		"healthy was never set":                 {good, noHealthy, []string{"healthy is missing"}},
+		"healthy was never set, in a quiet run": {quiet, noHealthy, []string{"healthy is missing"}},
+		"healthy was never set, in a trial": {good,
+			func(r *recording.Recording) { shortTrial(r); noHealthy(r) },
+			[]string{"trial run: never scored", "healthy is missing"}},
 		"another warm-up": {good, func(r *recording.Recording) { r.Manifest.Settings.WarmupSeconds = 599 },
 			[]string{"the warm-up was set to 9m59s, want 10m0s"}},
+		"a longer warm-up": {good, func(r *recording.Recording) { r.Manifest.Settings.WarmupSeconds = 601 },
+			[]string{"the warm-up was set to 10m1s, want 10m0s"}},
 		"another window": {good, func(r *recording.Recording) {
 			r.Manifest.Settings.WindowSeconds = 4501
 			r.Manifest.Times.WindowEnd = end(time.Second)
@@ -167,6 +189,8 @@ func TestProblems(t *testing.T) {
 				`fault "03" has no check at moment "before"`, `fault "03" has no check at moment "after"`,
 				`fault "03" has no check at moment "end"`}},
 		"another action": {good, func(r *recording.Recording) { r.Manifest.Fault.ActionSHA256 = "old" },
+			[]string{"the manifest ran another action than faults/02.yaml has"}},
+		"no action checksum": {good, func(r *recording.Recording) { r.Manifest.Fault.ActionSHA256 = "" },
 			[]string{"the manifest ran another action than faults/02.yaml has"}},
 		"the quiet file among the faults": {quiet, func(r *recording.Recording) {
 			r.Faults = append(r.Faults, spec.Fault{ID: "quiet"})
@@ -201,6 +225,14 @@ func TestProblems(t *testing.T) {
 		}, []string{`the before check of fault "02" is stored as "works", but its output says "broken"`,
 			`the before check of fault "02" says broken, want works`}},
 
+		"another stored answer, at every moment": {good, func(r *recording.Recording) {
+			for i := range r.Manifest.Checks {
+				r.Manifest.Checks[i].Answer = string(proof.Unclear)
+			}
+		}, []string{`the before check of fault "02" is stored as "unclear", but its output says "works"`,
+			`the after check of fault "02" is stored as "unclear", but its output says "broken"`,
+			`the end check of fault "02" is stored as "unclear", but its output says "broken"`}},
+
 		"unclear before": {good, func(r *recording.Recording) { answered(r, 0, proof.Unclear) },
 			[]string{`the before check of fault "02" says unclear, want works`}},
 		"works after, then never broken": {good, func(r *recording.Recording) { answered(r, 1, proof.Works) },
@@ -213,6 +245,36 @@ func TestProblems(t *testing.T) {
 			[]string{`the after check of fault "03" says unclear, want works`}},
 		"quiet, broken at the end": {quiet, func(r *recording.Recording) { answered(r, 5, proof.Broken) },
 			[]string{`the end check of fault "03" says broken, want works`}},
+
+		// The rules that both kinds of run have, on a quiet run too.
+		"quiet, format": {quiet, func(r *recording.Recording) { r.Manifest.Format = 0 },
+			[]string{"the manifest has format 0, want 1"}},
+		"quiet, a trial": {quiet, func(r *recording.Recording) { r.Manifest.Trial = true },
+			[]string{"trial run: never scored"}},
+		"quiet, marked as skipped": {quiet, func(r *recording.Recording) { r.Manifest.InjectionSkipped = true },
+			[]string{"the injection was skipped"}},
+		"quiet, a commit that is not clean": {quiet, func(r *recording.Recording) { r.Manifest.CommitClean = false },
+			[]string{`the code had changes that were not committed, on commit "c0ffee"`}},
+		"quiet, a shorter warm-up": {quiet, func(r *recording.Recording) { r.Manifest.Settings.WarmupSeconds = 599 },
+			[]string{"the warm-up was set to 9m59s, want 10m0s"}},
+		"quiet, a shorter window": {quiet, func(r *recording.Recording) {
+			r.Manifest.Settings.WindowSeconds = 4499
+			r.Manifest.Times.WindowEnd = end(-time.Second)
+		}, []string{"the window was set to 1h14m59s, want 1h15m0s"}},
+		"quiet, stopped early": {quiet, func(r *recording.Recording) { r.Manifest.StoppedEarly = "never healthy" },
+			[]string{"the run stopped early: never healthy"}},
+		"quiet, a check of a fault without a file": {quiet, func(r *recording.Recording) {
+			r.Manifest.Checks = append(r.Manifest.Checks, ran("end", "04", proof.Works, end(time.Second)))
+		}, []string{`a check of fault "04" ran, of which faults/ has no check`}},
+		"quiet, a moment that does not exist": {quiet, func(r *recording.Recording) {
+			r.Manifest.Checks = append(r.Manifest.Checks, ran("later", "02", proof.Works, at(time.Minute)))
+		}, []string{`a check of fault "02" has the unknown moment "later"`}},
+		"quiet, another check and no checksum": {quiet, func(r *recording.Recording) {
+			r.Manifest.Checks[3].CheckSHA256, r.Manifest.Checks[5].CheckSHA256 = "old", ""
+		}, []string{`the after check of fault "03" did not run what its fault file has`,
+			`the end check of fault "03" did not run what its fault file has`}},
+		"quiet, no stored answer": {quiet, func(r *recording.Recording) { r.Manifest.Checks[3].Answer = "" },
+			[]string{`the after check of fault "03" is stored as "", but its output says "works"`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := test.run()
