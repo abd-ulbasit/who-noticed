@@ -84,6 +84,7 @@ Every full run that is not scored is kept and listed with its reasons. A trial, 
   Each time an alert turns to firing in the window, live or in the replay, the other side must have a firing with the same labels. The starts are at most 60 seconds apart, and so are the ends.
   A firing still open when the data ends counts as ending there. Several firings of one alert are matched one to one. No exception for short ones.
   `Watchdog`, which always fires, must fire on both sides all the time. The number of other firings compared is always shown, also when it is zero.
-- **The injection or the check is not the one in the fault file.** Target and consequences may change later: that needs a new score, not a new recording.
+  Alerts that were only pending are compared too. A difference there is counted and shown, but does not refuse the run (C).
+- **The injection or the check is not the one in the fault file.** Target and consequences are written before the run. If they are changed later, every recording is scored again, and the table marks each run that was recorded before the change (C).
 - **Fewer than three quiet runs fit (C).** To fit, a quiet run must pass the points above, come from the same test bed, have run this fault's check in the same version, and be replayed with the same version of the rule set.
   All that fit are used. Nobody picks: the program takes every one it finds, and lists the ones it refused with the reason.
