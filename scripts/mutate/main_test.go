@@ -13,6 +13,8 @@ import (
 func TestMutants(t *testing.T) {
 	source := `package p
 
+var on = true
+
 func f(a, b int, x, y bool) (n int) {
 	if a == b && !x || a != b {
 		n += a - b
@@ -37,6 +39,7 @@ func f(a, b int, x, y bool) (n int) {
 		got = append(got, m.after)
 	}
 	want := []string{
+		"var on = false",
 		"if a == b && !x || a != b { return;",
 		"if a == b && !x && a != b {", // || becomes &&
 		"if a == b || !x || a != b {", // && becomes ||
@@ -80,6 +83,7 @@ func a(x bool) (int, []string) {
 		}
 		return nil
 	}
+	if x { return 1, nil } // a return with values: one before it still changes something
 	return 1, nil
 }
 
@@ -97,7 +101,12 @@ func b(x bool) (n int) {
 	for _, m := range mutantsOf("p", "p.go", []byte(source)) {
 		got = append(got, m.function+": "+m.after)
 	}
-	want := []string{"a: if x { return *new(int), *new([]string);", "a: if x { return *new(error);", "b: if x { return;"}
+	want := []string{
+		"a: if x { return *new(int), *new([]string);",
+		"a: if x { return *new(error);",
+		"a: if x { return *new(int), *new([]string); return 1, nil } // a return with values: one before it still changes something",
+		"b: if x { return;",
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("changes %q, want %q", got, want)
 	}

@@ -40,7 +40,7 @@ expect() {
 # every <case>: the last run tried all three targets.
 every() {
   local ran
-  ran=$(sed -E 's/.*-fuzz=\^([A-Za-z]+)\$ -fuzztime=5s (.*)/\2 \1/' "$tmp/calls")
+  ran=$(sed -E 's/.*-fuzz=\^([A-Za-z]+)\$ -fuzztime=5s -fuzzminimizetime=10x (.*)/\2 \1/' "$tmp/calls")
   [[ $ran == $'toy/a FuzzA\ntoy/b FuzzB\ntoy/b FuzzC' ]] || { echo "FAIL: $1: ran: $ran" >&2; failed=1; }
 }
 
