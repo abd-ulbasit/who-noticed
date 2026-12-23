@@ -1,11 +1,11 @@
 SHELL := bash
 .DEFAULT_GOAL := help
-.PHONY: help check lint text healthy facts rulesets recordings fmt vet test up facts-live down record
+.PHONY: help check lint text affected healthy facts rulesets recordings fmt vet test fuzz mutate up facts-live down record
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /\t/' | expand -t 14
 
-check: lint text healthy facts rulesets recordings fmt vet test ## Every cheap check, no cluster needed (CI runs this)
+check: lint text affected healthy facts rulesets recordings fmt vet test fuzz mutate ## Every cheap check, no cluster needed (CI runs this)
 
 lint: ## shellcheck all shell scripts
 	@scripts/get-tools.sh shellcheck
@@ -14,6 +14,9 @@ lint: ## shellcheck all shell scripts
 text: ## No em dashes, home paths, email addresses or tokens
 	scripts/check-text_test.sh
 	scripts/check-text.sh
+
+affected: ## Try the rules for what a draft pull request runs
+	scripts/affected_test.sh
 
 healthy: ## Try the health check of the test bed on made-up answers
 	bed/healthy_test.sh
@@ -36,6 +39,16 @@ vet: ## go vet
 
 test: ## Go tests with the race detector, and 85% coverage in each package but main
 	scripts/coverage.sh
+
+fuzz: ## Every fuzz target for 5 seconds
+	scripts/fuzz_test.sh
+	scripts/fuzz.sh
+
+# The packages that decide a verdict. Add a new one here and in scripts/affected_test.sh.
+DECIDING := internal/proof internal/judgeable internal/agree internal/score
+
+mutate: ## Change one thing at a time in the deciding packages: a test must fail
+	go run ./scripts/mutate $(DECIDING)
 
 up: ## Create the test bed cluster and wait until healthy
 	bed/up.sh

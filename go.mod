@@ -1,6 +1,6 @@
 module github.com/abd-ulbasit/who-noticed
 
-go 1.26.10
+go 1.26.12
 
 require (
 	github.com/prometheus/common v0.74.0

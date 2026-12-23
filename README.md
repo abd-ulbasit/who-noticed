@@ -50,7 +50,9 @@ says otherwise. Other tools are downloaded into `.tools/` at pinned versions and
 | Command | What it does |
 |---|---|
 | `make help` | Lists the targets |
-| `make check` | Shell lint, text check, the health check on made-up answers, rule counts, both rule sets, the scripts of the recordings, and Go format, vet, tests and coverage. No cluster |
+| `make check` | Shell lint, text check, the health check on made-up answers, rule counts, both rule sets, the scripts of the recordings, and Go format, vet, tests, coverage, fuzzing and mutants. No cluster |
+| `make fuzz` | Runs every Go fuzz target for 5 seconds |
+| `make mutate` | Changes one thing at a time in the packages that decide a verdict. A test must fail, or [the list](scripts/mutants-allowed.txt) says why none can |
 | `make facts` | Compares the rule counts and a digest of the rules in the chart with [bed/facts.txt](bed/facts.txt) |
 | `make rulesets` | Gets both rule sets into `.tools/rulesets/`, and checks them against [specs/rulesets.tsv](specs/rulesets.tsv) |
 | `make up` | Creates the cluster and waits until [bed/healthy.sh](bed/healthy.sh) finds nothing wrong: nodes and Pods ready, targets up, the CronJob has succeeded, and no alert but `Watchdog` is pending or firing |
