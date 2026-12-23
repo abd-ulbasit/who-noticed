@@ -32,13 +32,20 @@ says otherwise. Other tools are downloaded into `.tools/` at pinned versions and
 | Command | What it does |
 |---|---|
 | `make help` | Lists the targets |
-| `make check` | Shell lint, text check, the health check on made-up answers, rule counts, both rule sets, and Go format, vet, tests and coverage. No cluster |
+| `make check` | Shell lint, text check, the health check on made-up answers, rule counts, both rule sets, the scripts of the recordings, and Go format, vet, tests and coverage. No cluster |
 | `make facts` | Compares the rule counts and a digest of the rules in the chart with [bed/facts.txt](bed/facts.txt) |
 | `make rulesets` | Gets both rule sets into `.tools/rulesets/`, and checks them against [specs/rulesets.tsv](specs/rulesets.tsv) |
 | `make up` | Creates the cluster and waits until [bed/healthy.sh](bed/healthy.sh) finds nothing wrong: nodes and Pods ready, targets up, the CronJob has succeeded, and no alert but `Watchdog` is pending or firing |
 | `make facts-live` | The same, and compares each rule in the running Prometheus with the chart's |
 | `make record FAULT=02` | Creates the cluster, records fault 2 (or `quiet`) in a full run of about an hour and a half, and deletes the cluster |
 | `make down` | Deletes the cluster |
+
+**On GitHub.** [The record workflow](.github/workflows/record.yml), started by hand, records each run of a list on a
+fresh runner of its own, side by side. `gh workflow run record.yml -f 'faults=["02","quiet"]'` makes short trials.
+With `-f trial=false -f publish=true`, on `main`, it makes full runs and releases them. Asking to publish a trial, or
+from another branch, fails at once. The last job prints a line for each run for
+[recordings/index.tsv](recordings/index.tsv), and `recordings/get.sh ID` downloads a run listed there, checks its sha256
+and unpacks it into `.recordings/ID`. No recording is listed yet.
 
 The kubeconfig is written to `.kube/config` inside this folder. A failed or interrupted `make up` deletes the cluster.
 What the deletion printed is in `.tools/down.log`.
