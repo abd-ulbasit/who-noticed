@@ -1,0 +1,93 @@
+{
+  "format": 1,
+  "recording": "99-20010203T100000Z-0000",
+  "fault": "99",
+  "set": {
+    "name": "made-up-set",
+    "sha256": "made-up-rules"
+  },
+  "quiet_used": [
+    "quiet-made-up-1"
+  ],
+  "quiet_refused": [
+    {
+      "id": "quiet-made-up-2",
+      "reasons": [
+        {
+          "kind": "bed",
+          "text": "another test bed"
+        }
+      ]
+    }
+  ],
+  "scored": true,
+  "problems": [
+    {
+      "kind": "proof",
+      "text": "made-up problem"
+    }
+  ],
+  "verdict": "symptom",
+  "earned_by": {
+    "alert": "MadeUpAlert",
+    "rule": "made-up.yaml/group/0",
+    "severity": "critical",
+    "seconds": 80.5,
+    "labels": {
+      "alertname": "MadeUpAlert"
+    },
+    "matched": "{job=\"made-up\"}"
+  },
+  "verdict_if_pending_counted": "silent",
+  "unjudged_match": {
+    "alert": "MadeUpOldAlert",
+    "rule": "made-up.yaml/group/1",
+    "severity": "warning",
+    "seconds": 90,
+    "labels": {
+      "alertname": "MadeUpOldAlert"
+    },
+    "matched": "{job=\"made-up\"}"
+  },
+  "target_changed": true,
+  "any_critical_seconds": 80.5,
+  "compared": 4,
+  "new": [
+    {
+      "rule": "made-up.yaml/group/0",
+      "labels": {
+        "alertname": "MadeUpAlert"
+      },
+      "seconds": 80.5,
+      "severity": "critical",
+      "is": "consequence",
+      "pending_in_quiet_run": true
+    }
+  ],
+  "left_out": [
+    {
+      "rule": "made-up.yaml/group/2",
+      "labels": {
+        "alertname": "MadeUpQuietAlert"
+      },
+      "seconds": 180,
+      "why": "fired in quiet run quiet-made-up-1"
+    }
+  ],
+  "cannot_be_judged": [
+    {
+      "rule": "made-up.yaml/group/1",
+      "alert": "MadeUpOldAlert",
+      "fired": true,
+      "why": [
+        {
+          "kind": "look_back",
+          "text": "looks back 24h5m"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "made-up note"
+  ]
+}
