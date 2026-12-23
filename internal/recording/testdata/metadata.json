@@ -1,0 +1,26 @@
+{
+ "status": "success",
+ "data": {
+  "alertmanager_alerts": [
+   {
+    "type": "gauge",
+    "unit": "",
+    "help": "How many alerts by state."
+   }
+  ],
+  "aggregator_discovery_aggregation_count_total": [
+   {
+    "type": "counter",
+    "unit": "",
+    "help": "[ALPHA] Counter of number of times discovery was aggregated"
+   }
+  ],
+  "alertmanager_alerts_invalid_total": [
+   {
+    "type": "counter",
+    "unit": "",
+    "help": "The total number of received alerts that were invalid."
+   }
+  ]
+ }
+}

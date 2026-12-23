@@ -1,0 +1,135 @@
+[
+  {
+    "format": 0,
+    "recording": "",
+    "manifest_sha256": "",
+    "set": {
+      "name": "",
+      "sha256": ""
+    },
+    "ran_live": false,
+    "prometheus_library": "",
+    "rules": null,
+    "alerts": null,
+    "load": {
+      "missed_evaluations": 0,
+      "self_scrape_gap_seconds": 0,
+      "cpu_waiting_5m": 0,
+      "etcd_commit_5m_seconds": 0,
+      "missing": null
+    },
+    "from": "0001-01-01T00:00:00.000Z",
+    "to": "0001-01-01T00:00:00.000Z"
+  },
+  {
+    "format": 0,
+    "recording": "",
+    "manifest_sha256": "",
+    "set": {
+      "name": "",
+      "sha256": ""
+    },
+    "ran_live": false,
+    "prometheus_library": "",
+    "rules": [
+      {
+        "id": "",
+        "alert": "",
+        "expr": "",
+        "severity": "",
+        "for_seconds": 0,
+        "evaluations": 0,
+        "failures": 0,
+        "last_error": "",
+        "cannot_be_judged": null,
+        "notes": null
+      }
+    ],
+    "alerts": [
+      {
+        "rule": "",
+        "labels": null,
+        "changes": null
+      }
+    ],
+    "load": {
+      "missed_evaluations": 0,
+      "self_scrape_gap_seconds": 0,
+      "cpu_waiting_5m": 0,
+      "etcd_commit_5m_seconds": 0,
+      "missing": null
+    },
+    "agreement": {
+      "compared": 0,
+      "same": false,
+      "differences": null,
+      "largest_seconds": 0,
+      "pending_differences": 0
+    },
+    "from": "0001-01-01T00:00:00.000Z",
+    "to": "0001-01-01T00:00:00.000Z"
+  },
+  {
+    "format": 0,
+    "recording": "",
+    "manifest_sha256": "",
+    "set": {
+      "name": "",
+      "sha256": ""
+    },
+    "ran_live": false,
+    "prometheus_library": "",
+    "rules": [
+      {
+        "id": "",
+        "alert": "",
+        "expr": "",
+        "severity": "",
+        "for_seconds": 0,
+        "evaluations": 0,
+        "failures": 0,
+        "last_error": "",
+        "cannot_be_judged": [
+          {
+            "kind": "",
+            "text": ""
+          }
+        ],
+        "notes": null
+      }
+    ],
+    "alerts": [
+      {
+        "rule": "",
+        "labels": null,
+        "changes": [
+          {
+            "state": "",
+            "at": "0001-01-01T00:00:00.000Z"
+          }
+        ]
+      }
+    ],
+    "load": {
+      "missed_evaluations": 0,
+      "self_scrape_gap_seconds": 0,
+      "cpu_waiting_5m": 0,
+      "etcd_commit_5m_seconds": 0,
+      "missing": null
+    },
+    "agreement": {
+      "compared": 0,
+      "same": false,
+      "differences": [
+        {
+          "labels": null,
+          "text": ""
+        }
+      ],
+      "largest_seconds": 0,
+      "pending_differences": 0
+    },
+    "from": "0001-01-01T00:00:00.000Z",
+    "to": "0001-01-01T00:00:00.000Z"
+  }
+]

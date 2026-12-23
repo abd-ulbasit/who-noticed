@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "recording": "99-20010203T100000Z-0000",
+  "manifest_sha256": "made-up-manifest",
+  "set": {
+    "name": "made-up-set",
+    "sha256": "made-up-rules"
+  },
+  "ran_live": true,
+  "prometheus_library": "v0.317.0",
+  "rules": [
+    {
+      "id": "made-up.yaml/group/0",
+      "alert": "MadeUpAlert",
+      "expr": "made_up_total{job!=\"a&b\"} < 1 and made_up_total > -1",
+      "severity": "critical",
+      "for_seconds": 600,
+      "evaluations": 190,
+      "failures": 1,
+      "last_error": "made-up error",
+      "cannot_be_judged": [
+        {
+          "kind": "look_back",
+          "text": "looks back 24h5m"
+        }
+      ],
+      "notes": [
+        "made-up note"
+      ]
+    }
+  ],
+  "alerts": [
+    {
+      "rule": "made-up.yaml/group/0",
+      "labels": {
+        "alertname": "MadeUpAlert",
+        "job": "made-up"
+      },
+      "changes": [
+        {
+          "state": "firing",
+          "at": "2001-02-03T10:20:00.500Z"
+        }
+      ]
+    }
+  ],
+  "load": {
+    "missed_evaluations": 1,
+    "self_scrape_gap_seconds": 30,
+    "cpu_waiting_5m": 0.08,
+    "etcd_commit_5m_seconds": 0.06,
+    "missing": [
+      "made_up_number"
+    ]
+  },
+  "agreement": {
+    "compared": 4,
+    "same": true,
+    "differences": [
+      {
+        "labels": {
+          "alertname": "MadeUpAlert"
+        },
+        "text": "made-up difference"
+      }
+    ],
+    "largest_seconds": 30,
+    "pending_differences": 2
+  },
+  "from": "2001-02-03T10:00:00.000Z",
+  "to": "2001-02-03T11:26:30.001Z"
+}

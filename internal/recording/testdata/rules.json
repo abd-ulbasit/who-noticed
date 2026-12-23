@@ -1,0 +1,56 @@
+{
+ "status": "success",
+ "data": {
+  "groups": [
+   {
+    "name": "alertmanager.rules",
+    "file": "/etc/prometheus/rules/prometheus-kps-kube-prometheus-stack-prometheus-rulefiles-0/monitoring-kps-kube-prometheus-stack-alertmanager.rules-d1ecfea3-ffdf-4721-8edd-1f8ae01f8131.yaml",
+    "rules": [
+     {
+      "state": "inactive",
+      "name": "AlertmanagerFailedReload",
+      "query": "max_over_time(alertmanager_config_last_reload_successful{container=\"alertmanager\",job=\"kps-kube-prometheus-stack-alertmanager\",namespace=\"monitoring\"}[5m]) == 0",
+      "duration": 600,
+      "keepFiringFor": 0,
+      "labels": {
+       "severity": "critical"
+      },
+      "annotations": {
+       "description": "Configuration has failed to load for {{ $labels.namespace }}/{{ $labels.pod}}.",
+       "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerfailedreload",
+       "summary": "Reloading an Alertmanager configuration has failed."
+      },
+      "alerts": [],
+      "health": "ok",
+      "evaluationTime": 0.000427711,
+      "lastEvaluation": "2026-12-23T13:59:09.481718967Z",
+      "type": "alerting"
+     }
+    ],
+    "interval": 30,
+    "limit": 0,
+    "evaluationTime": 0.00370402,
+    "lastEvaluation": "2026-12-23T13:59:09.48165905Z"
+   },
+   {
+    "name": "k8s.rules.container_cpu_usage_seconds_total",
+    "file": "/etc/prometheus/rules/prometheus-kps-kube-prometheus-stack-prometheus-rulefiles-0/monitoring-kps-kube-prometheus-stack-k8s.rules.container-cpu-usage-seconds-903bd676-3afb-410f-ac72-59f618b87bde.yaml",
+    "rules": [
+     {
+      "name": "node_namespace_pod_container:container_cpu_usage_seconds_total:sum_rate5m",
+      "query": "sum by (cluster, namespace, pod, container) (rate(container_cpu_usage_seconds_total{image!=\"\",job=\"kubelet\",metrics_path=\"/metrics/cadvisor\"}[5m])) * on (cluster, namespace, pod) group_left (node) topk by (cluster, namespace, pod) (1, max by (cluster, namespace, pod, node) (kube_pod_info{node!=\"\"}))",
+      "labels": {},
+      "health": "ok",
+      "evaluationTime": 0.002920766,
+      "lastEvaluation": "2026-12-23T13:59:17.824005589Z",
+      "type": "recording"
+     }
+    ],
+    "interval": 30,
+    "limit": 0,
+    "evaluationTime": 0.004873068,
+    "lastEvaluation": "2026-12-23T13:59:17.823894505Z"
+   }
+  ]
+ }
+}

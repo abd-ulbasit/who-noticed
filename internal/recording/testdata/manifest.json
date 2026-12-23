@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "id": "99-20010203T100000Z-0000",
+  "trial": true,
+  "fault": {
+    "id": "99",
+    "action_sha256": "made-up-action"
+  },
+  "injection_skipped": true,
+  "bed_sha256": "made-up-bed",
+  "commit": "0000000000000000000000000000000000000000",
+  "commit_clean": true,
+  "versions": {
+    "kubernetes": "v1.37.0",
+    "kind": "v0.33.0",
+    "chart": "96.9.4",
+    "prometheus": "3.17.0",
+    "go": "go1.26.10"
+  },
+  "machine": {
+    "os": "linux",
+    "arch": "amd64",
+    "cpus": 4,
+    "memory_mib": 16000,
+    "run": "https://example.com/runs/1"
+  },
+  "settings": {
+    "warmup_seconds": 600,
+    "window_seconds": 4500,
+    "evaluation_interval_seconds": 30,
+    "scrape_interval_seconds": 30,
+    "look_back_delta_seconds": 300
+  },
+  "times": {
+    "healthy": "2001-02-03T10:00:00.120Z",
+    "inject_start": "2001-02-03T10:10:00.000Z",
+    "inject_end": "2001-02-03T10:10:00.900Z",
+    "window_end": "2001-02-03T11:25:00.000Z",
+    "snapshot": "2001-02-03T11:26:30.001Z"
+  },
+  "checks": [
+    {
+      "moment": "before",
+      "fault": "99",
+      "check_sha256": "made-up-check",
+      "answer": "works",
+      "output": "made-up <output> & more\n",
+      "start": "2001-02-03T10:09:50.000Z",
+      "end": "2001-02-03T10:09:59.500Z"
+    }
+  ],
+  "stopped_early": "made-up reason",
+  "prometheus_failures": [
+    {
+      "error": "made-up <error> & more",
+      "time": "2001-02-03T10:30:00.250Z"
+    }
+  ],
+  "files": [
+    {
+      "path": "rules.json",
+      "bytes": 12,
+      "sha256": "made-up-file"
+    }
+  ]
+}
