@@ -10,6 +10,11 @@ import (
 	"github.com/prometheus/prometheus/promql/parser"
 )
 
+// A recording rule is walked again on every path that reaches it. With rules that
+// read each other the paths multiply beyond all patience, so one alert may walk
+// only this many definitions.
+const maxDefinitions = 10_000
+
 // need is what a part of an expression needs.
 type need struct {
 	missing []string // metrics without which it has nothing to work with
@@ -27,6 +32,7 @@ type checker struct {
 	known   []string // metric names that were offered
 	records []record
 	limit   time.Duration
+	walked  int // definitions walked for the alert at hand
 }
 
 // record is one recording rule of the set.
@@ -47,6 +53,26 @@ func knownNames(series, announced []string) []string {
 		}
 	}
 	return known
+}
+
+// calculated says whether a range or an offset is written as a calculation, such
+// as [1d*3] or offset (2d). The parser leaves such a number at 0 and only the
+// engine works it out, so walk would take a rule that looks back days for one
+// that does not.
+func calculated(expr parser.Expr) bool {
+	found := false
+	parser.Inspect(expr, func(node parser.Node, _ []parser.Node) error {
+		switch node := node.(type) {
+		case *parser.VectorSelector:
+			found = found || node.OriginalOffsetExpr != nil
+		case *parser.MatrixSelector:
+			found = found || node.RangeExpr != nil
+		case *parser.SubqueryExpr:
+			found = found || node.RangeExpr != nil || node.OriginalOffsetExpr != nil
+		}
+		return nil
+	})
+	return found
 }
 
 // walk says what a node needs: what all its parts need. One exception: "or" has
@@ -93,9 +119,10 @@ func (c *checker) selector(s *parser.VectorSelector) need {
 	offered := slices.ContainsFunc(c.known, func(name string) bool { return matchesName(s, name) })
 	var n need
 	for i, r := range c.records {
-		if r.reading || !matchesName(s, r.name) {
-			continue
+		if r.reading || !matchesName(s, r.name) || c.walked > maxDefinitions {
+			continue // past the limit Check gives an error, so what is left does not matter
 		}
+		c.walked++
 		c.records[i].reading = true
 		definition := c.walk(r.expr)
 		c.records[i].reading = false

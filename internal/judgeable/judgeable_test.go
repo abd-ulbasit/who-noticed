@@ -1,6 +1,7 @@
 package judgeable
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -149,6 +150,8 @@ func TestLookBack(t *testing.T) {
 		{expr: `max_over_time(max_over_time(x[2h:])[1h:] offset 3h)`, back: 6 * time.Hour},
 		{expr: `rate(x[23h59m59s])`, back: day - time.Second},
 		{expr: `rate(x[1d])`, back: day},
+		// A step written as a calculation changes nothing about how far back.
+		{expr: `max_over_time(x[1h:1m*2])`, back: time.Hour},
 		{expr: `x offset 3d`, back: 3 * day},
 		// No or here: the side with the long range is still read.
 		{expr: `x or rate(gone[3d])`, back: 3 * day},
@@ -203,6 +206,71 @@ func TestCheckRefusesWhatDoesNotParse(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), bad.ID) {
 			t.Errorf("%s: %v", bad.ID, err)
 		}
+	}
+}
+
+// The parser leaves a calculated range or offset at 0, so reading it as
+// written would call a rule that looks back days judgeable.
+func TestCheckRefusesACalculatedRangeOrOffset(t *testing.T) {
+	for _, expr := range []string{
+		`rate(x[1d*3])`,
+		`rate(x[(2d)])`,
+		`x offset (3d)`,
+		`rate(x[5m] offset (3d))`,
+		`max_over_time(x[1d*3:1m])`,
+		`max_over_time(x[1h:] offset (3d))`,
+		`1 + max_over_time(rate(x[1d*3])[1h:])`,
+		// A part written as usual, after the calculated one, changes nothing.
+		`x offset (3d) and x`,
+		`rate(x[1d*3]) + rate(x[5m])`,
+		`max_over_time(x[1d*3:]) + max_over_time(x[1h:])`,
+	} {
+		for _, rule := range []result.SetRule{{ID: "sum-alert", Expr: expr}, {ID: "sum-record", Record: "made", Expr: expr}} {
+			_, err := Check([]result.SetRule{rule}, []string{"x"}, nil, limit)
+			if err == nil || !strings.Contains(err.Error(), rule.ID) || !strings.Contains(err.Error(), expr) {
+				t.Errorf("%s %s: %v, want an error that names both", rule.ID, expr, err)
+			}
+		}
+	}
+}
+
+func TestEveryAlertIsJudged(t *testing.T) {
+	set := []result.SetRule{{ID: "fine", Expr: `made`}, recordingRule("made", `x`), {ID: "blind", Expr: `gone`}}
+	got, err := Check(set, []string{"x"}, nil, limit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]Finding{
+		"fine": {Reasons: []result.Reason{}, Notes: []string{}},
+		"blind": {Reasons: []result.Reason{{Kind: "missing_metric", Text: "nothing offered gone"}},
+			Notes: []string{}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %#v, want %#v", got, want)
+	}
+}
+
+// Definitions are walked again on every path, so there is a limit for one alert.
+func TestCheckEndsWithManyPaths(t *testing.T) {
+	// This many definitions of one name, each walked once by an alert that reads it.
+	set := []result.SetRule{{ID: "first", Expr: `made`}, {ID: "second", Expr: `made`}}
+	for range maxDefinitions {
+		set = append(set, recordingRule("made", `vector(1)`))
+	}
+	if _, err := Check(set, nil, nil, limit); err != nil {
+		t.Errorf("the limit is for each alert, and it may be reached: %v", err)
+	}
+	_, err := Check(append(set, recordingRule("made", `vector(1)`)), nil, nil, limit)
+	if err == nil || !strings.Contains(err.Error(), "rule first") && !strings.Contains(err.Error(), "rule second") {
+		t.Errorf("one definition too many: %v", err)
+	}
+	// Each of these reads all of them, so the paths are every order of the rules.
+	set = []result.SetRule{{ID: "a", Expr: `r > 0`}}
+	for i := range 12 {
+		set = append(set, recordingRule("r", fmt.Sprintf(`count({__name__=~".+", job="j%d"})`, i)))
+	}
+	if _, err := Check(set, nil, nil, limit); err == nil || !strings.Contains(err.Error(), "rule a") {
+		t.Errorf("rules that all read each other: %v", err)
 	}
 }
 

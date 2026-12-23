@@ -27,7 +27,8 @@ type Finding struct {
 // Check looks at every alert rule of a set and gives a finding for each id.
 // series are the metric names in the data. announced are the names in the
 // metadata and under on_failure_metrics in limits.yaml. A rule that looks back
-// limit or further cannot be judged.
+// limit or further cannot be judged. What cannot be worked out is an error, never
+// a finding.
 func Check(set []result.SetRule, series, announced []string, limit time.Duration) (map[string]Finding, error) {
 	c := checker{known: knownNames(series, announced), limit: limit}
 	alerts := map[string]parser.Expr{}
@@ -36,6 +37,9 @@ func Check(set []result.SetRule, series, announced []string, limit time.Duration
 		expr, err := p.ParseExpr(rule.Expr)
 		if err != nil {
 			return nil, fmt.Errorf("parse the expression of rule %s: %w", rule.ID, err)
+		}
+		if calculated(expr) {
+			return nil, fmt.Errorf("rule %s: a range or offset in %s is written as a calculation, which is not worked out here", rule.ID, rule.Expr)
 		}
 		if rule.Record != "" {
 			c.records = append(c.records, record{name: rule.Record, expr: expr})
@@ -46,7 +50,11 @@ func Check(set []result.SetRule, series, announced []string, limit time.Duration
 	// Only now, because an alert may read a recording rule that comes after it.
 	found := map[string]Finding{}
 	for id, expr := range alerts {
+		c.walked = 0
 		found[id] = c.finding(c.walk(expr))
+		if c.walked > maxDefinitions {
+			return nil, fmt.Errorf("rule %s: it reads more than %d definitions of recording rules, one path after another", id, maxDefinitions)
+		}
 	}
 	return found, nil
 }
