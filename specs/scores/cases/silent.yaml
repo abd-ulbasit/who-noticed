@@ -1,0 +1,15 @@
+format: 1
+asks: No alert fires at all. What is the verdict?
+run: {alerts: []}
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

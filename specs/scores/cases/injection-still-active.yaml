@@ -1,0 +1,18 @@
+format: 1
+asks: The target alert is pending at the injection and fires later. Does it count?
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: -1m pending, 6m firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {SchedulerGone: active since before the injection}
+  cannot_be_judged: []
+  quiet_refused: {}

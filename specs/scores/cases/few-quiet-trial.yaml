@@ -1,0 +1,11 @@
+format: 1
+asks: The third quiet run is a trial. Is there a verdict?
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+quiet3:
+  trial: true
+want:
+  not_scored: [quiet_count]
+  quiet_refused: {quiet3: [proof]}

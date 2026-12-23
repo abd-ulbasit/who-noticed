@@ -32,7 +32,7 @@ says otherwise. Other tools are downloaded into `.tools/` at pinned versions and
 | Command | What it does |
 |---|---|
 | `make help` | Lists the targets |
-| `make check` | Shell lint, text check, the health check on made-up answers, rule counts, both rule sets, and Go format, vet, tests, coverage, fuzzing and mutants. No cluster |
+| `make check` | Shell lint, text check, the health check on made-up answers, rule counts, both rule sets, the scripts of the recordings, and Go format, vet, tests, coverage, fuzzing and mutants. No cluster |
 | `make fuzz` | Runs every Go fuzz target for 5 seconds |
 | `make mutate` | Changes one thing at a time in the packages that decide a verdict. A test must fail, or [the list](scripts/mutants-allowed.txt) says why none can |
 | `make facts` | Compares the rule counts and a digest of the rules in the chart with [bed/facts.txt](bed/facts.txt) |
@@ -41,6 +41,13 @@ says otherwise. Other tools are downloaded into `.tools/` at pinned versions and
 | `make facts-live` | The same, and compares each rule in the running Prometheus with the chart's |
 | `make record FAULT=02` | Creates the cluster, records fault 2 (or `quiet`) in a full run of about an hour and a half, and deletes the cluster |
 | `make down` | Deletes the cluster |
+
+**On GitHub.** [The record workflow](.github/workflows/record.yml), started by hand, records each run of a list on a
+fresh runner of its own, side by side. `gh workflow run record.yml -f 'faults=["02","quiet"]'` makes short trials.
+With `-f trial=false -f publish=true`, on `main`, it makes full runs and releases them. Asking to publish a trial, or
+from another branch, fails at once. The last job prints a line for each run for
+[recordings/index.tsv](recordings/index.tsv), and `recordings/get.sh ID` downloads a run listed there, checks its sha256
+and unpacks it into `.recordings/ID`. No recording is listed yet.
 
 The kubeconfig is written to `.kube/config` inside this folder. A failed or interrupted `make up` deletes the cluster.
 What the deletion printed is in `.tools/down.log`.
@@ -56,8 +63,13 @@ into this repository.
 Others got to parts of this before us.
 
 - [BlindSpot](https://github.com/aymen-nasri/blindspot): the closest work, and very good. It breaks fresh clusters and
-  scores what the default rules deliver. It publishes results, not metrics, so testing another rule set means
-  running everything again.
+  scores what the default rules deliver, alone and with five tested rules of its own. We look only at alerts firing. It
+  publishes results, not metrics, so testing another rule set means running everything again. Its
+  [README](https://github.com/aymen-nasri/blindspot#build-status) plans awesome-prometheus-alerts, etcd and the
+  scheduler. We plan to share recordings that others can replay.
+- OpenShift's CI: free [Prometheus data of test runs](https://storage.googleapis.com/storage/v1/b/test-platform-results-public/o?prefix=logs/periodic-ci-openshift-release-main-nightly-4.23-e2e-metal-ovn-two-node-fencing-recovery-1of3/2135681740692262912/artifacts/e2e-metal-ovn-two-node-fencing-recovery/gather-extra/artifacts/metrics/)
+  on full OpenShift clusters, also from a run that [crashed an etcd process on purpose](https://storage.googleapis.com/test-platform-results-public/logs/periodic-ci-openshift-release-main-nightly-4.23-e2e-metal-ovn-two-node-fencing-recovery-1of3/2135681740692262912/artifacts/e2e-metal-ovn-two-node-fencing-recovery/baremetalds-e2e-test/artifacts/junit/junit_e2e__20261223-120643.xml).
+  One dump covers several tests. We plan one named fault in each recording, with a proof of harm, and quiet runs.
 - [alert-backtest](https://github.com/gkoufie1/alert-backtest): records incidents to files and replays rules over them.
 - [ITBench-Lite](https://huggingface.co/datasets/ibm-research/ITBench-Lite) (IBM): recorded incidents with alerts and
   metrics, for testing AI agents.

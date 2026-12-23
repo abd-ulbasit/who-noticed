@@ -1,0 +1,24 @@
+format: 1
+asks: Two rules make the same alert. Only the one that looks back a day had it firing at the injection. Does the other count?
+# Alerts of rules that look back a day are compared only with each other.
+run:
+  alerts:
+    - id: daily
+      rule: look_back
+      labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: -5m firing
+    - id: now
+      labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 18m pending, 20m firing
+want:
+  verdict: named
+  earned_by: now
+  after: 20m
+  any_critical_after: none
+  verdict_if_pending_counted: named
+  new: {now: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: [daily]
+  quiet_refused: {}

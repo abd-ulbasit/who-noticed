@@ -4,6 +4,7 @@ warmup: 2m
 clock_within: 3s
 after_window: 5s
 agree_within: 4s
+repeat_within: 13s
 look_back: 6h
 quiet_runs: 7
 overload:

@@ -1,0 +1,18 @@
+format: 1
+asks: The target alert fires exactly at the end of the window. Does it count?
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 65m pending, 75m firing
+want:
+  verdict: named
+  earned_by: SchedulerGone
+  after: 75m
+  any_critical_after: none
+  verdict_if_pending_counted: named
+  new: {SchedulerGone: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

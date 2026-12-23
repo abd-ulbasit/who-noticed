@@ -1,0 +1,7 @@
+format: 1
+asks: Once nothing fired, and once a critical alert named the outage. What differs?
+# Silent has no alert, so no name, severity or time can differ.
+recordings:
+  - {bed: a, verdict: silent, earned_by: none, severity: none, after: none, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: critical, after: 12m, any_critical_after: 12m}
+want: {differ: [verdict, critical], third_missing: true}

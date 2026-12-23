@@ -9,15 +9,16 @@ import (
 
 // Limits are the numbers of the judge. specs/README.md says what each means.
 type Limits struct {
-	Format      int           `yaml:"format"`
-	Window      time.Duration `yaml:"window"`
-	Warmup      time.Duration `yaml:"warmup"`
-	ClockWithin time.Duration `yaml:"clock_within"`
-	AfterWindow time.Duration `yaml:"after_window"`
-	AgreeWithin time.Duration `yaml:"agree_within"`
-	LookBack    time.Duration `yaml:"look_back"`
-	QuietRuns   int           `yaml:"quiet_runs"`
-	Overload    struct {
+	Format       int           `yaml:"format"`
+	Window       time.Duration `yaml:"window"`
+	Warmup       time.Duration `yaml:"warmup"`
+	ClockWithin  time.Duration `yaml:"clock_within"`
+	AfterWindow  time.Duration `yaml:"after_window"`
+	AgreeWithin  time.Duration `yaml:"agree_within"`
+	RepeatWithin time.Duration `yaml:"repeat_within"`
+	LookBack     time.Duration `yaml:"look_back"`
+	QuietRuns    int           `yaml:"quiet_runs"`
+	Overload     struct {
 		Before            time.Duration `yaml:"before"`
 		MissedEvaluations float64       `yaml:"missed_evaluations"`
 		SelfScrapeGap     time.Duration `yaml:"self_scrape_gap"`
@@ -63,6 +64,7 @@ func (l Limits) problem() error {
 		{"agree_within", l.AgreeWithin > 0},
 		// An alert at the very end of the window needs its partner recorded.
 		{"after_window", l.AfterWindow > l.AgreeWithin},
+		{"repeat_within", l.RepeatWithin > 0},
 		{"look_back", l.LookBack > 0},
 		{"quiet_runs", l.QuietRuns >= 1},
 		{"overload.before", o.Before > 0},

@@ -1,0 +1,21 @@
+format: 1
+asks: A rule that looks back a day fired on the target before a rule that is judged. Verdict?
+run:
+  alerts:
+    - rule: look_back
+      labels: {alertname: SchedulerBudget, job: scheduler, severity: warning}
+      states: 6m firing
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+want:
+  verdict: named
+  earned_by: SchedulerGone
+  after: 12m
+  any_critical_after: none
+  verdict_if_pending_counted: named
+  new: {SchedulerGone: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {SchedulerBudget: cannot be judged}
+  cannot_be_judged: [SchedulerBudget]
+  quiet_refused: {}

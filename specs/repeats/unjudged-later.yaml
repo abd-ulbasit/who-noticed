@@ -1,0 +1,7 @@
+format: 1
+asks: Twice "cannot be judged", but the alert behind it came 6 minutes later. Do they disagree?
+# unjudged is the verdict "cannot be judged".
+recordings:
+  - {bed: a, verdict: unjudged, earned_by: SlowDisk, severity: warning, after: 10m, any_critical_after: none}
+  - {bed: a, verdict: unjudged, earned_by: SlowDisk, severity: warning, after: 16m, any_critical_after: none}
+want: {differ: [alert_time], third_missing: true}

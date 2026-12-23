@@ -1,0 +1,18 @@
+format: 1
+asks: Pending and cleared again before the injection, firing later. Does it count?
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: -5m pending, -3m inactive, 10m pending, 20m firing
+want:
+  verdict: named
+  earned_by: SchedulerGone
+  after: 20m
+  any_critical_after: none
+  verdict_if_pending_counted: named
+  new: {SchedulerGone: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

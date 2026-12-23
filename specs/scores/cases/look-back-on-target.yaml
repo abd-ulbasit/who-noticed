@@ -1,0 +1,20 @@
+format: 1
+asks: Only a critical rule that looks back a day fired, on the target. What is the verdict?
+# "unjudged" is "Cannot be judged". Its alert is not new, so there is no critical alert to show.
+run:
+  alerts:
+    - rule: look_back
+      labels: {alertname: SchedulerBudget, job: scheduler, severity: critical}
+      states: 12m firing
+want:
+  verdict: unjudged
+  earned_by: SchedulerBudget
+  after: 12m
+  any_critical_after: none
+  verdict_if_pending_counted: unjudged
+  new: {}
+  unjudged_match: SchedulerBudget
+  target_changed: false
+  left_out: {SchedulerBudget: cannot be judged}
+  cannot_be_judged: [SchedulerBudget]
+  quiet_refused: {}

@@ -1,0 +1,6 @@
+format: 1
+asks: Another alert earns the same verdict. Do they disagree?
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: TargetGone, severity: warning, after: 12m, any_critical_after: none}
+want: {differ: [alert], third_missing: true}

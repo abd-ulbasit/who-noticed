@@ -1,0 +1,23 @@
+format: 1
+asks: In a quiet run the alert began before the bed was healthy and still fired after. Is ours left out?
+# The bed of these made-up runs is healthy at -11m.
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+quiet1:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: -20m firing, -10m inactive
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {SchedulerGone: fired in quiet run quiet1}
+  cannot_be_judged: []
+  quiet_refused: {}
