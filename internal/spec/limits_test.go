@@ -74,13 +74,18 @@ func TestReadLimitsRefuses(t *testing.T) {
 		{"before: 8m", "before: 0s", "overload.before"},
 		{"missed_evaluations: 9", "missed_evaluations: -1", "overload.missed_evaluations"},
 		{"missed_evaluations: 9", "missed_evaluations: .nan", "overload.missed_evaluations"},
+		{"missed_evaluations: 9", "missed_evaluations: .inf", "overload.missed_evaluations"},
 		{"self_scrape_gap: 10s", "self_scrape_gap: 0s", "overload.self_scrape_gap"},
 		{"cpu_waiting_5m: 0.11", "cpu_waiting_5m: 0", "overload.cpu_waiting_5m"},
 		// Nothing is over a limit that is not a number, so every run would pass it.
 		{"cpu_waiting_5m: 0.11", "cpu_waiting_5m: .nan", "overload.cpu_waiting_5m"},
+		// It is a share of time, so it is never over 1.
+		{"cpu_waiting_5m: 0.11", "cpu_waiting_5m: 1", "overload.cpu_waiting_5m"},
+		{"cpu_waiting_5m: 0.11", "cpu_waiting_5m: .inf", "overload.cpu_waiting_5m"},
 		{"etcd_commit_5m: 12ms", "etcd_commit_5m: 0s", "overload.etcd_commit_5m"},
 		{"name: errors_total, ", "", "on_failure_metrics[0]"},
 		{`, source: "https://example.com/errors.go"`, "", "on_failure_metrics[0]"},
+		{"[{name", "[~, {name", "on_failure_metrics[0] is empty"},
 	}
 	for _, test := range tests {
 		path := write(t, "limits.yaml", change(t, testLimits, test.old, test.new))

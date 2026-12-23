@@ -3,6 +3,7 @@ package spec
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -120,6 +121,60 @@ func TestReadFaultRefuses(t *testing.T) {
 			_, err := ReadFault(path)
 			refused(t, err, path, test.says)
 		})
+	}
+}
+
+// The YAML library drops a list item with no value, so the list would come out
+// shorter than it was written.
+func TestReadFaultRefusesAnEmptyListItem(t *testing.T) {
+	const second = "  - '{namespace=\"kube-system\", pod=~\"kube-scheduler-.*\"}'\n"
+	for _, test := range []struct{ old, new, says string }{
+		{second, "  -\n", "target[1] is empty"},
+		{second, "  - # " + second[4:], "target[1] is empty"},
+		{"    match:\n", "    match:\n      - ~\n", "consequences[0].match[0] is empty"},
+		{"consequences:\n", "consequences:\n  - null\n", "consequences[0] is empty"},
+	} {
+		path := write(t, "02.yaml", change(t, example, test.old, test.new))
+		_, err := ReadFault(path)
+		refused(t, err, path, test.says)
+	}
+	// An alias to nothing is just as empty.
+	path := write(t, "a.yaml", "consequences: &none\n"+strings.Replace(small, `target: ['{job="x"}']`, `target: [*none, '{job="x"}']`, 1))
+	_, err := ReadFault(path)
+	refused(t, err, path, "target[0] is empty")
+}
+
+func TestReadFaultKeepsEveryConsequence(t *testing.T) {
+	path := write(t, "a.yaml", small+`consequences:
+  - {because: first, match: ['{job="a"}', '{job="b"}']}
+  - {because: second, match: ['{job="c"}']}
+`)
+	f, err := ReadFault(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range f.Consequences {
+		for _, s := range c.Match {
+			got = append(got, c.Because+" "+s.Text)
+		}
+	}
+	want := []string{`first {job="a"}`, `first {job="b"}`, `second {job="c"}`}
+	if len(f.Consequences) != 2 || !slices.Equal(got, want) {
+		t.Errorf("read %d consequences %q, want 2: %q", len(f.Consequences), got, want)
+	}
+}
+
+// "At most" 5m and 10m: the limits themselves are allowed.
+func TestReadFaultAllowsTheLongestTimes(t *testing.T) {
+	path := write(t, "02.yaml", change(t, example, "within: 1m", "within: 5m"))
+	path = write(t, "02.yaml", change(t, path, "within: 3m", "within: 10m"))
+	f, err := ReadFault(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Inject.Within != 5*time.Minute || f.Check.Within != 10*time.Minute {
+		t.Errorf("within is %v and %v, want 5m and 10m", f.Inject.Within, f.Check.Within)
 	}
 }
 

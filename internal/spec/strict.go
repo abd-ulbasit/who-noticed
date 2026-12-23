@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
 
 // readStrict reads a file that holds one YAML document into into. It refuses a
-// field that into does not have. whole names the fields at the top that must be
+// field that into does not have, and a list item with no value. whole names the fields at the top that must be
 // written as whole numbers, because the library would cut 2.9 down to 2.
 func readStrict(path string, into any, whole ...string) error {
 	text, err := os.ReadFile(path)
@@ -30,8 +31,16 @@ func readStrict(path string, into any, whole ...string) error {
 	case !errors.Is(err, io.EOF):
 		return err
 	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(text, &document); err != nil {
+		return err
+	}
+	// The library drops such an item, so the list would be shorter than written.
+	if field := emptyItem(&document, ""); field != "" {
+		return fmt.Errorf("%s is empty", field)
+	}
 	var written map[string]any
-	if err := yaml.Unmarshal(text, &written); err != nil {
+	if err := document.Decode(&written); err != nil {
 		return err
 	}
 	for _, name := range whole {
@@ -40,4 +49,25 @@ func readStrict(path string, into any, whole ...string) error {
 		}
 	}
 	return nil
+}
+
+// emptyItem names the first list item below node that has no value, or gives "".
+// field is the name of node itself. ShortTag sees through an alias.
+func emptyItem(node *yaml.Node, field string) string {
+	for i, child := range node.Content {
+		name := field
+		switch {
+		case node.Kind == yaml.SequenceNode:
+			name = fmt.Sprintf("%s[%d]", field, i)
+			if child.ShortTag() == "!!null" {
+				return name
+			}
+		case node.Kind == yaml.MappingNode && i%2 == 1: // a value, after its key
+			name = strings.TrimPrefix(field+"."+node.Content[i-1].Value, ".")
+		}
+		if found := emptyItem(child, name); found != "" {
+			return found
+		}
+	}
+	return ""
 }

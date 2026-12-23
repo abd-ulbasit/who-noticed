@@ -45,6 +45,18 @@ func TestChecksumsChangeWithWhatTheyCover(t *testing.T) {
 	}
 }
 
+// The example has one consequence. A second one is covered too.
+func TestChecksumsCoverASecondConsequence(t *testing.T) {
+	const last = `cronjob="report"}'`
+	second := func(job string) [3]string {
+		return sums(t, last, last+"\n  - {because: x, match: ['{job=\""+job+"\"}']}")
+	}
+	one, two := second("a"), second("b")
+	if base := sums(t, last, last); one[1] == base[1] || one[1] == two[1] {
+		t.Errorf("target checksums are %s without it, then %s and %s, want three different ones", base[1], one[1], two[1])
+	}
+}
+
 // Recordings keep these. If the way they are computed changes, every recording
 // made before stops matching its fault file, so that must be a decision.
 func TestChecksumsStayTheSame(t *testing.T) {

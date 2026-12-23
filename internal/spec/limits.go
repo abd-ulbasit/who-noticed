@@ -3,6 +3,7 @@ package spec
 import (
 	"errors"
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -49,7 +50,8 @@ func ReadLimits(path string) (Limits, error) {
 // left out is zero, or nil, and is refused like a wrong one.
 func (l Limits) problem() error {
 	o := l.Overload
-	// "Above 0" is asked this way round so that .nan fails: nothing is ever over it.
+	// A limit that nothing can be over switches its check off. So the questions
+	// are asked this way round, which .nan fails, and .inf is refused.
 	for _, field := range []struct {
 		name string
 		ok   bool
@@ -64,9 +66,10 @@ func (l Limits) problem() error {
 		{"look_back", l.LookBack > 0},
 		{"quiet_runs", l.QuietRuns >= 1},
 		{"overload.before", o.Before > 0},
-		{"overload.missed_evaluations", o.MissedEvaluations >= 0},
+		{"overload.missed_evaluations", o.MissedEvaluations >= 0 && !math.IsInf(o.MissedEvaluations, 1)},
 		{"overload.self_scrape_gap", o.SelfScrapeGap > 0},
-		{"overload.cpu_waiting_5m", o.CPUWaiting5m > 0},
+		// A share of time, so it is never over 1.
+		{"overload.cpu_waiting_5m", o.CPUWaiting5m > 0 && o.CPUWaiting5m < 1},
 		{"overload.etcd_commit_5m", o.EtcdCommit5m > 0},
 	} {
 		if !field.ok {
