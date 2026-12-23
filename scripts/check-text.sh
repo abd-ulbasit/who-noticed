@@ -36,13 +36,13 @@ fi
 
 failed=0
 for check in "${checks[@]}"; do
-  # Print only file and line, so a real secret is not copied into a log.
+  # Keep only file and line, so a real secret is not copied into a log.
   status=0
-  found=$(grep -HnE "$binary" -e "${check#*|}" -- "${files[@]}") || status=$?
+  found=$(grep -HnE "$binary" -e "${check#*|}" -- "${files[@]}" | LC_ALL=C cut -d: -f1,2) || status=$?
   ((status < 2)) || { echo "grep failed on the ${check%%|*} check" >&2; exit 1; }
   if [[ -n $found ]]; then
     echo "FAIL: ${check%%|*} in:" >&2
-    cut -d: -f1,2 <<<"$found" >&2
+    echo "$found" >&2
     failed=1
   fi
 done
