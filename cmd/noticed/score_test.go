@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/abd-ulbasit/who-noticed/internal/recording"
 	"github.com/abd-ulbasit/who-noticed/internal/result"
@@ -46,6 +47,7 @@ func trialRun(t *testing.T) (root string) {
 		t.Fatal(err)
 	}
 	manifest := asJSON(recording.Manifest{Format: 1, ID: "run-1", Trial: true, Fault: recording.FaultRef{ID: "02"},
+		Times:  recording.Times{WindowEnd: time.UnixMilli(1)}, // without one it could not be replayed
 		Checks: []recording.CheckRun{}, PrometheusFailures: []recording.Failure{}, Files: files})
 	write(".recordings/run-1/manifest.json", manifest)
 	sum := sha256.Sum256([]byte(manifest))
@@ -53,6 +55,7 @@ func trialRun(t *testing.T) (root string) {
 		Set: result.Set{Name: "made-up", SHA256: "v1"}, Rules: []result.Rule{}, Alerts: []result.Alert{},
 		Load: result.Load{Missing: []string{}}}
 	write(".runs/run-1/made-up.json", asJSON(replay))
+	replay.Set.Name = "stack-defaults"
 	replay.RanLive, replay.Agreement = true, &result.Agreement{Same: true, Differences: []result.Difference{}}
 	write(".runs/run-1/stack-defaults.json", asJSON(replay))
 	return root

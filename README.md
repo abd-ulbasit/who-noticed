@@ -24,7 +24,10 @@ do not agree. Status 2 means that it is not, with the reason.
 that ran live (`stack-defaults`, or `-live`). All those quiet runs are used or refused with a reason. None can be
 picked, and an accepted quiet run of the same test bed in [recordings/index.tsv](recordings/index.tsv) has to be there.
 `-recordings`, `-runs`, `-index`, `-fault` and `-out` name other places. Status 0 means that the file is written, also
-when the run is not scored: the file says why. Status 2 means that it is not, with the reason.
+when the run is not scored: the file says why. Status 2 means that it is not, with the reason. A run that stopped
+early, for example because the fault never took effect, is such a case: it cannot be replayed, so it gets no score
+file and no row in the table. A released one is listed with its reason in
+[recordings/index.tsv](recordings/index.tsv).
 
 `noticed table` puts every score file, `.runs/ID/NAME.score.json`, into one Markdown table with notes below it, or
 with `-tsv` into tab-separated lines. `-runs DIR` reads another folder. To make the table for a recording: run

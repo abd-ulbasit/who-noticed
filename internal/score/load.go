@@ -155,10 +155,8 @@ func ranFault(path string) (string, error) {
 // The first line of recordings/index.tsv.
 const indexHeader = "id\tfault\taccepted\treason\tbytes\tsha256\turl\tbed_sha256"
 
-// checkIndex refuses to go on without an accepted quiet run of this test bed
-// that the index lists, so that not downloading one does not leave it out. One of
-// another bed could not count, so it need not be there. The note says that there
-// is no index.
+// checkIndex refuses to go on without a quiet run that has to be there and is
+// not. The note says that there is no index.
 func (job Job) checkIndex(bed string, quiet []recording.Recording) (string, error) {
 	text, err := os.ReadFile(job.Index)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -167,22 +165,37 @@ func (job Job) checkIndex(bed string, quiet []recording.Recording) (string, erro
 	if err != nil {
 		return "", err
 	}
-	lines := strings.Split(strings.TrimSuffix(string(text), "\n"), "\n")
+	id, err := notDownloaded(string(text), bed, quiet)
+	if err != nil {
+		return "", fmt.Errorf("%s %w", job.Index, err)
+	}
+	if id != "" {
+		return "", fmt.Errorf("%s lists %s as an accepted quiet run of this test bed, but it is not in %s. "+
+			"Get it: recordings/get.sh %s, which unpacks it into .recordings/%s", job.Index, id, job.Recordings, id, id)
+	}
+	return "", nil
+}
+
+// notDownloaded gives the first accepted quiet run of this test bed that the
+// text of the index lists and that is not among quiet, or empty: not downloading
+// one may not leave it out. One of another bed could not count, so it need not be
+// there.
+func notDownloaded(index, bed string, quiet []recording.Recording) (string, error) {
+	lines := strings.Split(strings.TrimSuffix(index, "\n"), "\n")
 	if lines[0] != indexHeader {
-		return "", fmt.Errorf("%s does not start with the header of the index, %q", job.Index, indexHeader)
+		return "", fmt.Errorf("does not start with the header of the index, %q", indexHeader)
 	}
 	for i, line := range lines[1:] {
 		fields := strings.Split(line, "\t")
 		// A line that could not be told apart from an accepted quiet run is refused.
-		if len(fields) != 8 || (fields[2] != "yes" && fields[2] != "no") || fields[7] == "" {
-			return "", fmt.Errorf("%s: line %d is not a run: want 8 columns, accepted yes or no, and a bed_sha256",
-				job.Index, i+2)
+		// An empty id could not be told apart from "nothing is missing".
+		if len(fields) != 8 || fields[0] == "" || (fields[2] != "yes" && fields[2] != "no") || fields[7] == "" {
+			return "", fmt.Errorf("has a line %d that is not a run: want 8 columns with an id, accepted yes or no, and a bed_sha256", i+2)
 		}
 		id, fault, accepted, its := fields[0], fields[1], fields[2], fields[7]
 		here := slices.ContainsFunc(quiet, func(r recording.Recording) bool { return r.Manifest.ID == id })
 		if (spec.Fault{ID: fault}).Quiet() && accepted == "yes" && its == bed && !here {
-			return "", fmt.Errorf("%s lists %s as an accepted quiet run of this test bed, but it is not in %s. "+
-				"Get it: recordings/get.sh %s, which unpacks it into .recordings/%s", job.Index, id, job.Recordings, id, id)
+			return id, nil
 		}
 	}
 	return "", nil
@@ -190,6 +203,11 @@ func (job Job) checkIndex(bed string, quiet []recording.Recording) (string, erro
 
 // side reads what the replays say about a recording.
 func (job Job) side(r recording.Recording) (Side, error) {
+	// replay refuses a run without a window end, so do not ask for a replay of one.
+	if r.Manifest.Times.WindowEnd.IsZero() {
+		return Side{}, fmt.Errorf("recording %s stopped early, so it cannot be replayed and gets no score file: %s",
+			r.Manifest.ID, r.Manifest.StoppedEarly)
+	}
 	scored, err := job.replayOf(r, job.Set)
 	if err != nil {
 		return Side{}, err
@@ -216,7 +234,8 @@ func (job Job) replayCommand(id, set string) string {
 }
 
 // replayOf reads what the replay of a set says about a recording, and refuses one
-// that was made of another recording, or of another copy of it.
+// that was made of another recording, of another copy of it, or of another set:
+// the score file is named after the set asked for, and says the replay's.
 func (job Job) replayOf(r recording.Recording, set string) (result.Replay, error) {
 	path := job.replayPath(r.Manifest.ID, set)
 	replay, err := readReplay(path)
@@ -226,6 +245,8 @@ func (job Job) replayOf(r recording.Recording, set string) (result.Replay, error
 		err = fmt.Errorf("%s is of recording %q", path, replay.Recording)
 	case replay.ManifestSHA256 != r.ManifestSHA256:
 		err = fmt.Errorf("%s was made from another manifest than the one in %s", path, r.Dir)
+	case replay.Set.Name != set:
+		err = fmt.Errorf("%s is of rule set %q", path, replay.Set.Name)
 	}
 	if err != nil {
 		return result.Replay{}, fmt.Errorf("%w. To make it: %s", err, job.replayCommand(r.Manifest.ID, set))

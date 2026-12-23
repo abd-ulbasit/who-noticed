@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/abd-ulbasit/who-noticed/internal/recording"
 	"github.com/abd-ulbasit/who-noticed/internal/result"
@@ -28,11 +29,15 @@ type world struct {
 
 const header = "id\tfault\taccepted\treason\tbytes\tsha256\turl\tbed_sha256\n"
 
-func newWorld(t *testing.T) *world {
+func caseNamed(t *testing.T, name string) scorecase.Case {
 	t.Helper()
 	cases := readCases(t)
-	w := &world{t: t, root: t.TempDir(),
-		named: cases[slices.IndexFunc(cases, func(c scorecase.Case) bool { return c.Name == "named" })]}
+	return cases[slices.IndexFunc(cases, func(c scorecase.Case) bool { return c.Name == name })]
+}
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	w := &world{t: t, root: t.TempDir(), named: caseNamed(t, "named")}
 	w.job = score.Job{ID: "run", Set: "made-up", Live: "live", Fault: scores + "/faults/example.yaml",
 		Recordings: filepath.Join(w.root, "recordings"), Runs: filepath.Join(w.root, "runs"),
 		Index: filepath.Join(w.root, "index.tsv"), Limits: w.named.Input.Limits}
@@ -122,6 +127,18 @@ func (w *world) must(err error) {
 
 func (w *world) path(name string) string { return filepath.Join(w.root, name) }
 
+// stopEarly makes a run what the recorder leaves of one that stopped early: it
+// has no window_end, so there is no replay of it.
+func (w *world) stopEarly(side score.Side) {
+	w.t.Helper()
+	side.Recording.Manifest.StoppedEarly = "never broken"
+	side.Recording.Manifest.Times.WindowEnd = time.Time{}
+	// add lists the files of the folder, which may not hold an older manifest.
+	w.must(os.RemoveAll(w.path("recordings/" + side.Recording.Manifest.ID)))
+	w.add(side)
+	w.must(os.RemoveAll(w.path("runs/" + side.Recording.Manifest.ID)))
+}
+
 // quietRun is quiet1 of the world under another id, on the bed given.
 func (w *world) quietRun(id, bed string) score.Side {
 	side := w.named.Input.Quiet[0]
@@ -157,23 +174,56 @@ func TestLoadHandsOverWhatScoreNeeds(t *testing.T) {
 	}
 }
 
-// Every quiet run in the folder is handed over, whatever its bed. Score refuses
-// the ones that do not fit, with a reason.
+// The file of -fault is scored against, not the copy inside the recording: here
+// only its target differs, so this is the expected score "wrong-target".
+func TestLoadScoresAgainstTheFaultFileGiven(t *testing.T) {
+	w := newWorld(t)
+	text, err := os.ReadFile(w.job.Fault)
+	w.must(err)
+	now := strings.Replace(string(text), `target: ['{job="scheduler"}']`, `target: ['{job="etcd"}']`, 1)
+	if now == string(text) {
+		t.Fatal("the target of the made-up fault is not the one this test changes")
+	}
+	w.write("wrong/example.yaml", now)
+	w.job.Fault = w.path("wrong/example.yaml")
+
+	in, _, err := score.Load(w.job)
+
+	w.must(err)
+	for _, difference := range caseNamed(t, "wrong-target").Differences(score.Score(in)) {
+		t.Error(difference)
+	}
+}
+
+// Every quiet run in the folder is handed over, whatever is wrong with it. Score
+// refuses the ones that do not fit, with a reason.
 func TestLoadTakesEveryQuietRunOfTheFolder(t *testing.T) {
 	w := newWorld(t)
 	w.add(w.quietRun("quiet0", "bed-old"))
+	trial := w.quietRun("quiet-trial", "bed-a")
+	trial.Recording.Manifest.Trial = true
+	w.add(trial)
+	differs := w.quietRun("quiet-differs", "bed-a")
+	differs.Agreement.Same = false
+	w.add(differs)
 	w.add(w.quietRun("elsewhere", "bed-a"))
 	w.must(os.Rename(w.path("recordings/elsewhere"), w.path("elsewhere")))
 	w.must(os.Symlink(w.path("elsewhere"), w.path("recordings/elsewhere")))
 
 	in, _, err := score.Load(w.job)
 
-	if err != nil || ids(in.Quiet) != "elsewhere quiet0 quiet1 quiet2 quiet3" {
-		t.Fatalf("quiet runs %q, error %v", ids(in.Quiet), err)
+	if want := "elsewhere quiet-differs quiet-trial quiet0 quiet1 quiet2 quiet3"; err != nil || ids(in.Quiet) != want {
+		t.Fatalf("quiet runs %q, want %q, error %v", ids(in.Quiet), want, err)
 	}
-	got := score.Score(in)
-	if len(got.QuietRefused) != 1 || got.QuietRefused[0].ID != "quiet0" || got.QuietRefused[0].Reasons[0].Kind != "bed" {
-		t.Errorf("refused %v, want quiet0 for its bed", got.QuietRefused)
+	var refused []string
+	for _, r := range score.Score(in).QuietRefused {
+		for _, reason := range r.Reasons {
+			refused = append(refused, r.ID+" "+reason.Kind)
+		}
+	}
+	slices.Sort(refused)
+	if want := []string{"quiet-differs agreement", "quiet-trial proof", "quiet0 bed"}; !slices.Equal(refused, want) {
+		t.Errorf("refused %v, want %v", refused, want)
 	}
 }
 
@@ -245,16 +295,32 @@ func TestLoadRefuses(t *testing.T) {
 		{func(w *world) { w.job.Index = w.root }, "is a directory"},
 		{func(w *world) { w.write("index.tsv", "id\tfault\n") }, "does not start with the header of the index"},
 		{func(w *world) { w.write("index.tsv", "") }, "does not start with the header of the index"},
-		{func(w *world) { w.write("index.tsv", header+"quiet9\tquiet\tyes\n") }, "line 2 is not a run"},
-		{func(w *world) { w.write("index.tsv", header+"quiet9\tquiet\tYes\t\t1\ta\tu\tbed-a\n") }, "line 2 is not a run"},
-		{func(w *world) { w.write("index.tsv", header+"quiet9\tquiet\tyes\t\t1\ta\tu\t\n") }, "line 2 is not a run"},
-		{func(w *world) { w.write("index.tsv", header+"quiet9\tquiet\tyes\t\t1\ta\tu\tbed-a\n") },
-			"recordings/get.sh quiet9"},
+		{func(w *world) { w.write("index.tsv", header+"quiet9\tquiet\tyes\n") }, "index.tsv has a line 2 that is not a run"},
+		{func(w *world) { w.write("index.tsv", header+"quiet9\tquiet\tYes\t\t1\ta\tu\tbed-a\n") }, "index.tsv has a line 2 that is not a run"},
+		{func(w *world) { w.write("index.tsv", header+"quiet9\tquiet\tyes\t\t1\ta\tu\t\n") }, "index.tsv has a line 2 that is not a run"},
+		{func(w *world) { w.write("index.tsv", header+"\tquiet\tyes\t\t1\ta\tu\tbed-a\n") },
+			"line 2 that is not a run"},
+		// The lines before it need not be there, or are. Reading goes on after each.
+		{func(w *world) {
+			w.write("index.tsv", header+
+				"fault-run\texample\tyes\t\t1\ta\tu\tbed-a\n"+
+				"quiet-rejected\tquiet\tno\ttrial\t1\ta\tu\tbed-a\n"+
+				"quiet-older\tquiet\tyes\t\t1\ta\tu\tbed-old\n"+
+				"quiet1\tquiet\tyes\t\t1\ta\tu\tbed-a\n"+
+				"quiet9\tquiet\tyes\t\t1\ta\tu\tbed-a\n")
+		}, "recordings/get.sh quiet9"},
 		{func(w *world) { w.must(os.Remove(w.path("runs/run/made-up.json"))) },
 			"run/made-up.json: no such file or directory. To make it: noticed replay -recording run -set made-up -rules DIR"},
 		{func(w *world) { w.must(os.Remove(w.path("runs/quiet2/live.json"))) },
 			"To make it: noticed replay -recording quiet2 -set live -rules DIR -recordings"},
 		{func(w *world) { w.write("runs/run/made-up.json", "{}") }, "made-up.json: read replay output"},
+		{func(w *world) { w.stopEarly(w.named.Input.Run) },
+			"recording run stopped early, so it cannot be replayed and gets no score file: never broken"},
+		{func(w *world) { w.stopEarly(w.quietRun("quiet5", "bed-a")) }, "recording quiet5 stopped early"},
+		{func(w *world) { w.change("run", "made-up", func(r *result.Replay) { r.Set.Name = "copied" }) },
+			`made-up.json is of rule set "copied"`},
+		{func(w *world) { w.change("quiet1", "live", func(r *result.Replay) { r.Set.Name = "other-live" }) },
+			`live.json is of rule set "other-live"`},
 		{func(w *world) { w.change("run", "made-up", func(r *result.Replay) { r.Recording = "quiet1" }) },
 			`made-up.json is of recording "quiet1"`},
 		{func(w *world) { w.change("quiet1", "live", func(r *result.Replay) { r.ManifestSHA256 = "other" }) },
