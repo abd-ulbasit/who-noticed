@@ -114,7 +114,7 @@ func ReadFault(path string) (Fault, error) {
 
 func readFault(path string) (Fault, error) {
 	var file faultFile
-	if err := readStrict(path, &file, "format"); err != nil {
+	if err := ReadStrict(path, &file, "format"); err != nil {
 		return Fault{}, err
 	}
 	if filepath.Base(path) != file.ID+".yaml" {

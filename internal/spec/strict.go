@@ -11,10 +11,12 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// readStrict reads a file that holds one YAML document into into. It refuses a
-// field that into does not have, and a list item with no value. whole names the fields at the top that must be
-// written as whole numbers, because the library would cut 2.9 down to 2.
-func readStrict(path string, into any, whole ...string) error {
+// ReadStrict reads a YAML file that holds one document into into. It refuses a
+// field that into does not have, and a list item with no value. whole names the
+// fields at the top that must be written as whole numbers, because the library
+// would cut 2.9 down to 2. What is already in into stays where the file says
+// nothing, which the expected scores use.
+func ReadStrict(path string, into any, whole ...string) error {
 	text, err := os.ReadFile(path)
 	if err != nil {
 		return err
