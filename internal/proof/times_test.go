@@ -22,6 +22,13 @@ func TestTimeLimits(t *testing.T) {
 	snapshotAt := func(d time.Duration) change {
 		return func(r *recording.Recording) { r.Manifest.Times.Snapshot, r.LastSample = end(d), end(d) }
 	}
+	// A check is repeated until it says broken, so "works" often comes first.
+	brokenAfterWorks := func(d time.Duration) change {
+		return func(r *recording.Recording) {
+			answered(r, 1, proof.Works)
+			r.Manifest.Checks = append(r.Manifest.Checks, ran("after", "02", proof.Broken, at(d-2*time.Second)))
+		}
+	}
 	for name, test := range map[string]struct {
 		run          func() recording.Recording
 		passes, over change
@@ -65,6 +72,9 @@ func TestTimeLimits(t *testing.T) {
 		"broken comes late": {good,
 			func(r *recording.Recording) { r.Manifest.Checks[1].End = at(time.Second + 3*time.Minute) },
 			func(r *recording.Recording) { r.Manifest.Checks[1].End = at(time.Second + 3*time.Minute + ms) },
+			`the first broken answer came 3m0.001s after inject_end, more than the 3m0s of fault "02"`},
+		"broken comes late, after an early works": {good,
+			brokenAfterWorks(time.Second + 3*time.Minute), brokenAfterWorks(time.Second + 3*time.Minute + ms),
 			`the first broken answer came 3m0.001s after inject_end, more than the 3m0s of fault "02"`},
 		"window_end too late": {good, func(*recording.Recording) {},
 			func(r *recording.Recording) { r.Manifest.Times.WindowEnd = end(ms) },

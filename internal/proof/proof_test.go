@@ -111,6 +111,9 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+// noHealthy takes away the time at which the bed was healthy.
+func noHealthy(r *recording.Recording) { r.Manifest.Times.Healthy = time.Time{} }
+
 // shortTrial turns good() into a trial: no warm-up, and a window of 3 minutes.
 // The bed was healthy 5 s before the injection, far less than a full run needs.
 func shortTrial(r *recording.Recording) {
@@ -149,6 +152,20 @@ func TestProblems(t *testing.T) {
 				"no check after the injection says broken", `the end check of fault "02" says works, want broken`}},
 		"a commit that is not clean": {good, func(r *recording.Recording) { r.Manifest.CommitClean = false },
 			[]string{`the code had changes that were not committed, on commit "c0ffee"`}},
+		"a trial of code that was not committed": {good,
+			func(r *recording.Recording) { shortTrial(r); r.Manifest.CommitClean = false },
+			[]string{"trial run: never scored", `the code had changes that were not committed, on commit "c0ffee"`}},
+		"a trial that skips the injection and stops early": {good,
+			func(r *recording.Recording) {
+				shortTrial(r)
+				skipInjection(r)
+				r.Manifest.StoppedEarly = "never broken"
+				r.Manifest.Times.WindowEnd = time.Time{}
+				r.Manifest.Checks = r.Manifest.Checks[:2]
+			},
+			[]string{"trial run: never scored", "the injection was skipped", "the run stopped early: never broken"}},
+		"healthy was never set":                 {good, noHealthy, []string{"healthy is missing"}},
+		"healthy was never set, in a quiet run": {quiet, noHealthy, []string{"healthy is missing"}},
 		"another warm-up": {good, func(r *recording.Recording) { r.Manifest.Settings.WarmupSeconds = 599 },
 			[]string{"the warm-up was set to 9m59s, want 10m0s"}},
 		"another window": {good, func(r *recording.Recording) {
@@ -200,6 +217,14 @@ func TestProblems(t *testing.T) {
 			r.Manifest.Checks[0].Output = "02 is broken"
 		}, []string{`the before check of fault "02" is stored as "works", but its output says "broken"`,
 			`the before check of fault "02" says broken, want works`}},
+
+		"another stored answer, at every moment": {good, func(r *recording.Recording) {
+			for i := range r.Manifest.Checks {
+				r.Manifest.Checks[i].Answer = string(proof.Unclear)
+			}
+		}, []string{`the before check of fault "02" is stored as "unclear", but its output says "works"`,
+			`the after check of fault "02" is stored as "unclear", but its output says "broken"`,
+			`the end check of fault "02" is stored as "unclear", but its output says "broken"`}},
 
 		"unclear before": {good, func(r *recording.Recording) { answered(r, 0, proof.Unclear) },
 			[]string{`the before check of fault "02" says unclear, want works`}},
