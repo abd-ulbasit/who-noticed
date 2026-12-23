@@ -1,6 +1,6 @@
 SHELL := bash
 .DEFAULT_GOAL := help
-.PHONY: help check lint text affected healthy facts rulesets recordings table fmt vet test fuzz mutate up facts-live down record
+.PHONY: help check lint text affected healthy facts rulesets recordings fmt vet test fuzz mutate up facts-live down record
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /\t/' | expand -t 14
@@ -28,11 +28,8 @@ rulesets: ## Get both rule sets and check their checksums and rule counts
 	rulesets/test.sh
 
 recordings: ## Try the scripts of the recordings on made-up runs
-	recordings/test.sh
 	recordings/table_test.sh
-
-table: ## From the released recordings to the table, in .runs/table.md
-	@recordings/table.sh
+	recordings/test.sh
 
 fmt: ## Fail if gofmt would change a Go file
 	@found=$$(gofmt -l $$(git ls-files --cached --others --exclude-standard "*.go")) || exit 1; \
@@ -68,3 +65,7 @@ record: ## One run on a fresh cluster, then delete it: make record FAULT=02 (or 
 
 down: ## Delete the test bed cluster
 	bed/down.sh
+
+.PHONY: table
+table: ## From the released recordings to the table, in .runs/table.md
+	@recordings/table.sh
