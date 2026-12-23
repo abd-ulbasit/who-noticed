@@ -2,3 +2,6 @@
 .kube/
 # pinned tools and the chart, downloaded by the scripts
 .tools/
+# recordings, unpacked and packed, and what was worked out from them
+.recordings/
+.runs/

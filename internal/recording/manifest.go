@@ -1,7 +1,9 @@
-// Package recording reads the files of a recording: the manifest, and the replies
-// of Prometheus about its rules and metrics. It exists so that the judges work
-// from checked data, not from raw JSON. If it were wrong, a run could be judged
-// on times, checks or rules that the recording does not have.
+// Package recording handles a recording: it packs and unpacks the archive,
+// checks its files against the manifest, reads the manifest and the replies of
+// Prometheus, and sums up the test bed. It exists so that the judges work from
+// checked data. If it were wrong, a run could be judged on files that were
+// changed or lost, or on times, checks or rules that the recording does not
+// have, and a quiet run of another test bed could be counted.
 package recording
 
 import (
