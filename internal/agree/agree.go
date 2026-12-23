@@ -85,11 +85,8 @@ func (c *comparison) firings(labels map[string]string, live, replayed []span) {
 	fits := func(a, b span) bool {
 		return a.start.Sub(b.start).Abs() <= c.within && a.end.Sub(b.end).Abs() <= c.within
 	}
-	pairs, liveAlone, replayedAlone := match(live, replayed, fits)
+	pairs, liveAlone, replayedAlone := c.match(live, replayed, fits)
 	for _, p := range pairs {
-		if !c.inWindow(p[0].start) && !c.inWindow(p[1].start) {
-			continue
-		}
 		c.result.Compared++
 		apart := max(p[0].start.Sub(p[1].start).Abs(), p[0].end.Sub(p[1].end).Abs())
 		c.result.LargestSeconds = max(c.result.LargestSeconds, apart.Seconds())
@@ -113,30 +110,10 @@ func (c *comparison) alone(labels map[string]string, firings []span, text string
 // makes the two sides differ.
 func (c *comparison) pendings(live, replayed []span) {
 	fits := func(a, b span) bool { return a.start.Sub(b.start).Abs() <= c.within }
-	_, liveAlone, replayedAlone := match(live, replayed, fits)
+	_, liveAlone, replayedAlone := c.match(live, replayed, fits)
 	for _, s := range append(liveAlone, replayedAlone...) {
 		if c.inWindow(s.start) {
 			c.result.PendingDifferences++
 		}
 	}
-}
-
-// match pairs the spans of the two sides one to one, in time order. When the
-// first of each side do not fit, the one that started first has no partner, and
-// with the same start the one that ended first.
-func match(live, replayed []span, fits func(a, b span) bool) (pairs [][2]span, liveAlone, replayedAlone []span) {
-	for len(live) > 0 && len(replayed) > 0 {
-		a, b := live[0], replayed[0]
-		order := a.start.Compare(b.start)
-		switch {
-		case fits(a, b):
-			pairs = append(pairs, [2]span{a, b})
-			live, replayed = live[1:], replayed[1:]
-		case order < 0 || order == 0 && a.end.Before(b.end):
-			liveAlone, live = append(liveAlone, a), live[1:]
-		default:
-			replayedAlone, replayed = append(replayedAlone, b), replayed[1:]
-		}
-	}
-	return pairs, append(liveAlone, live...), append(replayedAlone, replayed...)
 }

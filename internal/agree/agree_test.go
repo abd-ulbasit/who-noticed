@@ -124,6 +124,40 @@ func TestCompare(t *testing.T) {
 			compared: 1, differences: 1, largest: 30,
 		},
 
+		// The starts are close and the ends are not. The one that ends first is put aside.
+		{
+			name:     "a short firing before the partner, starts before the injection",
+			live:     list(alert("A", firing(-31), inactive(600))),
+			replayed: list(alert("A", firing(-30), inactive(-0.5), firing(29), inactive(600))),
+			compared: 1, largest: 60,
+		},
+		{
+			name:     "a short firing before the partner, at the end of the window",
+			live:     list(alert("A", firing(4495))),
+			replayed: list(alert("A", firing(4505), inactive(4515), firing(4530))),
+			compared: 1, largest: 35,
+		},
+		{
+			name:     "a short firing before the partner, starting earlier",
+			live:     until(600),
+			replayed: list(alert("A", firing(110), inactive(130), firing(150), inactive(600))),
+			compared: 1, differences: 1, largest: 50,
+		},
+
+		// The first two firings fit, but only the second live one needs a partner.
+		{
+			name:     "the partner goes to the firing that needs it",
+			live:     list(alert("A", firing(-30), inactive(-20), firing(10), inactive(30))),
+			replayed: list(alert("A", firing(5), inactive(20))),
+			compared: 1, largest: 10,
+		},
+		{
+			name:     "the partner goes to the firing that needs it, replay",
+			live:     list(alert("A", firing(5), inactive(20))),
+			replayed: list(alert("A", firing(-30), inactive(-20), firing(10), inactive(30))),
+			compared: 1, largest: 10,
+		},
+
 		{name: "pending on one side", live: list(alert("A", pending(100), inactive(130))), pendingsWithoutPartner: 1},
 		{name: "still pending at the end of the data", replayed: list(alert("A", pending(100))), pendingsWithoutPartner: 1},
 		{
@@ -136,6 +170,11 @@ func TestCompare(t *testing.T) {
 			live:                   list(alert("A", pending(100), inactive(130))),
 			replayed:               list(alert("A", pending(161), inactive(200))),
 			pendingsWithoutPartner: 2,
+		},
+		{
+			name:     "pending, the partner goes to the time that needs it",
+			live:     list(alert("A", pending(-30), inactive(-20), pending(10), inactive(30))),
+			replayed: list(alert("A", pending(5), inactive(20))),
 		},
 		{name: "pending before the window", live: list(alert("A", pending(-30), inactive(130)))},
 		{
