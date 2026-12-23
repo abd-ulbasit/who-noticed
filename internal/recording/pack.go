@@ -37,6 +37,15 @@ func pack(dir, archive string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	sum, err := write(file, dir, names)
+	if err != nil {
+		return "", errors.Join(err, os.Remove(archive))
+	}
+	return sum, nil
+}
+
+// write writes the named files of dir into file, closes it and gives its SHA-256.
+func write(file *os.File, dir string, names []string) (string, error) {
 	defer file.Close() // for the returns below. The Close that counts is checked
 	hash := sha256.New()
 	zipped := gzip.NewWriter(io.MultiWriter(file, hash))

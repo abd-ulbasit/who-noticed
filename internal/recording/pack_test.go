@@ -230,3 +230,21 @@ func FuzzUnpack(f *testing.F) {
 		}
 	})
 }
+
+// Half an archive would look like a recording to whoever picks up the files.
+func TestPackThatFailsLeavesNoArchive(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can read every file")
+	}
+	dir := recorded(t, files())
+	if err := os.Chmod(filepath.Join(dir, "rules.json"), 0); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "made-up.tar.gz")
+	if _, err := Pack(dir, archive); err == nil || !strings.Contains(err.Error(), "permission denied") {
+		t.Errorf("error %v", err)
+	}
+	if _, err := os.Stat(archive); err == nil {
+		t.Error("an archive was left behind")
+	}
+}
