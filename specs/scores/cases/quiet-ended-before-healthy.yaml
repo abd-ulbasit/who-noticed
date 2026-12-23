@@ -1,0 +1,23 @@
+format: 1
+asks: In a quiet run the alert stopped before the bed was healthy. Does ours count?
+# The bed of these made-up runs is healthy at -11m.
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+quiet1:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: -20m firing, -12m inactive
+want:
+  verdict: named
+  earned_by: SchedulerGone
+  after: 12m
+  any_critical_after: none
+  verdict_if_pending_counted: named
+  new: {SchedulerGone: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

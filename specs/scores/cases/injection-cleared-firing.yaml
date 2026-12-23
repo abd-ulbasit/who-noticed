@@ -1,0 +1,18 @@
+format: 1
+asks: Firing at the injection, cleared, and firing again. Does it count?
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: -5m firing, 2m inactive, 20m firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {SchedulerGone: "active at the injection, cleared, fired later"}
+  cannot_be_judged: []
+  quiet_refused: {}

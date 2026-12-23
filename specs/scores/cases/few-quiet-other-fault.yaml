@@ -1,0 +1,12 @@
+format: 1
+asks: The third quiet run ran only the check of another fault. Is there a verdict?
+# The other fault's check has the same text. It is still not this fault's check.
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+quiet3:
+  recorded: [faults/other/other.yaml]
+want:
+  not_scored: [quiet_count]
+  quiet_refused: {quiet3: [check]}

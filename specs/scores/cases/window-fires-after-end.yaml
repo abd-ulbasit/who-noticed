@@ -1,0 +1,19 @@
+format: 1
+asks: The target alert fires 1 ms after the window. Does it count?
+# It did not fire in the window, so it is in neither list.
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 65m pending, 75m0.001s firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

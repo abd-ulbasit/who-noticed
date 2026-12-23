@@ -1,0 +1,30 @@
+format: 1
+asks: In a quiet run the alert fired only from a rule that looks back a day. Is ours left out?
+# A quiet run counts whichever rule made the alert.
+run:
+  alerts:
+    - id: now
+      labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+    - id: daily
+      rule: look_back
+      labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: ""
+quiet1:
+  alerts:
+    - id: daily
+      rule: look_back
+      labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 18m pending, 20m firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {now: "fired in quiet run quiet1, from a rule that cannot be judged"}
+  cannot_be_judged: [daily]
+  quiet_refused: {}

@@ -1,0 +1,19 @@
+format: 1
+asks: Only a rule that looks back a day fired, on another part. What is the verdict?
+run:
+  alerts:
+    - rule: look_back
+      labels: {alertname: NodeBudget, job: node-exporter, severity: warning}
+      states: 12m firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {NodeBudget: cannot be judged}
+  cannot_be_judged: [NodeBudget]
+  quiet_refused: {}

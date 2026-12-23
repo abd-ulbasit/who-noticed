@@ -1,0 +1,19 @@
+format: 1
+asks: The target alert fires a millisecond before 12 minutes. Which time is kept?
+# The table shows 11 minutes. The score keeps the exact time.
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 11m59.999s firing
+want:
+  verdict: named
+  earned_by: SchedulerGone
+  after: 11m59.999s
+  any_critical_after: none
+  verdict_if_pending_counted: named
+  new: {SchedulerGone: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}
