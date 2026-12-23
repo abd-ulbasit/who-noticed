@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "02-20261223T191206Z-0954",
+  "fault": "02",
+  "trial": true,
+  "accepted": false,
+  "problems": [
+    "trial run: never scored",
+    "the injection was skipped",
+    "the run stopped early: the fault did not take effect: no answer to \"Does a new Pod get a node?\" was broken within 3m0s of the injection"
+  ],
+  "archive": "02-20261223T191206Z-0954.tar.gz",
+  "bytes": 2966832,
+  "sha256": "9514547019f71ed29a17b31ef268d8319d0d85c5565bf5228c4efb12fd59324b"
+}
