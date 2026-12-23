@@ -1,0 +1,90 @@
+package spec
+
+import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+const testLimits = "testdata/limits.yaml"
+
+func TestReadLimits(t *testing.T) {
+	l, err := ReadLimits(testLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Format != 1 || l.Window != time.Hour || l.Warmup != 2*time.Minute || l.ClockWithin != 3*time.Second ||
+		l.AfterWindow != 5*time.Second || l.AgreeWithin != 4*time.Second || l.LookBack != 6*time.Hour || l.QuietRuns != 7 {
+		t.Errorf("wrong values: %+v", l)
+	}
+	o := l.Overload
+	if o.Before != 8*time.Minute || o.MissedEvaluations != 9 || o.SelfScrapeGap != 10*time.Second ||
+		o.CPUWaiting5m != 0.11 || o.EtcdCommit5m != 12*time.Millisecond {
+		t.Errorf("wrong overload limits: %+v", o)
+	}
+	if len(l.OnFailureMetrics) != 1 || l.OnFailureMetrics[0].Name != "errors_total" || l.OnFailureMetrics[0].Source == "" {
+		t.Errorf("wrong metrics: %+v", l.OnFailureMetrics)
+	}
+}
+
+// The values are the judge's business, so only that the file is accepted is asked here.
+func TestReadLimitsAcceptsTheRealFile(t *testing.T) {
+	if _, err := ReadLimits("../../specs/limits.yaml"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestReadLimitsAllowsNoMissedEvaluation(t *testing.T) {
+	path := write(t, "limits.yaml", change(t, testLimits, "missed_evaluations: 9", "missed_evaluations: 0"))
+	if _, err := ReadLimits(path); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestReadLimitsRefusesAMissingLine(t *testing.T) {
+	text, err := os.ReadFile(testLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitAfter(strings.TrimSpace(string(text)), "\n")
+	for i, line := range lines {
+		path := write(t, "limits.yaml", strings.Join(lines[:i], "")+strings.Join(lines[i+1:], ""))
+		if _, err := ReadLimits(path); err == nil {
+			t.Errorf("accepted without the line %q", line)
+		}
+	}
+}
+
+func TestReadLimitsRefuses(t *testing.T) {
+	tests := []struct{ old, new, says string }{
+		{"format: 1", "format: 1\nextra: 1", "extra"},
+		{"  before: 8m", "  before: 8m\n  disk: 1", "disk"},
+		{"format: 1", "format: 1\n---\nformat: 1", "second YAML document"},
+		{"format: 1", "format: 2", "format"},
+		{"format: 1", "format: 1.5", "format"},
+		{"window: 1h", "window: 0s", "window"},
+		{"warmup: 2m", "warmup: -2m", "warmup"},
+		{"clock_within: 3s", "clock_within: 0s", "clock_within"},
+		{"look_back: 6h", "look_back: 0s", "look_back"},
+		{"after_window: 5s", "after_window: 4s", "after_window"},
+		{"agree_within: 4s", "agree_within: 0s", "agree_within"},
+		{"quiet_runs: 7", "quiet_runs: 0", "quiet_runs"},
+		{"quiet_runs: 7", "quiet_runs: 2.9", "quiet_runs"},
+		{"before: 8m", "before: 0s", "overload.before"},
+		{"missed_evaluations: 9", "missed_evaluations: -1", "overload.missed_evaluations"},
+		{"missed_evaluations: 9", "missed_evaluations: .nan", "overload.missed_evaluations"},
+		{"self_scrape_gap: 10s", "self_scrape_gap: 0s", "overload.self_scrape_gap"},
+		{"cpu_waiting_5m: 0.11", "cpu_waiting_5m: 0", "overload.cpu_waiting_5m"},
+		// Nothing is over a limit that is not a number, so every run would pass it.
+		{"cpu_waiting_5m: 0.11", "cpu_waiting_5m: .nan", "overload.cpu_waiting_5m"},
+		{"etcd_commit_5m: 12ms", "etcd_commit_5m: 0s", "overload.etcd_commit_5m"},
+		{"name: errors_total, ", "", "on_failure_metrics[0]"},
+		{`, source: "https://example.com/errors.go"`, "", "on_failure_metrics[0]"},
+	}
+	for _, test := range tests {
+		path := write(t, "limits.yaml", change(t, testLimits, test.old, test.new))
+		_, err := ReadLimits(path)
+		refused(t, err, path, test.says)
+	}
+}

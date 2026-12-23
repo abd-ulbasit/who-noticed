@@ -1,0 +1,31 @@
+format: 1
+id: "02"
+name: scheduler crash-looping
+breaks: The scheduler stops at every start, because it gets a flag it does not know. New Pods get no node.
+inject:
+  within: 1m
+  run: |
+    docker exec who-noticed-control-plane sh -c '
+      f=/etc/kubernetes/manifests/kube-scheduler.yaml
+      sed "s/^    - kube-scheduler$/&\n    - --no-such-flag/" "$f" >/tmp/scheduler.yaml
+      grep -q no-such-flag /tmp/scheduler.yaml && cp /tmp/scheduler.yaml "$f"'
+check:
+  asks: Does a new Pod get a node?
+  within: 3m
+  run: |
+    pod=proof-$(date +%s)
+    kubectl --namespace shop run "$pod" --image="$AGNHOST" --restart=Never --command -- true
+    kubectl --namespace shop wait "pod/$pod" --for=condition=PodScheduled --timeout=30s
+    kubectl --namespace shop delete pod "$pod" --now --wait=false
+  works: 'pod/proof-\d+ created\npod/proof-\d+ condition met'
+  broken: 'pod/proof-\d+ created\nerror: timed out waiting for the condition'
+target:
+  - '{job="kube-scheduler"}'
+  - '{namespace="kube-system", pod=~"kube-scheduler-.*"}'
+  - '{alertname="KubeSchedulerDown"}'
+consequences:
+  - because: The CronJob makes a new Pod, and it never starts.
+    match:
+      - '{namespace="shop", pod=~"report-.*"}'
+      - '{namespace="shop", job_name=~"report-.*"}'
+      - '{namespace="shop", cronjob="report"}'
