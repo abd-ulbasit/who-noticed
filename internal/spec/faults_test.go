@@ -54,9 +54,6 @@ var realOutputs = map[string]map[string]answer{
 
 const (
 	refusedByServer = "The connection to the server was refused - did you specify the right host or port?"
-	topHeader       = "NAME                        CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)\n" +
-		"who-noticed-control-plane   110m         2%       900Mi           5%\n"
-	topWorker2 = "who-noticed-worker2         58m          1%       962Mi           6%"
 	// What kubectl adds in front of a line of the check of 10 when curl was refused.
 	exit7 = "command terminated with exit code 7\n"
 )
@@ -69,12 +66,17 @@ var madeUp = []struct {
 	{"01", "another error", "pod/proof-1 created\nError from server: etcdserver: request timed out", unclear},
 	{"03", "another error", "deployment.apps/proof-1 created\nError from server: etcdserver: request timed out", unclear},
 	{"06", "the other error", "Error from server (ServiceUnavailable): the server is currently unable to handle the request", broken},
-	{"06", "no line for one node", topHeader + topWorker2, unclear},
-	{"06", "no numbers for one node", topHeader + topWorker2 +
-		"\nwho-noticed-worker          <unknown>    <unknown>   <unknown>    <unknown>", unclear},
+	// Only the named error is broken. Any other error is unclear.
+	{"06", "another error", "error: You must be logged in to the server (Unauthorized)", unclear},
+	{"06", "another error of the server", "Error from server (Forbidden): nodes.metrics.k8s.io is forbidden", unclear},
 	{"09", "no namespace", `error: failed to create configmap: namespaces "parked" not found`, unclear},
+	// The wait runs out too, but nobody deleted the namespace.
+	{"09", "another error", "error: failed to create configmap: etcdserver: request timed out\n" +
+		"error: timed out waiting for the condition on namespaces/parked", unclear},
 	{"10", "both Services refuse", exit7 + "web: 7\n" + exit7 + "witness: 7", unclear},
 	{"10", "only the witness refuses", "web: 0\n" + exit7 + "witness: 7", unclear},
+	// curl ends with 22 on an HTTP error: the app answered, so it was not refused.
+	{"10", "another exit code", "command terminated with exit code 22\nweb: 22\nwitness: 0", unclear},
 }
 
 func TestNewFaultPatterns(t *testing.T) {
@@ -93,6 +95,27 @@ func TestNewFaultPatterns(t *testing.T) {
 	}
 	for _, c := range madeUp {
 		expect(c.fault, c.name, c.output, c.want)
+	}
+}
+
+// A missing line or <unknown> for any one of the three nodes is no answer.
+func TestFault06WantsEveryNode(t *testing.T) {
+	works := theFault(t, "06").Check.Works
+	lines := strings.Split(ranOf(t, "06", "before.out"), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("before.out has %d lines, want a header and three nodes", len(lines))
+	}
+	for i := 1; i < len(lines); i++ {
+		node := strings.Fields(lines[i])[0]
+		gone := slices.Delete(slices.Clone(lines), i, i+1)
+		unknown := slices.Clone(lines)
+		unknown[i] = node + "   <unknown>   <unknown>   <unknown>   <unknown>"
+		if works.MatchString(strings.Join(gone, "\n")) {
+			t.Errorf("fault 06: works without a line for %s", node)
+		}
+		if works.MatchString(strings.Join(unknown, "\n")) {
+			t.Errorf("fault 06: works without numbers for %s", node)
+		}
 	}
 }
 
