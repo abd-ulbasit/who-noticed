@@ -1,0 +1,9 @@
+# The two rule sets, pinned. Columns, separated by tabs: set, file, sha256, where it comes from.
+# stack-defaults is made from the chart pinned in bed/chart.env. Its one sha256 is that of
+# "shasum -a 256 *" in the folder of its files.
+stack-defaults	*	e5ec8f4bce6a8d3d53551e5947645623b3b43b5d09939067937544a2a7cc3218	bed/chart.env
+awesome	kubernetes-kubestate-exporter.yaml	feef129ae2fc2d64c8b42df2cc301ab9d93033376e372540effd881f17a668ca	https://raw.githubusercontent.com/samber/awesome-prometheus-alerts/2f8c4f305d4aff226a76b6616051ad50e1a74aef/dist/rules/kubernetes/kubestate-exporter.yml
+awesome	etcd-embedded-exporter.yaml	1bf71e95f316a71650360319f4824497f3f56919331594ebe96b083bbda2be9e	https://raw.githubusercontent.com/samber/awesome-prometheus-alerts/2f8c4f305d4aff226a76b6616051ad50e1a74aef/dist/rules/etcd/embedded-exporter.yml
+awesome	host-and-hardware-node-exporter.yaml	923761dc8c2c9ddbacec830b62316564973891ec3182415c08a9616a11ee0697	https://raw.githubusercontent.com/samber/awesome-prometheus-alerts/2f8c4f305d4aff226a76b6616051ad50e1a74aef/dist/rules/host-and-hardware/node-exporter.yml
+awesome	prometheus-self-monitoring-embedded-exporter.yaml	5dd09e530b13809904ab5f6a7386a6d9ef8fd44128cbe66b8ffb0a38e5015b61	https://raw.githubusercontent.com/samber/awesome-prometheus-alerts/2f8c4f305d4aff226a76b6616051ad50e1a74aef/dist/rules/prometheus-self-monitoring/embedded-exporter.yml
+awesome	coredns-embedded-exporter.yaml	44a17d2c44f950c178e0a67d6ab011494ba16018f4d3c32f095d95a3c1edf6ce	https://raw.githubusercontent.com/samber/awesome-prometheus-alerts/2f8c4f305d4aff226a76b6616051ad50e1a74aef/dist/rules/coredns/embedded-exporter.yml
