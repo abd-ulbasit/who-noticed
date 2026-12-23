@@ -53,6 +53,7 @@
   "target_changed": true,
   "any_critical_seconds": 80.5,
   "compared": 4,
+  "pending_differences": 1,
   "new": [
     {
       "rule": "made-up.yaml/group/0",
