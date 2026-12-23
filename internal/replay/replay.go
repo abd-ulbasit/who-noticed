@@ -3,6 +3,10 @@
 // rule set can be tried on an outage with no cluster. If it were wrong, for
 // example if it saw what the rules that ran live had written, a rule set would be
 // scored for alerts it did not give, or for a silence that was not its own.
+//
+// It also reads from a recording what the run itself said: the alerts that were
+// live, and how busy the machine was. If those were wrong, a run would be scored
+// that should not be, or thrown away without reason.
 package replay
 
 import (
@@ -36,7 +40,7 @@ type Options struct {
 	TSDB     string // folder with the blocks of the snapshot
 	RulesDir string
 	SetName  string
-	Live     recording.Rules // the rules that ran live: what they wrote is hidden
+	Live     recording.Rules // the rules that ran live: what they wrote is hidden, see also livePaths
 	Interval time.Duration   // of a group that names none, and of a subquery without a step
 }
 
@@ -88,12 +92,16 @@ func replaySet(ctx context.Context, o Options, set Set) (result.Replay, error) {
 		ExternalURL:  &url.URL{},
 		Metrics:      rules.NewGroupMetrics(nil),
 	}
-	groups, err := newGroups(set, o, p, options)
+	paths, err := livePaths(set, o.Live, p, o.Interval)
+	if err != nil {
+		return none, err
+	}
+	groups, err := newGroups(set, o, paths, p, options)
 	if err != nil {
 		return none, err
 	}
 	replay := result.Replay{
-		Format: 1, Set: result.Set{Name: o.SetName, SHA256: set.SHA256},
+		Format: 1, Set: result.Set{Name: o.SetName, SHA256: set.SHA256}, RanLive: paths != nil,
 		PrometheusLibrary: library, From: data.from, To: data.to, Rules: slices.Clone(set.alerts),
 	}
 	seen, ran, err := evaluate(ctx, groups, data.from, data.to)
@@ -127,7 +135,17 @@ type group struct {
 	file string
 }
 
-func newGroups(set Set, o Options, p parser.Parser, options *rules.ManagerOptions) ([]group, error) {
+// interval is how often the group is evaluated.
+func (g setGroup) interval(unnamed time.Duration) time.Duration {
+	if g.Interval != 0 {
+		return time.Duration(g.Interval)
+	}
+	return unnamed
+}
+
+// newGroups makes the groups of the set as Prometheus would. paths has, by group
+// name, the live file of each group, if the set ran live.
+func newGroups(set Set, o Options, paths map[string]string, p parser.Parser, options *rules.ManagerOptions) ([]group, error) {
 	var groups []group
 	for _, g := range set.groups {
 		var list []rules.Rule
@@ -146,13 +164,14 @@ func newGroups(set Set, o Options, p parser.Parser, options *rules.ManagerOption
 			list = append(list, rules.NewAlertingRule(r.Alert, expr, time.Duration(r.For), time.Duration(r.KeepFiringFor),
 				both, labels.EmptyLabels(), labels.EmptyLabels(), "", true, noLog))
 		}
-		interval := o.Interval
-		if g.Interval != 0 {
-			interval = time.Duration(g.Interval)
+		// This path, the group's name and its interval decide the moments of the
+		// evaluations. Rule ids keep the set's own file name.
+		path, ran := paths[g.Name]
+		if !ran {
+			path = o.SetName + "/" + g.file
 		}
-		// The set's name and the file's decide the moments of the evaluations.
 		groups = append(groups, group{file: g.file, Group: rules.NewGroup(rules.GroupOptions{
-			Name: g.Name, File: o.SetName + "/" + g.file, Interval: interval, Limit: g.Limit,
+			Name: g.Name, File: path, Interval: g.interval(o.Interval), Limit: g.Limit,
 			QueryOffset: (*time.Duration)(g.QueryOffset), Rules: list, Opts: options,
 		})})
 	}
