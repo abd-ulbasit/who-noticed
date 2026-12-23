@@ -6,6 +6,8 @@ type Score struct {
 	Recording string `json:"recording"`
 	Fault     string `json:"fault"`
 	Set       Set    `json:"set"`
+	// BedSHA256 is the test bed of the run, as its manifest has it.
+	BedSHA256 string `json:"bed_sha256"`
 	// The quiet runs given to the scorer: each is in one of the two lists.
 	QuietUsed    []string  `json:"quiet_used"`
 	QuietRefused []Refused `json:"quiet_refused"`

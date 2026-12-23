@@ -6,6 +6,7 @@
     "name": "made-up-set",
     "sha256": "made-up-rules"
   },
+  "bed_sha256": "made-up-bed",
   "quiet_used": [
     "quiet-made-up-1"
   ],

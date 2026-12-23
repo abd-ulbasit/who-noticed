@@ -82,6 +82,7 @@ func TestReadersRefuse(t *testing.T) {
 		{"score: unknown field", readScore, with(score, "{"), `unknown field "extra"`},
 		{"score: unknown field deep down", readScore, with(score, `"earned_by": {`), `unknown field "extra"`},
 		{"score: text after it", readScore, score + "x", "more text after"},
+		{"score: no test bed", readScore, strings.Replace(score, `"bed_sha256": "made-up-bed",`, "", 1), "$.bed_sha256 is missing"},
 		{"score: format 0", readScore, strings.Replace(score, `"format": 1`, `"format": 0`, 1), "format 0"},
 	}
 	for _, test := range tests {

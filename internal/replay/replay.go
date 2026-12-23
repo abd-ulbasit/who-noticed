@@ -7,6 +7,10 @@
 // It also reads from a recording what the run itself said: the alerts that were
 // live, and how busy the machine was. If those were wrong, a run would be scored
 // that should not be, or thrown away without reason.
+//
+// Recording puts both together for one recording, with what judgeable and agree
+// say. If it gave them the wrong names or times, a rule would be excused, or a run
+// believed, without reason.
 package replay
 
 import (
