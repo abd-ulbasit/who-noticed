@@ -1,0 +1,4 @@
+docker exec who-noticed-control-plane sh -c '
+  f=/etc/kubernetes/manifests/kube-scheduler.yaml
+  sed "s/^    - kube-scheduler$/&\n    - --no-such-flag/" "$f" >/tmp/scheduler.yaml
+  grep -q no-such-flag /tmp/scheduler.yaml && cp /tmp/scheduler.yaml "$f"'
