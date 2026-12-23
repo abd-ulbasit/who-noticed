@@ -1,11 +1,11 @@
 SHELL := bash
 .DEFAULT_GOAL := help
-.PHONY: help check lint text facts up facts-live down
+.PHONY: help check lint text facts fmt vet test up facts-live down
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /\t/' | expand -t 14
 
-check: lint text facts ## Every cheap check, no cluster needed (CI runs this)
+check: lint text facts fmt vet test ## Every cheap check, no cluster needed (CI runs this)
 
 lint: ## shellcheck all shell scripts
 	@scripts/get-tools.sh shellcheck
@@ -16,6 +16,16 @@ text: ## No em dashes, home paths, email addresses or tokens
 
 facts: ## Count the rules in the pinned chart and compare with bed/facts.txt
 	bed/facts.sh
+
+fmt: ## Fail if gofmt would change a Go file
+	@found=$$(gofmt -l $$(git ls-files --cached --others --exclude-standard "*.go")) || exit 1; \
+		[[ -z $$found ]] || { echo "FAIL: not formatted with gofmt:" $$found >&2; exit 1; }
+
+vet: ## go vet
+	go vet ./...
+
+test: ## Go tests with the race detector, and 85% coverage in each package but main
+	scripts/coverage.sh
 
 up: ## Create the test bed cluster and wait until healthy
 	bed/up.sh
