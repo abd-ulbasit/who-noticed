@@ -1,0 +1,21 @@
+format: 1
+asks: A rule that looks back a day fired on the target, and a rule that is judged on neither. Verdict?
+run:
+  alerts:
+    - rule: look_back
+      labels: {alertname: SchedulerBudget, job: scheduler, severity: warning}
+      states: 6m firing
+    - labels: {alertname: NodeBusy, job: node-exporter, severity: warning}
+      states: 8m pending, 12m firing
+want:
+  verdict: misleading
+  earned_by: NodeBusy
+  after: 12m
+  any_critical_after: none
+  verdict_if_pending_counted: misleading
+  new: {NodeBusy: other}
+  unjudged_match: SchedulerBudget
+  target_changed: false
+  left_out: {SchedulerBudget: cannot be judged}
+  cannot_be_judged: [SchedulerBudget]
+  quiet_refused: {}

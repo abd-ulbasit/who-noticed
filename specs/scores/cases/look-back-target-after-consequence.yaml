@@ -1,0 +1,22 @@
+format: 1
+asks: Rules that look back a day fired on a consequence, then on the target. Which one is shown?
+run:
+  alerts:
+    - rule: look_back
+      labels: {alertname: PodBudget, namespace: shop, severity: warning}
+      states: 6m firing
+    - rule: look_back
+      labels: {alertname: SchedulerBudget, job: scheduler, severity: warning}
+      states: 12m firing
+want:
+  verdict: unjudged
+  earned_by: SchedulerBudget
+  after: 12m
+  any_critical_after: none
+  verdict_if_pending_counted: unjudged
+  new: {}
+  unjudged_match: SchedulerBudget
+  target_changed: false
+  left_out: {PodBudget: cannot be judged, SchedulerBudget: cannot be judged}
+  cannot_be_judged: [PodBudget, SchedulerBudget]
+  quiet_refused: {}

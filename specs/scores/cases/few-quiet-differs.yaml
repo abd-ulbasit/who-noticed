@@ -1,0 +1,11 @@
+format: 1
+asks: In the third quiet run live and replay differ. Is there a verdict?
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+quiet3:
+  differences: 1
+want:
+  not_scored: [quiet_count]
+  quiet_refused: {quiet3: [agreement]}

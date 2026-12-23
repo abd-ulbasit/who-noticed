@@ -1,0 +1,20 @@
+format: 1
+asks: A critical alert on another part fires before the warning on the target. What is shown?
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+    - labels: {alertname: NodeBusy, job: node-exporter, severity: critical}
+      states: 1m pending, 6m firing
+want:
+  verdict: named
+  earned_by: SchedulerGone
+  after: 12m
+  any_critical_after: 6m
+  verdict_if_pending_counted: named
+  new: {NodeBusy: other, SchedulerGone: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

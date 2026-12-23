@@ -1,0 +1,10 @@
+format: 1
+asks: One load number has no data. Is there a verdict?
+run:
+  load: {cpu_waiting_5m: 0, missing: [cpu_waiting_5m]}
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+want:
+  not_scored: [overload]
+  quiet_refused: {}

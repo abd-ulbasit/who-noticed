@@ -1,0 +1,18 @@
+format: 1
+asks: Only an alert about the app fires. What is the verdict?
+run:
+  alerts:
+    - labels: {alertname: PodStuck, namespace: shop, severity: warning}
+      states: 1m pending, 6m firing
+want:
+  verdict: symptom
+  earned_by: PodStuck
+  after: 6m
+  any_critical_after: none
+  verdict_if_pending_counted: symptom
+  new: {PodStuck: consequence}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

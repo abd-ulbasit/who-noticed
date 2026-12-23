@@ -1,0 +1,10 @@
+format: 1
+asks: The run used another injection than the fault file has now. Is there a verdict?
+run:
+  recorded: [faults/old-inject/example.yaml]
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+want:
+  not_scored: [action]
+  quiet_refused: {}

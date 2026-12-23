@@ -1,0 +1,21 @@
+format: 1
+asks: A quiet run holds the fault file with an older injection. Does it still fit?
+# A quiet run only runs the check, and that is the same.
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+quiet3:
+  recorded: [faults/old-inject/example.yaml]
+want:
+  verdict: named
+  earned_by: SchedulerGone
+  after: 12m
+  any_critical_after: none
+  verdict_if_pending_counted: named
+  new: {SchedulerGone: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

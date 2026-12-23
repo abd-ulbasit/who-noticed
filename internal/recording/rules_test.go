@@ -36,6 +36,20 @@ func TestReadRules(t *testing.T) {
 	}
 }
 
+func TestReadRulesKeepFiringFor(t *testing.T) {
+	rules, err := readRules(strings.Replace(reply, `"query":"up3"`, `"query":"up3","keepFiringFor":90`, 1))
+	if err != nil || rules.Groups[1].Rules[1].KeepFiringFor != 90 {
+		t.Errorf("rules %+v, error %v, want keepFiringFor 90", rules, err)
+	}
+}
+
+func TestReadRulesLimit(t *testing.T) {
+	rules, err := readRules(strings.Replace(reply, `"name":"g2",`, `"name":"g2","limit":3,`, 1))
+	if err != nil || rules.Groups[1].Limit != 3 {
+		t.Errorf("rules %+v, error %v, want limit 3", rules, err)
+	}
+}
+
 // Two groups with two rules each. The cases break the last one, so that a check
 // which stops early shows.
 const reply = `{"status":"success","data":{"groups":[` +

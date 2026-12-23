@@ -30,7 +30,11 @@ func openData(dir, scratch string, live recording.Rules) (*data, error) {
 	if len(live.Groups) == 0 {
 		return nil, errors.New("no live rules, so what they wrote cannot be hidden")
 	}
-	d := &data{hidden: map[string]bool{"ALERTS": true, "ALERTS_FOR_STATE": true}}
+	d, err := openBlocks(dir, scratch)
+	if err != nil {
+		return nil, err
+	}
+	d.hidden = map[string]bool{"ALERTS": true, "ALERTS_FOR_STATE": true}
 	for _, group := range live.Groups {
 		for _, rule := range group.Rules {
 			if rule.Kind == "recording" {
@@ -38,6 +42,27 @@ func openData(dir, scratch string, live recording.Rules) (*data, error) {
 			}
 		}
 	}
+	return d, nil
+}
+
+// openAsRecorded opens the blocks in dir with nothing hidden, for what is read
+// about the run itself. done closes them and deletes what opening them needed.
+func openAsRecorded(dir string) (d *data, done func(), err error) {
+	scratch, err := os.MkdirTemp("", "noticed-read-*")
+	if err != nil {
+		return nil, nil, err
+	}
+	d, err = openBlocks(dir, scratch)
+	if err != nil {
+		os.RemoveAll(scratch)
+		return nil, nil, err
+	}
+	return d, func() { d.close(); os.RemoveAll(scratch) }, nil
+}
+
+// openBlocks opens the blocks in dir, with nothing hidden yet.
+func openBlocks(dir, scratch string) (*data, error) {
+	d := &data{}
 	var err error
 	d.db, err = tsdb.OpenDBReadOnly(dir, scratch, noLog)
 	if err != nil {
@@ -62,9 +87,10 @@ func openData(dir, scratch string, live recording.Rules) (*data, error) {
 
 func (d *data) close() { _ = d.db.Close() }
 
-// with gives the recording together with what the replay writes itself: the
-// series of the set's recording rules, and its ALERTS.
-func (d *data) with(own storage.Queryable) storage.Queryable {
+// with gives the recording, without what is hidden, together with more: the
+// replay adds what it writes itself, the series of the set's recording rules and
+// its ALERTS.
+func (d *data) with(more ...storage.Queryable) storage.Queryable {
 	return storage.QueryableFunc(func(mint, maxt int64) (storage.Querier, error) {
 		var all []storage.Querier
 		for _, block := range d.blocks {
@@ -74,12 +100,15 @@ func (d *data) with(own storage.Queryable) storage.Queryable {
 			}
 			all = append(all, hiding{q, d.hidden})
 		}
-		q, err := own.Querier(mint, maxt)
-		if err != nil {
-			return nil, errors.Join(err, closeAll(all))
+		for _, other := range more {
+			q, err := other.Querier(mint, maxt)
+			if err != nil {
+				return nil, errors.Join(err, closeAll(all))
+			}
+			all = append(all, q)
 		}
 		// All of them are primary: an error of a secondary one is only a warning.
-		return storage.NewMergeQuerier(append(all, q), nil, storage.ChainedSeriesMerge), nil
+		return storage.NewMergeQuerier(all, nil, storage.ChainedSeriesMerge), nil
 	})
 }
 

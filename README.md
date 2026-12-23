@@ -54,8 +54,13 @@ into this repository.
 Others got to parts of this before us.
 
 - [BlindSpot](https://github.com/aymen-nasri/blindspot): the closest work, and very good. It breaks fresh clusters and
-  scores what the default rules deliver. It publishes results, not metrics, so testing another rule set means
-  running everything again.
+  scores what the default rules deliver, alone and with five tested rules of its own. We look only at alerts firing. It
+  publishes results, not metrics, so testing another rule set means running everything again. Its
+  [README](https://github.com/aymen-nasri/blindspot#build-status) plans awesome-prometheus-alerts, etcd and the
+  scheduler. We plan to share recordings that others can replay.
+- OpenShift's CI: free [Prometheus data of test runs](https://storage.googleapis.com/storage/v1/b/test-platform-results-public/o?prefix=logs/periodic-ci-openshift-release-main-nightly-4.23-e2e-metal-ovn-two-node-fencing-recovery-1of3/2135681740692262912/artifacts/e2e-metal-ovn-two-node-fencing-recovery/gather-extra/artifacts/metrics/)
+  on full OpenShift clusters, also from a run that [crashed an etcd process on purpose](https://storage.googleapis.com/test-platform-results-public/logs/periodic-ci-openshift-release-main-nightly-4.23-e2e-metal-ovn-two-node-fencing-recovery-1of3/2135681740692262912/artifacts/e2e-metal-ovn-two-node-fencing-recovery/baremetalds-e2e-test/artifacts/junit/junit_e2e__20261223-120643.xml).
+  One dump covers several tests. We plan one named fault in each recording, with a proof of harm, and quiet runs.
 - [alert-backtest](https://github.com/gkoufie1/alert-backtest): records incidents to files and replays rules over them.
 - [ITBench-Lite](https://huggingface.co/datasets/ibm-research/ITBench-Lite) (IBM): recorded incidents with alerts and
   metrics, for testing AI agents.

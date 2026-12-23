@@ -8,8 +8,10 @@ package scorecase
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -35,6 +37,7 @@ type world struct {
 	Quiet1   side     `yaml:"quiet1"`
 	Quiet2   side     `yaml:"quiet2"`
 	Quiet3   side     `yaml:"quiet3"`
+	Quiet4   side     `yaml:"quiet4"`
 }
 
 // caseFile is a file in cases/. The base may not have the two fields of its own,
@@ -83,6 +86,9 @@ func readCase(dir, name string, limits spec.Limits) (Case, error) {
 	if file.Asks == "" {
 		return Case{}, errors.New("asks must be there")
 	}
+	if err := usesQuiet(filepath.Join(dir, "cases", name), file.World.UseQuiet); err != nil {
+		return Case{}, err
+	}
 	input, err := build(dir, file.World, limits)
 	if err != nil {
 		return Case{}, err
@@ -91,6 +97,27 @@ func readCase(dir, name string, limits spec.Limits) (Case, error) {
 		return Case{}, err
 	}
 	return Case{Name: strings.TrimSuffix(name, ".yaml"), Input: input, Want: file.Want}, nil
+}
+
+// usesQuiet refuses a case that writes a quiet run which use_quiet leaves out.
+// The run would be dropped without a word, and the case would not ask what it
+// says. Only the case is looked at: the base has quiet4 for those that add it.
+func usesQuiet(path string, use []string) error {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var written map[string]yaml.Node
+	if err := yaml.Unmarshal(text, &written); err != nil {
+		return err
+	}
+	for _, key := range slices.Sorted(maps.Keys(written)) {
+		// use_quiet starts with "use". Any other key like this is a quiet run.
+		if strings.HasPrefix(key, "quiet") && !slices.Contains(use, key) {
+			return fmt.Errorf("%s is written but not in use_quiet", key)
+		}
+	}
+	return nil
 }
 
 // read reads one file on top of what into already holds. format is where into
