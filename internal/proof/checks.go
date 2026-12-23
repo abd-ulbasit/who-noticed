@@ -35,7 +35,7 @@ func (p *problems) faultFiles(r recording.Recording, quiet bool) []spec.Fault {
 }
 
 // checks asks whether every check ran at every moment, as its fault file in the
-// recording has it. It returns the runs by moment. In them, Answer is the one
+// recording has it, and ended no earlier than it started. It returns the runs by moment. In them, Answer is the one
 // that the output gives: the stored one is only for people.
 func (p *problems) checks(recorded []recording.CheckRun, faults []spec.Fault) map[string][]recording.CheckRun {
 	for _, moment := range moments {
@@ -55,6 +55,10 @@ func (p *problems) checks(recorded []recording.CheckRun, faults []spec.Fault) ma
 		}
 		if !slices.Contains(moments, c.Moment) {
 			p.add("a check of fault %q has the unknown moment %q", c.Fault, c.Moment)
+		}
+		// The other time rules look at one end of a check and trust the other.
+		if took := c.End.Sub(c.Start); took < 0 {
+			p.add("the %s check of fault %q ended %v before it started", c.Moment, c.Fault, -took)
 		}
 		if c.CheckSHA256 != faults[i].CheckSHA256() {
 			p.add("the %s check of fault %q did not run what its fault file has", c.Moment, c.Fault)
