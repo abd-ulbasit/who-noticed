@@ -36,7 +36,7 @@ var allCases = strings.Fields(`
 	quiet-fourth-run quiet-fourth-run-other-bed
 	missing-metric-fired look-back-on-target look-back-on-consequence look-back-on-neither
 	look-back-target-after-consequence look-back-and-symptom look-back-and-misleading
-	look-back-and-named look-back-in-quiet look-back-active
+	look-back-and-named look-back-in-quiet look-back-active look-back-active-and-symptom
 	severity-info severity-none severity-unset made-by-check
 	quiet-other-namespace quiet-other-name injection-pending-at-it
 	target-and-consequence-at-once window-fires-twice same-moment-unset
