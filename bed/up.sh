@@ -45,7 +45,9 @@ problems() {
     echo "the Kubernetes API does not answer"
     return
   fi
-  jq -rn --argjson t "$targets" --argjson a "$alerts" --argjson m "$monitors" --argjson c "$cluster" '
+  # Sent through a pipe: Linux refuses an argument longer than 128 KiB, and the cluster's state is longer.
+  printf '%s\n' "$targets" "$alerts" "$monitors" "$cluster" | jq -rn '
+    input as $t | input as $a | input as $m | input as $c |
     def ready: any(.status.conditions[]?; .type == "Ready" and .status == "True");
     [$c.items[] | select(.kind == "Node")] as $nodes
     |
