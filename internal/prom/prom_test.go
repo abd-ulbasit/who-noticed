@@ -3,6 +3,8 @@ package prom
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -123,21 +125,29 @@ func TestBadReplies(t *testing.T) {
 	}
 }
 
-// A reply can say "success" and still not hold what was asked for.
+// A reply can say "success" and still not hold what was asked for. The error says
+// what was missing.
 func TestRepliesWithoutTheAnswer(t *testing.T) {
-	for question, replies := range map[string][]string{
+	const noData = "read the data of the reply"
+	for question, replies := range map[string]map[string]string{ // question, reply, part of the error
 		"GET /api/v1/query?query=time()": {
-			`{"status":"success"}`,
-			`{"status":"success","data":{"resultType":"vector","result":[]}}`,
-			`{"status":"success","data":{"resultType":"scalar","result":["1798031483","1798031483"]}}`,
+			`{"status":"success"}`: noData,
+			`{"status":"success","data":{"resultType":"vector","result":[]}}`:                          "no time in the result",
+			`{"status":"success","data":{"resultType":"scalar","result":["1798031483","1798031483"]}}`: "no time in the result",
 		},
-		"GET /api/v1/status/buildinfo":     {`{"status":"success"}`, `{"status":"success","data":{}}`},
-		"POST /api/v1/admin/tsdb/snapshot": {`{"status":"success"}`, `{"status":"success","data":{"name":""}}`},
+		"GET /api/v1/status/buildinfo": {
+			`{"status":"success"}`:           noData,
+			`{"status":"success","data":{}}`: "no version in the reply",
+		},
+		"POST /api/v1/admin/tsdb/snapshot": {
+			`{"status":"success"}`:                    noData,
+			`{"status":"success","data":{"name":""}}`: "no snapshot name in the reply",
+		},
 	} {
-		for _, reply := range replies {
+		for reply, want := range replies {
 			c := serve(t, func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, reply) })
-			if err := questions[question](t.Context(), c); err == nil {
-				t.Errorf("%s: %s was taken as an answer", question, reply)
+			if err := questions[question](t.Context(), c); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s, %s: got error %v, want one with %q", question, reply, err, want)
 			}
 		}
 	}
@@ -168,8 +178,9 @@ func TestContextEndsAQuestion(t *testing.T) {
 		c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
 			io.WriteString(w, `{"status":"success","data":{"result":[1,"1"],"version":"1","name":"a"}}`)
 		})
-		if err := ask(ctx, c); err == nil {
-			t.Errorf("%s: answered although the context had ended", question)
+		// The caller must be able to tell this from other failures.
+		if err := ask(ctx, c); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: got error %v, want context.Canceled, as the context had ended", question, err)
 		}
 	}
 }
@@ -178,8 +189,27 @@ type transport func(*http.Request) (*http.Response, error)
 
 func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// No reply, however odd, may stop the recorder with a panic or be taken as an
-// answer with nothing in it.
+// holdsTime says whether the reply has a number where the time belongs. A client
+// that found none would give 1970, which is not the zero time.Time, and a reply
+// may really say 0. So the reply is what is looked at, not the time.
+func holdsTime(reply string) bool {
+	var sent struct {
+		Data struct {
+			Result []any `json:"result"`
+		} `json:"data"`
+	}
+	// An error still leaves what could be read, and what could not is no number.
+	_ = json.Unmarshal([]byte(reply), &sent)
+	if len(sent.Data.Result) != 2 {
+		return false
+	}
+	_, isNumber := sent.Data.Result[0].(float64)
+	return isNumber
+}
+
+// No reply, however odd, may stop the recorder with a panic. Rules gives only the
+// bytes of a reply with code 200. Time, BuildInfo and Snapshot may not take a
+// reply without their answer as an answer.
 func FuzzReply(f *testing.F) {
 	f.Add(200, `{"status":"success","data":{"result":[1798031483.009,"1798031483.009"]}}`)
 	f.Add(200, `{"status":"success","data":{"version":"3.17.0","name":"20261224T101503Z-2be6"}}`)
@@ -194,8 +224,8 @@ func FuzzReply(f *testing.F) {
 		if reply, err := c.Rules(t.Context()); err == nil && (code != 200 || string(reply) != body) {
 			t.Errorf("code %d, reply %q: taken as %q", code, body, reply)
 		}
-		if at, err := c.Time(t.Context()); err == nil && at.IsZero() {
-			t.Errorf("reply %q: no time, no error", body)
+		if at, err := c.Time(t.Context()); err == nil && !holdsTime(body) {
+			t.Errorf("reply %q: no time in it, but taken as %v", body, at)
 		}
 		if version, err := c.BuildInfo(t.Context()); err == nil && version == "" {
 			t.Errorf("reply %q: no version, no error", body)
