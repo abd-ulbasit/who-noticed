@@ -33,17 +33,18 @@ Examples use minutes after the injection: "+12" is 12 minutes after it.
 ## Which alerts count
 
 An alert is **active** when it is pending or firing. **Same alert** means exactly the same labels, whichever rule made it.
-Alerts of rules that look back a day or more are put aside first and compared only with each other (C).
+Alerts of rules that look back a day or more are put aside first and compared only with each other (C). Quiet runs are the exception: there an alert counts whichever rule made it (point 5).
 
 An alert is **new** if it passes all of these. The first one it fails is the reason shown.
 
-1. **It fires in the window:** it turns to firing after the injection time.
+1. **It fires in the window:** it turns to firing after the injection time, and no later than the end of the window.
+   An alert that does not is not listed, not even as left out.
 2. **Its severity is not `info` or `none`.** An alert without a severity counts, and is shown as "unset".
 3. **It is not about something the check made (C).** Those objects have names that start with `proof-`, so no label value may start with that.
-4. **It was not active at the injection,** which means at the last evaluation of its rule up to that time. If several rules make the same alert, one that had it active is enough. Then it is left out for the whole window.
+4. **It was not active at the injection,** which means at the last evaluation of its rule up to that time. An evaluation exactly at that time is included. If several rules make the same alert, one that had it active is enough. Then it is left out for the whole window.
    *Pending at -1, cleared at +2, fires at +20: left out, and the reason says that it cleared.*
 5. **It fired in no quiet run (C):** no alert with the same name, namespace and job was firing in a quiet run at any time from the moment the bed was healthy, before the warm-up, to the end of the window.
-   It does not matter when that alert started or which rule made it. A missing label counts as empty.
+   It does not matter when that alert started or which rule made it, even a rule that cannot be judged. A missing label counts as empty.
    *Firing there from -30 to -5: left out. Only pending there: still new. It is marked, and the table marks a verdict that would change if pending counted.*
 6. **Its rule can be judged,** see below.
 
@@ -58,11 +59,11 @@ An alert is **new** if it passes all of these. The first one it fails is the rea
 | **Silent** | Nothing of all this |
 
 - **Matches:** all labels of one selector fit. A pattern must fit the whole value.
-- **Which alert earns it:** the earliest that matches. For "misleading", the earliest new one. At the same moment: critical, then warning, then the rest, then by name, then by labels.
+- **Which alert earns it:** the earliest that matches. For "misleading", the earliest new one. At the same moment, to the millisecond: critical, then warning, then the rest, then by name, then by labels.
   For "cannot be judged", the same among the alerts of the rules that look back: the target first, then a consequence.
   *A consequence at +6 and the target at +12: "named it", 12 minutes.*
 - **Any critical alert:** the earliest new one with severity `critical`, whether it matches or not.
-- **A note:** if the verdict is "symptom" or "misleading", and a rule that looks back a day or more matched the target or a consequence, the verdict stays and the table says so.
+- **A note:** if the verdict is "symptom" or "misleading", and an alert of a rule that looks back a day or more passes points 1 to 5 and matches the target or a consequence, the verdict stays and the table says so.
 
 ## Rules that cannot be judged
 
@@ -76,6 +77,7 @@ An alert is **new** if it passes all of these. The first one it fails is the rea
 ## When a run is not scored
 
 Every full run that is not scored is kept and listed with its reasons. A trial, a short run to test the machinery, is never scored and not listed.
+A trial that is given as a quiet run is refused like any other that does not fit, with the reason.
 
 - **The injection was skipped,** or the fault did not take effect.
 - **Its times or files do not fit together.**
@@ -85,6 +87,8 @@ Every full run that is not scored is kept and listed with its reasons. A trial, 
   A firing still open when the data ends counts as ending there. Several firings of one alert are matched one to one. No exception for short ones.
   `Watchdog`, which always fires, must fire on both sides all the time. The number of other firings compared is always shown, also when it is zero.
   Alerts that were only pending are compared too. A difference there is counted and shown, but does not refuse the run (C).
-- **The injection or the check is not the one in the fault file.** Target and consequences are written before the run. If they are changed later, every recording is scored again, and the table marks each run that was recorded before the change (C).
-- **Fewer than three quiet runs fit (C).** To fit, a quiet run must pass the points above, come from the same test bed, have run this fault's check in the same version, and be replayed with the same version of the rule set.
+- **The injection or the check is not the one in the fault file,** as that file is now. Target and consequences are written before the run. If they are changed later, every recording is scored again, and the table marks each run that was recorded before the change (C).
+- **Fewer than three quiet runs fit (C).** To fit, a quiet run must pass the points above, come from the same test bed, have run this fault's check as its fault file has it now, and be replayed with the same version of the rule set.
+  Another fault's check does not count, even with the same text. The injection in a quiet run's copy of the fault file does not matter: it never ran.
   All that fit are used. Nobody picks: the program takes every one it finds, and lists the ones it refused with the reason.
+  A run that is given twice counts once, and the second is listed as refused (C).
