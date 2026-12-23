@@ -80,7 +80,7 @@ func asRan(t *testing.T, files map[string]string) recording.Rules {
 	var live recording.Rules
 	for file, text := range files {
 		for _, g := range parsed(t, text) {
-			group := recording.Group{File: livePath(file), Name: g.Name, Interval: 30, Rules: []recording.Rule{}}
+			group := recording.Group{File: livePath(file), Name: g.Name, Interval: 30, Limit: g.Limit, Rules: []recording.Rule{}}
 			if g.Interval != 0 {
 				group.Interval = time.Duration(g.Interval).Seconds()
 			}
@@ -250,7 +250,13 @@ func TestWhichSetRanLive(t *testing.T) {
 		refused string
 	}{
 		"the set that ran":         {set: ranSet, ranLive: true},
-		"a part of what ran":       {set: map[string]string{"b.yaml": ranSet["b.yaml"]}, ranLive: true},
+		"a part of what ran":       {set: map[string]string{"b.yaml": ranSet["b.yaml"]}},
+		"all but one that ran":     {set: map[string]string{"a.yaml": ranSet["a.yaml"]}},
+		"a limit that ran":         {set: edit("b.yaml", "interval: 1m", "interval: 1m\n  limit: 1"), live: edit("b.yaml", "interval: 1m", "interval: 1m\n  limit: 1"), ranLive: true},
+		"a limit that did not run": {set: edit("b.yaml", "interval: 1m", "interval: 1m\n  limit: 1"), refused: "limit 1, 0 ran"},
+		"without the limit":        {set: ranSet, live: edit("b.yaml", "interval: 1m", "interval: 1m\n  limit: 1"), refused: "limit 0, 1 ran"},
+		"a query offset":           {set: edit("b.yaml", "interval: 1m", "interval: 1m\n  query_offset: 1m"), refused: "query_offset"},
+		"a query offset of zero":   {set: edit("b.yaml", "interval: 1m", "interval: 1m\n  query_offset: 0s"), ranLive: true},
 		"other layout, same query": {set: edit("a.yaml", "expr: sum by (job) (up)", "expr: |-\n      sum(up)   by(job) # all"), ranLive: true},
 		"the default interval":     {set: edit("b.yaml", "interval: 1m", "interval: 60s"), ranLive: true},
 		"a group that did not run": {set: edit("b.yaml", "name: slow", "name: other")},
@@ -262,6 +268,7 @@ func TestWhichSetRanLive(t *testing.T) {
 		"other group label":        {set: edit("a.yaml", "team: one", "team: two"), refused: "other labels"},
 		"other name":               {set: edit("a.yaml", "alert: Down", "alert: Gone"), refused: `rule 0 is alerting "Gone"`},
 		"recording made an alert":  {set: edit("a.yaml", "record: job:up:sum", "alert: Sum"), refused: `rule 0 is alerting "Sum"`},
+		"the same name, recording": {set: edit("a.yaml", "record: job:up:sum", "alert: job:up:sum"), refused: `rule 0 is alerting "job:up:sum", recording`},
 		"a rule less":              {set: edit("b.yaml", "  - alert: SlowDown\n    expr: up == 0\n", "  - alert: SlowDown\n    expr: up == 0\n  - alert: More\n    expr: up == 0\n"), refused: "2 rules, 1 ran"},
 		"other interval":           {set: edit("b.yaml", "interval: 1m", "interval: 2m"), refused: "interval 2m0s"},
 		"two of a name in the set": {set: map[string]string{"b.yaml": ranSet["b.yaml"], "c.yaml": ranSet["b.yaml"]}, refused: `two groups are named "slow"`},

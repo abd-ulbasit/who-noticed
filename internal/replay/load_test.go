@@ -91,8 +91,9 @@ func TestNumbers(t *testing.T) {
 	const missed = "prometheus_rule_group_iterations_missed_total"
 	const waiting = "node_pressure_cpu_waiting_seconds_total"
 	data := recorded(t, merged(samples{
-		prometheusUp:        up,
-		`up{job="another"}`: during(0, minute),
+		prometheusUp: up,
+		// Another job's, long gone at the end of the range: it must not count.
+		`up{job="another"}`: during(10*minute, 12*minute),
 		// One group misses 1 before the range, and 2 in it. One starts again from 0.
 		missed + `{rule_group="a"}`: steps(map[time.Duration]float64{0: 0, 5 * minute: 1, 15 * minute: 3}),
 		missed + `{rule_group="b"}`: steps(map[time.Duration]float64{0: 4, 12 * minute: 1}),
@@ -169,6 +170,34 @@ func TestWindowsWithoutCommits(t *testing.T) {
 
 	if !close6(load.EtcdCommit5mSeconds, 0.4975) {
 		t.Errorf("commit %v, want 0.4975", load.EtcdCommit5mSeconds)
+	}
+}
+
+// A window is 5 minutes long, and one ends every 30 seconds, from 5 minutes
+// after the start of the range on. Each burst is in a range from minute 10 to 30.
+func TestLargestOverFiveMinutes(t *testing.T) {
+	const waiting = "node_pressure_cpu_waiting_seconds_total"
+	for name, c := range map[string]struct {
+		from, to time.Duration // of 0.6 over a base of 0.1
+		want     float64
+	}{
+		"all of it is in the first window only":             {10*minute + 30*time.Second, 15 * minute, 0.6},
+		"all of it is in the window to 22m30s only":         {18 * minute, 22*minute + 30*time.Second, 0.6},
+		"shorter than a window, so the base waters it down": {17 * minute, 19 * minute, 0.1 + 0.5*4/9},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := recorded(t, samples{waiting: counter(rateBetween(c.from, c.to, 0.6, 0.1))})
+
+			if got := numbers(t, data, 10*minute, 30*minute).CPUWaiting5m; !close6(got, c.want) {
+				t.Errorf("waiting %v, want %v", got, c.want)
+			}
+		})
+	}
+	// Two minutes of slow commits are under 1 in 100 of the commits of 5 minutes.
+	data := recorded(t, etcd(10, 17*minute, 19*minute, 0.2))
+	want := 0.25 * 0.99 * 2724 / 2700 // 24 slow commits and 2700 fast ones in the window
+	if got := numbers(t, data, 10*minute, 30*minute).EtcdCommit5mSeconds; !close6(got, want) {
+		t.Errorf("commit %v, want %v", got, want)
 	}
 }
 

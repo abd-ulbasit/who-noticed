@@ -20,6 +20,7 @@ type Group struct {
 	File     string  `json:"file"`
 	Name     string  `json:"name"`
 	Interval float64 `json:"interval"` // seconds
+	Limit    int     `json:"limit"`    // of alerts or series that one rule may give, 0: none
 	Rules    []Rule  `json:"rules"`
 }
 

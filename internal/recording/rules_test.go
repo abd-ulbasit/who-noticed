@@ -43,6 +43,13 @@ func TestReadRulesKeepFiringFor(t *testing.T) {
 	}
 }
 
+func TestReadRulesLimit(t *testing.T) {
+	rules, err := readRules(strings.Replace(reply, `"name":"g2",`, `"name":"g2","limit":3,`, 1))
+	if err != nil || rules.Groups[1].Limit != 3 {
+		t.Errorf("rules %+v, error %v, want limit 3", rules, err)
+	}
+}
+
 // Two groups with two rules each. The cases break the last one, so that a check
 // which stops early shows.
 const reply = `{"status":"success","data":{"groups":[` +

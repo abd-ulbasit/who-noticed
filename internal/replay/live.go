@@ -1,8 +1,10 @@
 package replay
 
 import (
+	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/prometheus/prometheus/promql/parser"
@@ -11,11 +13,10 @@ import (
 	"github.com/abd-ulbasit/who-noticed/internal/recording"
 )
 
-// livePaths says whether the set is the one that ran live: every one of its group
-// names is among the live ones. Then it gives for each name the path that
-// Prometheus had the group in. That path, the group's name and its interval
-// decide at which moments a group is evaluated, so the replay looks when the
-// cluster looked. For any other set it gives nil.
+// livePaths gives, if every group name of the set is among the live ones, for
+// each name the path that Prometheus had the group in. That path, the group's
+// name and its interval decide at which moments a group is evaluated, so the
+// replay looks when the cluster looked. For any other set it gives nil.
 //
 // Group names that ran, with other rules under them, are refused: the replay
 // would be compared with the live alerts of rules that it did not run.
@@ -44,12 +45,29 @@ func livePaths(set Set, live recording.Rules, p parser.Parser, interval time.Dur
 	return paths, nil
 }
 
-// sameRules compares a group of the set with the live group of its name, rule by
-// rule. Expressions are compared as Prometheus writes them after parsing, so
-// their layout does not count.
+// ranLive says whether the set is the one that ran live: livePaths found its
+// groups, and no other group ran. A part of what ran is replayed at the live
+// moments too, but the live alerts of the other groups would be compared with
+// its replay, and would all count as missing from it.
+func ranLive(paths map[string]string, live recording.Rules) bool {
+	other := func(g recording.Group) bool { return paths[g.Name] == "" }
+	return paths != nil && !slices.ContainsFunc(live.Groups, other)
+}
+
+// sameRules compares a group of the set with the live group of its name: interval,
+// limit, and rule by rule. Expressions are compared as Prometheus writes them
+// after parsing, so their layout does not count. The reply about rules does not
+// give a group's query offset, so a group of the set that has one is refused,
+// and a live group that had one, where the set's has none, is not noticed.
 func sameRules(g setGroup, live recording.Group, p parser.Parser, interval time.Duration) error {
 	if interval.Seconds() != live.Interval {
 		return fmt.Errorf("interval %v, %vs ran", interval, live.Interval)
+	}
+	if g.Limit != live.Limit {
+		return fmt.Errorf("limit %d, %d ran", g.Limit, live.Limit)
+	}
+	if g.QueryOffset != nil && *g.QueryOffset != 0 {
+		return errors.New("a query_offset, which the reply about rules does not give, so it cannot be compared")
 	}
 	if len(g.Rules) != len(live.Rules) {
 		return fmt.Errorf("%d rules, %d ran", len(g.Rules), len(live.Rules))

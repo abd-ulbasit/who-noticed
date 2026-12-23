@@ -101,7 +101,7 @@ func replaySet(ctx context.Context, o Options, set Set) (result.Replay, error) {
 		return none, err
 	}
 	replay := result.Replay{
-		Format: 1, Set: result.Set{Name: o.SetName, SHA256: set.SHA256}, RanLive: paths != nil,
+		Format: 1, Set: result.Set{Name: o.SetName, SHA256: set.SHA256}, RanLive: ranLive(paths, o.Live),
 		PrometheusLibrary: library, From: data.from, To: data.to, Rules: slices.Clone(set.alerts),
 	}
 	seen, ran, err := evaluate(ctx, groups, data.from, data.to)
