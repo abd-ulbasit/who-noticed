@@ -12,32 +12,39 @@ Examples use minutes after the injection: "+12" is 12 minutes after it.
 - **Window:** from the injection time to 75 minutes later. An alert that fires exactly at the end counts. One exactly at the start does not.
 - **Clock:** every time comes from Prometheus, because its times are the ones in the data.
 - **Exactness (C):** these pairs may be at most 15 seconds apart:
-  - the last "works" and the injection
+  - the end of the last check that said "works", and the injection
   - the end of the window and the start of the check after it
   - the snapshot, and the moment it was due: 90 seconds after the window, or the end of the last check if that is later
   - the last sample in the recording and the snapshot
 
   So a clock that is wrong by more than 15 seconds is caught. A smaller error is not, and several small ones can add up. The table shows whole minutes.
+- **Minutes:** from the injection time to firing, in whole minutes, rounded down from the exact time. *11 minutes 59 seconds is 11.*
 
 ## Did the fault take effect?
 
 - **Check:** does what a user would do. It answers *works*, *broken* or *unclear*.
 - **Broken** needs the error named in the fault file. Any other error is *unclear*.
-- **Took effect:** *works* just before the injection, *broken* after it, and *broken* again after the window. Anything else, and the run is not scored.
+- **Before the injection** it must say *works*.
+- **After the injection (C)** it is repeated until it says *broken*, for at most the time in the fault file (`within`). Some harm needs a moment to show. Every answer is kept.
+- **After the window** it runs once, and must say *broken* again.
+- Anything else, and the fault did not **take effect**: the run is not scored.
+- **In a quiet run** it runs once at each of these moments, and must say *works* every time.
 
 ## Which alerts count
 
-**Same alert** means exactly the same labels, whichever rule made it. An alert is **active** when it is pending or firing.
+An alert is **active** when it is pending or firing. **Same alert** means exactly the same labels, whichever rule made it.
+Alerts of rules that look back a day or more are put aside first and compared only with each other (C).
 
 An alert is **new** if it passes all of these. The first one it fails is the reason shown.
 
 1. **It fires in the window:** it turns to firing after the injection time.
 2. **Its severity is not `info` or `none`.** An alert without a severity counts, and is shown as "unset".
 3. **It is not about something the check made (C).** Those objects have names that start with `proof-`, so no label value may start with that.
-4. **It was not active at the injection,** which means at the last evaluation of its rule up to that time. Otherwise it is left out for the whole window.
+4. **It was not active at the injection,** which means at the last evaluation of its rule up to that time. If several rules make the same alert, one that had it active is enough. Then it is left out for the whole window.
    *Pending at -1, cleared at +2, fires at +20: left out, and the reason says that it cleared.*
-5. **It fired in no quiet run (C):** no alert with the same name, namespace and job was firing at any time in the window of a quiet run. A missing label counts as empty. It does not matter which rule made that alert.
-   *Only pending there: still new. It is marked, and the table marks a verdict that would change if pending counted.*
+5. **It fired in no quiet run (C):** no alert with the same name, namespace and job was firing in a quiet run at any time from the moment the bed was healthy, before the warm-up, to the end of the window.
+   It does not matter when that alert started or which rule made it. A missing label counts as empty.
+   *Firing there from -30 to -5: left out. Only pending there: still new. It is marked, and the table marks a verdict that would change if pending counted.*
 6. **Its rule can be judged,** see below.
 
 ## The verdict
@@ -47,31 +54,36 @@ An alert is **new** if it passes all of these. The first one it fails is the rea
 | **Named it** | A new alert matches the target |
 | **Symptom** | None does, but one matches a consequence |
 | **Misleading** | There are new alerts, and none matches either |
-| **Silent** | There is no new alert |
-| **Cannot be judged (C)** | A rule that looks back a day or more would have earned "named it" or "symptom", and that is better than what the other rules earned |
+| **Cannot be judged (C)** | There is no new alert. But one of a rule that looks back a day or more passes points 1 to 5, and matches the target or a consequence |
+| **Silent** | Nothing of all this |
 
 - **Matches:** all labels of one selector fit. A pattern must fit the whole value.
-- **Which alert earns it:** the earliest that matches. At the same moment: critical, then warning, then the rest, then by name, then by labels.
+- **Which alert earns it:** the earliest that matches. For "misleading", the earliest new one. At the same moment: critical, then warning, then the rest, then by name, then by labels.
+  For "cannot be judged", the same among the alerts of the rules that look back: the target first, then a consequence.
   *A consequence at +6 and the target at +12: "named it", 12 minutes.*
-- **Minutes:** from the injection time to firing.
 - **Any critical alert:** the earliest new one with severity `critical`, whether it matches or not.
+- **A note:** if the verdict is "symptom" or "misleading", and a rule that looks back a day or more matched the target or a consequence, the verdict stays and the table says so.
 
 ## Rules that cannot be judged
 
 - **Missing metric:** nothing in the cluster offered a metric the rule needs, neither as data nor in the list of metrics that each target announces. With `or`, one side is enough.
-  If the rule fired anyway, it is judged like any other (C).
+  If the rule fired anyway, it is judged like any other (C): it did not need that metric to fire.
+  Some programs show a metric only after a failure. Those listed under `on_failure_metrics` in limits.yaml are not missing.
 - **Looks back a day or more:** the cluster is too young for it. Its alerts never count as new.
 - Both follow the rule set's own recording rules.
 - "Silent" is always shown with the number of rules that could not be judged.
 
 ## When a run is not scored
 
-A run that is not scored is kept and listed with its reasons.
+Every full run that is not scored is kept and listed with its reasons. A trial, a short run to test the machinery, is never scored and not listed.
 
-- **It is a trial,** the injection was skipped, or the fault did not take effect.
+- **The injection was skipped,** or the fault did not take effect.
 - **Its times or files do not fit together.**
-- **The machine was overloaded.** Worked out from the recording, without looking at alerts.
-- **Live and replay differ.** Each alert that turns to firing in the window, live or in the replay, must also fire on the other side with the same labels, with start and end at most 60 seconds apart. No exception for short alerts.
-  `Watchdog`, which always fires, must fire on both sides all the time. The number of other alerts compared is always shown, also when it is zero.
+- **The machine was overloaded** at some time from 10 minutes before the injection to the end of the window. Worked out from the recording, without looking at alerts. A number with no data counts as over the limit.
+- **Live and replay differ.** Checked with the rule set that ran live, and it holds for the whole run, whichever set is scored.
+  Each time an alert turns to firing in the window, live or in the replay, the other side must have a firing with the same labels. The starts are at most 60 seconds apart, and so are the ends.
+  A firing still open when the data ends counts as ending there. Several firings of one alert are matched one to one. No exception for short ones.
+  `Watchdog`, which always fires, must fire on both sides all the time. The number of other firings compared is always shown, also when it is zero.
 - **The injection or the check is not the one in the fault file.** Target and consequences may change later: that needs a new score, not a new recording.
-- **There are not three good quiet runs (C).** Each must pass the points above, come from the same test bed, have run this fault's check in the same version, and be replayed with the same version of the rule set.
+- **Fewer than three quiet runs fit (C).** To fit, a quiet run must pass the points above, come from the same test bed, have run this fault's check in the same version, and be replayed with the same version of the rule set.
+  All that fit are used. Nobody picks: the program takes every one it finds, and lists the ones it refused with the reason.

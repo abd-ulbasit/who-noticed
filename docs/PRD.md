@@ -60,11 +60,11 @@ These are settled **before** any scored run. Changing one later means scoring ev
 The details are in [specs/README.md](../specs/README.md), and every number in [specs/limits.yaml](../specs/limits.yaml).
 
 - **Fault:** one change that breaks something. One fault per fresh cluster. Its file gives the exact command.
-- **Took effect:** a check that shows the harm a user would see, not the setting we just changed. It runs right after the injection and again at the end of the window. Both answers go into the recording with their times. If either says "not broken", or the first is earlier than the injection, the run is not scored.
+- **Took effect:** a check that shows the harm a user would see, not the setting we just changed. It must say "works" just before the injection. Right after the injection it is repeated until it says "broken", for at most the time in the fault file. At the end of the window it runs once more and must say "broken" again. All answers go into the recording with their times. If one of the three is missing, or "broken" is earlier than the injection, the run is not scored.
 - **Target:** written in the fault file before the run, as exact label matches. For the scheduler: `{job="kube-scheduler"}`, or `{namespace="kube-system", pod=~"kube-scheduler-.*"}`, or `{alertname="KubeSchedulerDown"}`.
 - **Consequences:** other things we expect to break because of it, written the same way.
-- **New alert:** it was not pending or firing at injection, and in no quiet run did an alert with the same name, namespace and job fire in the window. Alerts of severity `info` or `none` are ignored. So are alerts about objects that the check itself created: their names start with `proof-`.
-- **Quiet run:** the same run with no fault. It counts only for recordings of the same test bed, and only if it ran the same check. When the bed or a check changes, three new ones are recorded.
+- **New alert:** it was not pending or firing at injection, and in no quiet run was an alert with the same name, namespace and job firing, at any time from the healthy bed before the warm-up to the end of the window. Alerts of severity `info` or `none` are ignored. So are alerts about objects that the check itself created: their names start with `proof-`.
+- **Quiet run:** the same run with no fault. Its checks must say "works" every time. It counts only for recordings of the same test bed, and only if it ran the same check. All that fit are used, at least three, and nobody picks. When the bed or a check changes, three new ones are recorded.
 - **Window:** 75 minutes after injection.
 
 **Verdict for each rule set on each outage.** A program decides it from alert labels. Nobody's opinion is involved.
@@ -75,7 +75,7 @@ The details are in [specs/README.md](../specs/README.md), and every number in [s
 | **Symptom** | None matches the target, but one matches a consequence |
 | **Misleading** | New alerts fired, but match neither |
 | **Silent** | Nothing new fired in the window |
-| **Cannot be judged** | A rule that looks back a day or more fired on the target or a consequence, and no other alert gave an equal or better verdict |
+| **Cannot be judged** | Instead of silent: nothing new fired, but a rule that looks back a day or more fired on the target or a consequence |
 
 Severity and minutes are those of the alert that earned the verdict. "Any critical alert" is a separate column. If a rule
 needs a metric the recording does not have, or looks back over a day or more, `noticed` lists it as **cannot be
@@ -140,7 +140,7 @@ This is a measuring project, so the risk is a wrong measurement, not a crash. Th
 questions are "did it fire" and "when", and running it answers them better than a proof would. What we use instead:
 
 - **Two routes to the same answer:** live and replayed alerts must agree on every run.
-- **Mistakes on purpose:** a fault that is not injected, a wrong target, and a shifted injection time must each be caught. A clock that is wrong by more than 15 seconds is caught. A smaller error is not, so the table shows whole minutes.
+- **Mistakes on purpose:** a fault that is not injected, a wrong target, and a shifted injection time must each be caught. A clock that is wrong by more than 15 seconds is caught. A smaller error is not, so the table shows whole minutes, rounded down.
 - **Someone else's numbers:** two faults are shared with BlindSpot.
 - **No quiet repeats:** a run is repeated only if the machine was overloaded, by a limit written down beforehand, and decided without looking at the alerts. Discarded runs are kept and listed.
 
