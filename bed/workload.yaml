@@ -1,4 +1,5 @@
-# What the cluster runs besides the monitoring. The same in every run, quiet runs too.
+# What the cluster runs besides the monitoring and metrics-server (metrics-server.yaml). The same in
+# every run, quiet runs too.
 apiVersion: v1
 kind: Namespace
 metadata: {name: shop}
