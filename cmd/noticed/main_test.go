@@ -21,19 +21,19 @@ func TestMain(m *testing.M) {
 // Only a real process has arguments and an exit status. The other tests call
 // run() and cannot see what main() does with them.
 func TestProgramEndsWithTheStatusOfRun(t *testing.T) {
-	command := exec.Command(os.Args[0], "replay")
+	command := exec.Command(os.Args[0], "score")
 	command.Env = append(os.Environ(), asProgram+"=1")
 	var stderr strings.Builder
 	command.Stderr = &stderr
 	err := command.Run()
 	if command.ProcessState == nil {
-		t.Fatalf("starting %s replay: %v", os.Args[0], err)
+		t.Fatalf("starting %s score: %v", os.Args[0], err)
 	}
 	if status := command.ProcessState.ExitCode(); status != 2 {
-		t.Errorf("noticed replay ended with status %d, want 2", status)
+		t.Errorf("noticed score ended with status %d, want 2", status)
 	}
-	if says := "noticed replay: not built yet"; !strings.Contains(stderr.String(), says) {
-		t.Errorf("noticed replay printed %q, want it to contain %q", stderr.String(), says)
+	if says := "noticed score: not built yet"; !strings.Contains(stderr.String(), says) {
+		t.Errorf("noticed score printed %q, want it to contain %q", stderr.String(), says)
 	}
 }
 
@@ -45,7 +45,7 @@ func TestRunDoesNothingAndSaysWhy(t *testing.T) {
 	}{
 		{nil, "usage: noticed <command>"},
 		{[]string{"recrod"}, `unknown command "recrod"`},
-		{[]string{"replay"}, "noticed replay: not built yet"},
+		{[]string{"replay"}, "-recording is missing"},
 		{[]string{"score"}, "noticed score: not built yet"},
 		{[]string{"table"}, "noticed table: not built yet"},
 		{[]string{"table", "-tsv"}, "noticed table: not built yet"},
