@@ -3,6 +3,7 @@ package replay
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -39,21 +40,25 @@ var kinds = map[string]string{"a.yaml": `groups:
   - alert: LooksBackFar
     expr: max_over_time(up[20m]) < 0
     for: 2h
+  - alert: LooksBackHours
+    expr: max_over_time(up[2h]) < 0
+  - alert: NoSeries
+    expr: max_over_time(up{job="nobody"}[20m]) < 0
 `}
 
 // at gives a time after the start of the made-up recording.
 func at(d time.Duration) time.Time { return start.Add(d) }
 
-// madeUp writes a recording of 30 minutes in which kinds ran live, with an
-// injection at minute 10 and a window that ends at minute 25. change may alter
-// the files or the manifest before the files are listed.
+// madeUp writes a recording of 30 minutes in which kinds and pairs ran live,
+// with an injection from minute 10 to 13 and a window that ends at minute 25.
+// change may alter the files or the manifest before the files are listed.
 func madeUp(t *testing.T, change func(dir string, m *recording.Manifest)) Job {
 	t.Helper()
 	const self = "kps-kube-prometheus-stack-prometheus"
 	without := func(times ...time.Duration) func(time.Duration) (float64, bool) {
 		return func(now time.Duration) (float64, bool) { return 1, !slices.Contains(times, now) }
 	}
-	data := runLive(t, samples{
+	series := samples{
 		`up{job="s"}`: between(15*minute, 20*minute, 0, 1),
 		// Scrapes are missing before the range of the load numbers, in it, and after it.
 		`up{job="` + self + `"}`: without(minute, 90*time.Second, 12*minute, 27*minute, 27*minute+30*time.Second, 28*minute),
@@ -64,9 +69,13 @@ func madeUp(t *testing.T, change func(dir string, m *recording.Manifest)) Job {
 		`ALERTS{alertname="Early", alertstate="firing"}`:  during(8*minute, 31*minute),
 		`ALERTS{alertname="Inside", alertstate="firing"}`: during(12*minute, 31*minute),
 		`ALERTS{alertname="Late", alertstate="firing"}`:   during(26*minute, 31*minute),
-	}, kinds)
+	}
+	maps.Copy(series, pairSeries())
+	// The made-up live Prometheus runs kinds. What it wrote of pairs is in series.
+	data := runLive(t, series, kinds)
+	both := map[string]string{"a.yaml": kinds["a.yaml"], "b.yaml": pairs}
 
-	job := Job{Recordings: t.TempDir(), ID: "made-up-run", RulesDir: writeSet(t, kinds), SetName: "made-up"}
+	job := Job{Recordings: t.TempDir(), ID: "made-up-run", RulesDir: writeSet(t, both), SetName: "made-up"}
 	limits, err := spec.ReadLimits("../../specs/limits.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -86,14 +95,14 @@ func madeUp(t *testing.T, change func(dir string, m *recording.Manifest)) Job {
 	reply := func(name string, data any) {
 		writeFile(t, filepath.Join(dir, name), map[string]any{"status": "success", "data": data})
 	}
-	reply("rules.json", asRan(t, kinds))
+	reply("rules.json", asRan(t, both))
 	reply("metadata-before.json", map[string]any{"before_only": []int{}})
 	reply("metadata-end.json", map[string]any{"end_only": []int{}})
 
 	manifest := recording.Manifest{
 		Format: 1, ID: job.ID, Checks: []recording.CheckRun{}, PrometheusFailures: []recording.Failure{},
 		Settings: recording.Settings{EvaluationIntervalSeconds: 30},
-		Times: recording.Times{Healthy: at(0), InjectStart: at(10 * minute), InjectEnd: at(10 * minute),
+		Times: recording.Times{Healthy: at(0), InjectStart: at(10 * minute), InjectEnd: at(13 * minute),
 			WindowEnd: at(25 * minute), Snapshot: at(30 * minute)},
 	}
 	if change != nil {
@@ -115,6 +124,14 @@ func writeFile(t *testing.T, path string, v any) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func hasName(alert string) func(result.Rule) bool {
+	return func(r result.Rule) bool { return r.Alert == alert }
+}
+
+func ofRule(id string) func(result.Alert) bool {
+	return func(a result.Alert) bool { return a.Rule == id }
 }
 
 func replayed(t *testing.T, job Job) result.Replay {
@@ -149,6 +166,12 @@ func TestRecording(t *testing.T) {
 		"LooksBackADay": "look_back: looks back 24h0m0s, too long for a young cluster; " + dayNote,
 		"LooksBackFar": "looks back 20m0s, the recording has 10m0s before the injection; " +
 			"waits 2h0m0s, longer than the window",
+		// Longer than the window, and far from too long for a young cluster.
+		"LooksBackHours": "looks back 2h0m0s, the recording has 10m0s before the injection",
+		// The note of the replay stays, in front of the judge's.
+		"NoSeries": `no series matches up{job="nobody"}; ` +
+			"looks back 20m0s, the recording has 10m0s before the injection",
+		"Close": "", "Apart": "", "OpenAtEnd": "",
 	}
 	got := map[string]string{}
 	for _, rule := range replay.Rules {
@@ -167,15 +190,16 @@ func TestRecording(t *testing.T) {
 	if !reflect.DeepEqual(replay.Load, load) {
 		t.Errorf("load %+v, want %+v", replay.Load, load)
 	}
+}
 
-	// Of the alerts that only live had, the one that started in the window counts.
-	agreement := replay.Agreement
-	if !replay.RanLive || agreement == nil {
-		t.Fatalf("ran live %t, agreement %v", replay.RanLive, agreement)
-	}
-	if agreement.Compared != 1 || agreement.Same || len(agreement.Differences) != 1 ||
-		agreement.Differences[0].Labels["alertname"] != "Inside" {
-		t.Errorf("agreement %+v, want 1 compared and the difference of Inside", agreement)
+// The rules are evaluated as often as the recording says the cluster did: every
+// minute of 30 here.
+func TestRecordingEvaluationInterval(t *testing.T) {
+	job := madeUp(t, func(_ string, m *recording.Manifest) { m.Settings.EvaluationIntervalSeconds = 60 })
+	job.RulesDir = writeSet(t, map[string]string{"a.yaml": down})
+
+	if n := replayed(t, job).Rules[0].Evaluations; n != 30 {
+		t.Errorf("%d evaluations, want 30", n)
 	}
 }
 

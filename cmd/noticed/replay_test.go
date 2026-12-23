@@ -131,6 +131,13 @@ func TestReplayRefuses(t *testing.T) {
 		"-recording run-1 -set a -limits no": "reading limits no",
 		"-recording run-2 -set a":            "replay recording run-2",
 		"-no-such-flag":                      "flag provided but not defined",
+		// The name becomes a file name, beside the score files.
+		"-recording run-1 -set ../a":    `-set "../a"`,
+		"-recording run-1 -set a/b":     `-set "a/b"`,
+		`-recording run-1 -set a\b`:     `-set "a\\b"`,
+		"-recording run-1 -set .":       `-set "."`,
+		"-recording run-1 -set ..":      `-set ".."`,
+		"-recording run-1 -set a.score": `-set "a.score"`,
 	} {
 		var stdout, stderr strings.Builder
 		all := append([]string{"replay"}, strings.Fields(given+" "+args)...)
@@ -143,5 +150,32 @@ func TestReplayRefuses(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(runs); err != nil || len(entries) != 0 {
 		t.Errorf("written: %v, error %v", entries, err)
+	}
+}
+
+// Status 0 means that the file is there, so a write that fails is not status 0.
+func TestReplayCannotWrite(t *testing.T) {
+	recordings, rules := smallRecording(t), smallSet(t)
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(folder, "run-1", "a.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for runs, says := range map[string]string{
+		file:   "mkdir ",         // the folder of the output cannot be made
+		folder: "is a directory", // the output cannot be written
+	} {
+		var stdout, stderr strings.Builder
+		args := []string{"replay", "-recording", "run-1", "-set", "a", "-rules", rules,
+			"-recordings", recordings, "-runs", runs, "-limits", "../../specs/limits.yaml"}
+
+		status := run(args, &stdout, &stderr)
+
+		if status != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), says) {
+			t.Errorf("status %d, stdout %q, stderr %q, want 2 and %q", status, stdout.String(), stderr.String(), says)
+		}
 	}
 }

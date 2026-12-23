@@ -16,8 +16,9 @@ says so and exits with status 2.
 
 `noticed replay -recording ID -set NAME -rules DIR` runs the `*.yaml` rule files of `DIR` over the recording unpacked
 in `.recordings/ID`. It writes `.runs/ID/NAME.json`: the alerts, the rules that cannot be judged, how busy the machine
-was and, for the rule set that ran live, whether replayed and live alerts agree. It gives no verdict. Status 0 means
-that the file is written, also when they do not agree. Status 2 means that it is not, with the reason.
+was and, for the rule set that ran live, whether replayed and live alerts agree. It gives no verdict. `NAME` is a file
+name, without a path, that does not end in `.score`. Status 0 means that the file is written, also when live and replay
+do not agree. Status 2 means that it is not, with the reason.
 
 `noticed record` does one run on the test bed: it checks that a user's action works, breaks the cluster, checks that
 the action now fails, waits, and saves what Prometheus recorded as an archive in `.recordings/`. Status 0 means that

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	replayer "github.com/abd-ulbasit/who-noticed/internal/replay"
 	"github.com/abd-ulbasit/who-noticed/internal/result"
@@ -48,6 +49,9 @@ func replayInto(extra []string, job replayer.Job, limits, runs string) (path str
 		return "", fmt.Errorf("-recording is missing")
 	case job.SetName == "":
 		return "", fmt.Errorf("-set is missing")
+	case !plainName(job.SetName):
+		return "", fmt.Errorf("-set %q cannot name the output file: it has to be a file name, "+
+			"without a path, that does not end in .score", job.SetName)
 	case job.RulesDir == "":
 		return "", fmt.Errorf("-rules is missing")
 	}
@@ -68,4 +72,10 @@ func replayInto(extra []string, job replayer.Job, limits, runs string) (path str
 		return "", err
 	}
 	return path, os.WriteFile(path, text.Bytes(), 0o644)
+}
+
+// plainName says whether NAME.json is a file of its own in the folder of its
+// recording. NAME.score.json beside it is the score of the set NAME.
+func plainName(name string) bool {
+	return name != "." && name != ".." && !strings.ContainsAny(name, `/\`) && !strings.HasSuffix(name, ".score")
 }
