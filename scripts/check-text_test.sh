@@ -29,7 +29,8 @@ expect() {
   local name=$1 want_status=$2 want=$3 out status=0
   shift 3
   # Started from another folder: a path is from the repository root, wherever the caller stands.
-  out=$(cd "$tmp" && repo/scripts/check-text.sh "$@" 2>&1) || status=$?
+  # No input, so that a check that reads standard input instead of a file says OK and fails here.
+  out=$(cd "$tmp" && repo/scripts/check-text.sh "$@" 2>&1 </dev/null) || status=$?
   [[ $status == "$want_status" && $out == "$want" ]] && return
   printf 'FAIL: %s: status %s, output:\n%s\n' "$name" "$status" "$out" >&2
   failed=1
@@ -47,6 +48,11 @@ printf '%s\377\n' "$email" >"$repo/sub/note"
 expect "a broken UTF-8 byte in the folder" 1 $'FAIL: email address in:\nsub/note:1'
 echo "$email" >"$repo/sub/note"
 expect "bad file in the folder" 1 $'FAIL: email address in:\nsub/note:1'
+# To grep, "-" is standard input.
+echo clean >"$repo/sub/note"
+echo "$email" >"$repo/-"
+expect "a file named - in the folder" 1 $'FAIL: email address in:\n./-:1'
+echo "$email" >"$repo/sub/note"
 
 # With arguments: these files and no others. sub/note stays bad for the first two cases.
 out=$tmp/outside/file
@@ -59,6 +65,10 @@ for bad in "em dash|$em_dash" "home path|$home_path" "email address|$email" "tok
 done
 echo "$home_path" >"$out"
 expect "a bad file among clean ones" 1 $'FAIL: home path in:\n'"$out:1" clean.json "$out" scripts/check-text.sh
+expect "a file named -, when named" 1 $'FAIL: email address in:\n./-:1' -
+# A name that starts with a dash is not an option.
+echo "$email" >"$repo/-v"
+expect "a file named -v" 1 $'FAIL: email address in:\n./-v:1' -v
 expect "LICENSE, when named" 1 $'FAIL: email address in:\nLICENSE:1' LICENSE
 expect "a file with a NUL byte" 1 $'FAIL: email address in:\nbinary:1' binary
 printf 'a\377b %s\n' "$home_path" >"$out"
@@ -67,7 +77,13 @@ expect "a line with a broken UTF-8 byte" 1 $'FAIL: home path in:\n'"$out:1" "$ou
 # One made-up value of each kind of token or key.
 a=$(printf 'a%.0s' {1..40})
 key=$(printf -- '-----BEGIN %s KEY' 'RSA PRIVATE')
-for value in "$token" "ASIA${token#AKIA}" "ghp_$a" "github_pat_$a" "sk-$a" "xoxb-$a" "AIza$a" "$key"; do
+values=("$token" "ASIA${token#AKIA}" "github_pat_$a" "sk-$a" "AIza$a" "$key")
+for kind in p o u s r; do values+=("gh${kind}_${a:0:30}"); done
+for kind in a b p r s; do values+=("xox${kind}-$a"); done
+# The form of GitHub App and Actions tokens since 2026, ghs_APPID_JWT. Its parts are cut short, so
+# that the underscore, the dots and the dash are all needed to reach the length the check asks for.
+values+=("ghs_1234567_eyJ${a:0:4}.eyJ${a:0:4}.${a:0:2}-${a:0:20}")
+for value in "${values[@]}"; do
   echo "$value" >"$out"
   expect "token or key $value" 1 $'FAIL: token or key in:\n'"$out:1" "$out"
 done
