@@ -28,6 +28,7 @@ type fake struct {
 
 	used, broken bool
 	snapshot     time.Time
+	named        int64    // the second that the last check named its Pod after
 	scripts      []string // every script that ran, in order
 }
 
@@ -40,9 +41,9 @@ func newFake() *fake {
 	}
 	f.check = func(string) (string, time.Duration) {
 		if f.broken {
-			return "it is broken", 2 * time.Second
+			return "it is broken", 300 * time.Millisecond
 		}
-		return "it works", 2 * time.Second
+		return "it works", 300 * time.Millisecond
 	}
 	return f
 }
@@ -72,6 +73,14 @@ func (f *fake) Script(_ context.Context, run string, strict bool, limit time.Dur
 		time.Sleep(time.Second)
 		f.broken = f.inject == 0
 		return "injected", f.inject, nil
+	}
+	// A check names its Pod after the second it starts in, as fault 2's does, so
+	// a second one in the same second finds the Pod there.
+	if second := time.Now().Unix(); second == f.named {
+		time.Sleep(300 * time.Millisecond)
+		return "already exists", 1, nil
+	} else {
+		f.named = second
 	}
 	output, takes := f.check(run)
 	if takes > limit {

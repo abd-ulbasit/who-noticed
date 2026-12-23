@@ -12,15 +12,25 @@ import (
 	"github.com/abd-ulbasit/who-noticed/internal/spec"
 )
 
-// The time from the end of one "after" check to the start of the next.
-const betweenChecks = 5 * time.Second
+const (
+	// The time from the end of one "after" check to the start of the next.
+	betweenChecks = 5 * time.Second
+	// The least time from the start of one check to the start of the next. A
+	// check may name what it makes after the second it starts in, as fault 2's
+	// does: two in one second would then make the same Pod.
+	apart = time.Second
+)
 
 // check runs one check once and keeps what it printed.
 func (r *recorder) check(ctx context.Context, moment string, f spec.Fault, limit time.Duration) (proof.Answer, error) {
+	if err := pause(ctx, time.Until(r.checked.Add(apart))); err != nil {
+		return "", err
+	}
 	start, err := r.now(ctx)
 	if err != nil {
 		return "", err
 	}
+	r.checked = time.Now()
 	// The exit status says nothing: the answer comes from the output alone.
 	output, _, err := r.bed.Script(ctx, f.Check.Run, false, limit)
 	if err != nil {

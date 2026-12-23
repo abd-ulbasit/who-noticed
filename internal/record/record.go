@@ -41,6 +41,7 @@ type recorder struct {
 	fault    spec.Fault   // the one asked for
 	faults   []spec.Fault // those whose check runs
 	dir      string       // of the unpacked recording
+	checked  time.Time    // when the last check started, by this machine's clock
 	manifest recording.Manifest
 	summary  Summary
 }
