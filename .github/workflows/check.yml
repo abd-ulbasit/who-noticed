@@ -3,18 +3,35 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 permissions:
   contents: read
+# A newer commit on a pull request stops the run of the older one. No other run is ever stopped.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   check:
+    # main takes only a commit with a green "check". A draft runs less, so its job has another name:
+    # a skipped or shorter "check" would count as green.
+    name: ${{ github.event.pull_request.draft && 'draft' || 'check' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # GitHub merges the change into main for this run, so the first parent is main
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: make check
+      - if: ${{ !github.event.pull_request.draft }}
+        run: make check
+      - name: Only what the change affects
+        if: ${{ github.event.pull_request.draft }}
+        shell: bash # with pipefail
+        run: |
+          targets=$(git diff --name-only --no-renames HEAD^1 HEAD | scripts/affected.sh)
+          echo "running:" $targets
+          make $targets

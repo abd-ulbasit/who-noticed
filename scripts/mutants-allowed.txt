@@ -2,3 +2,5 @@
 # One line allows one mutant. A line without one fails the run.
 
 internal/judgeable walk.go:matchesName if m.Name == labels.MetricName && !m.Matches(name) { becomes if m.Name == labels.MetricName && !m.Matches(name) { return *new(bool); | the next line is "return false", so both leave with false
+internal/score alerts.go:activeAtInjection if !active(inject) { becomes if !active(inject) { return *new(string); | the next line returns an empty string, so both leave with one
+internal/score quiet.go:inQuiet return "", false becomes return "", true | without an id there is no quiet run, and then nobody reads the second value

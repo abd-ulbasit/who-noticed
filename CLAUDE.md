@@ -40,7 +40,7 @@ Results do not wait for the owner's predictions. Say where they are, and do not 
 - Every package opens with a comment that says what it does, why it exists, and what would go wrong if it were wrong.
 - Comments explain why. Names explain what.
 - Errors say what was being done and with which input. No silent fallbacks.
-- `make check` runs everything a change needs, and CI runs the same command.
+- `make check` runs everything a change needs. CI runs the same command before a merge and on `main`. While a pull request is a draft, CI runs only the parts that the change affects ([scripts/affected.sh](scripts/affected.sh)).
 
 ## Changes
 
