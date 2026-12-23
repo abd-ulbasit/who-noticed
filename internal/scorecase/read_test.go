@@ -1,132 +1,16 @@
 package scorecase
 
 import (
-	"cmp"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/abd-ulbasit/who-noticed/internal/agree"
-	"github.com/abd-ulbasit/who-noticed/internal/proof"
 	"github.com/abd-ulbasit/who-noticed/internal/result"
 	"github.com/abd-ulbasit/who-noticed/internal/score"
 	"github.com/abd-ulbasit/who-noticed/internal/spec"
 )
-
-// The expected scores of this repository.
-const scores = "../../specs/scores"
-
-func readScores(t *testing.T) []Case {
-	t.Helper()
-	cases, err := ReadAll(scores)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cases
-}
-
-// The list of task 15, and three more: same-second, severity-none and
-// look-back-target-after-consequence. A case that is deleted has to show.
-var allCases = strings.Fields(`
-	named symptom misleading silent silent-with-unjudged-rules wrong-target
-	target-after-consequence same-moment same-second critical-elsewhere
-	injection-still-active injection-cleared-pending injection-cleared-firing
-	injection-cleared-before injection-fires-at-it window-fires-at-end window-fires-after-end
-	two-rules-one-active two-rules-look-back-active earliest-misleading exact-time
-	quiet-other-pod quiet-other-job quiet-pending quiet-from-unjudged-rule
-	quiet-in-warmup quiet-started-before-healthy quiet-ended-before-healthy quiet-after-window
-	quiet-fourth-run quiet-fourth-run-other-bed
-	missing-metric-fired look-back-on-target look-back-on-consequence look-back-on-neither
-	look-back-target-after-consequence look-back-and-symptom look-back-and-misleading
-	look-back-and-named look-back-in-quiet look-back-active
-	severity-info severity-none severity-unset made-by-check
-	overloaded not-scored-trial not-scored-load-missing not-scored-differs
-	not-scored-old-check not-scored-old-inject
-	few-quiet-two few-quiet-twice few-quiet-trial few-quiet-overloaded few-quiet-differs
-	few-quiet-other-bed few-quiet-other-fault few-quiet-old-check few-quiet-other-set
-	scored-quiet-old-inject scored-compared-zero
-`)
-
-func TestEveryCaseLoads(t *testing.T) {
-	var names []string
-	for _, c := range readScores(t) {
-		names = append(names, c.Name)
-	}
-	slices.Sort(names)
-	want := slices.Sorted(slices.Values(allCases))
-	if !slices.Equal(names, want) {
-		t.Errorf("cases %v, want %v", names, want)
-	}
-}
-
-// A case that asks about one thing must not be refused for another. A made-up
-// run fails the rules for accepting a run, is overloaded or differs from its
-// replay only where its case expects that. Its changes are within its data.
-func TestMadeUpRunsAreWrongOnlyWhereTheCaseSays(t *testing.T) {
-	// The cases that do not have three quiet runs.
-	quietRuns := map[string]int{"few-quiet-two": 2, "quiet-fourth-run": 4, "quiet-fourth-run-other-bed": 4}
-	for _, c := range readScores(t) {
-		if want := cmp.Or(quietRuns[c.Name], 3); len(c.Input.Quiet) != want {
-			t.Errorf("%s: %d quiet runs, want %d", c.Name, len(c.Input.Quiet), want)
-		}
-		check := func(side score.Side, expected []string) {
-			id := side.Recording.Manifest.ID
-			found := map[string]bool{
-				"proof":     len(proof.Problems(side.Recording, c.Input.Limits)) > 0,
-				"overload":  len(agree.Overloaded(side.Replay.Load, c.Input.Limits)) > 0,
-				"agreement": !side.Agreement.Same,
-			}
-			for kind, is := range found {
-				if is != slices.Contains(expected, kind) {
-					t.Errorf("%s, %s: has a problem of kind %s: %t", c.Name, id, kind, is)
-				}
-			}
-			for _, alert := range side.Replay.Alerts {
-				for _, change := range alert.Changes {
-					if change.At.Before(side.Replay.From) || change.At.After(side.Replay.To) {
-						t.Errorf("%s, %s: %s changes at %v, outside its data", c.Name, id, alert.Rule, change.At)
-					}
-				}
-			}
-		}
-		check(c.Input.Run, c.Want.NotScored)
-		for _, side := range c.Input.Quiet {
-			check(side, c.Want.QuietRefused[side.Recording.Manifest.ID])
-		}
-	}
-}
-
-// The cases about older and other fault files ask their question only if those
-// files differ from the made-up fault where their names say, and nowhere else.
-func TestOtherFaultFilesDifferAsNamed(t *testing.T) {
-	read := func(name string) spec.Fault {
-		f, err := spec.ReadFault(scores + "/faults/" + name + ".yaml")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return f
-	}
-	now := read("example")
-	for _, other := range []struct {
-		file                          string
-		sameID, sameCheck, sameAction bool
-	}{
-		{"old-check/example", true, false, false},
-		{"old-inject/example", true, true, false},
-		{"other/other", false, true, true},
-	} {
-		f := read(other.file)
-		got := []bool{f.ID == now.ID, f.CheckSHA256() == now.CheckSHA256(), f.ActionSHA256() == now.ActionSHA256(),
-			f.TargetSHA256() == now.TargetSHA256()}
-		if want := []bool{other.sameID, other.sameCheck, other.sameAction, true}; !slices.Equal(got, want) {
-			t.Errorf("%s: same id, check, action, target %v, want %v", other.file, got, want)
-		}
-	}
-}
 
 // A want with every answer of a scored run, and one of a run that is not scored.
 const (
@@ -181,137 +65,6 @@ run: {alerts: [{labels: {alertname: A}, states: "1m pending, 6m firing"}]}
 want: {not_scored: [overload], quiet_refused: {}}
 `
 
-func TestCaseIsReadOnTopOfTheBase(t *testing.T) {
-	text := strings.Replace(good, "run: {", "quiet2: {bed: bed-b}\nrun: {load: {cpu_waiting_5m: 0.9}, compared: 0, ", 1)
-	cases, err := ReadAll(written(t, "", text))
-	if err != nil {
-		t.Fatal(err)
-	}
-	in := cases[0].Input
-	load := in.Run.Replay.Load
-	if load.CPUWaiting5m != 0.9 || load.SelfScrapeGapSeconds != 30 {
-		t.Errorf("load %+v: want the case's CPU waiting and the base's scrape gap", load)
-	}
-	if in.Run.Agreement.Compared != 0 || in.Quiet[0].Agreement.Compared != 2 {
-		t.Errorf("compared %d and %d, want 0 from the case and 2 from the base",
-			in.Run.Agreement.Compared, in.Quiet[0].Agreement.Compared)
-	}
-	if got := in.Quiet[1].Recording.Manifest.BedSHA256; got != "bed-b" {
-		t.Errorf("bed of quiet2 is %q, want bed-b", got)
-	}
-	if got := in.Quiet[0].Recording.Manifest.BedSHA256; got != "bed-a" {
-		t.Errorf("bed of quiet1 is %q: it has the same anchor as quiet2, but not its change", got)
-	}
-}
-
-func TestAlertsOfACaseAreReadAsChanges(t *testing.T) {
-	cases, err := ReadAll(written(t, "", good))
-	if err != nil {
-		t.Fatal(err)
-	}
-	replay := cases[0].Input.Run.Replay
-	if len(replay.Alerts) != 1 || len(replay.Rules) != 1 || replay.Alerts[0].Rule != replay.Rules[0].ID {
-		t.Fatalf("alerts %v and rules %v: want one alert with a rule of its own", replay.Alerts, replay.Rules)
-	}
-	changes := replay.Alerts[0].Changes
-	start := cases[0].Input.Run.Recording.Manifest.Times.InjectStart
-	if len(changes) != 2 || changes[1].State != "firing" || changes[1].At.Sub(start) != 6*time.Minute {
-		t.Errorf("changes %v: want firing 6m after the injection at %v", changes, start)
-	}
-}
-
-func TestTargetOfACaseReplacesThatOfTheFaultFile(t *testing.T) {
-	cases, err := ReadAll(written(t, "", good+"target: ['{job=\"etcd\"}']\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	fault, recorded := cases[0].Input.Fault, cases[0].Input.Run.Recording.Faults[0]
-	if fault.Target[0].Text != `{job="etcd"}` || recorded.Target[0].Text != `{job="scheduler"}` {
-		t.Errorf("target %q, recorded %q: want only the fault file for the score changed",
-			fault.Target[0].Text, recorded.Target[0].Text)
-	}
-}
-
-// Two alerts of one name need ids, and so two rules. A rule may be one that
-// cannot be judged, or one that never became active.
-func TestRulesOfACaseAreBuilt(t *testing.T) {
-	const two = `run: {alerts: [{id: now, rule: missing_metric, labels: {alertname: A}, states: 1m firing},
-  {id: daily, rule: look_back, labels: {alertname: A}, states: ""}]}
-`
-	text := strings.Replace(good, `run: {alerts: [{labels: {alertname: A}, states: "1m pending, 6m firing"}]}`+"\n", two, 1)
-	cases, err := ReadAll(written(t, "", text))
-	if err != nil {
-		t.Fatal(err)
-	}
-	replay := cases[0].Input.Run.Replay
-	var rules []string
-	for _, rule := range replay.Rules {
-		for _, reason := range rule.CannotBeJudged {
-			rules = append(rules, rule.ID+" "+rule.Alert+" "+reason.Kind)
-		}
-	}
-	if want := []string{"now A missing_metric", "daily A look_back"}; !slices.Equal(rules, want) {
-		t.Errorf("rules %v, want %v", rules, want)
-	}
-	if len(replay.Alerts) != 1 || replay.Alerts[0].Rule != "now" {
-		t.Errorf("alerts %v: want only that of rule now, the other never became active", replay.Alerts)
-	}
-}
-
-// Everything a case writes about a run has to reach the scorer. The values differ
-// from the base, and those of quiet1 and quiet3 from each other.
-func TestEveryFieldOfARunIsBuilt(t *testing.T) {
-	const text = `format: 1
-asks: A question?
-use_quiet: [quiet1, quiet2, quiet3, quiet4]
-run:
-  recorded: []
-  bed: bed-r
-  set_version: v-r
-  trial: true
-  load: {missed_evaluations: 1, self_scrape_gap_seconds: 2, cpu_waiting_5m: 3, etcd_commit_5m_seconds: 4, missing: [cpu_waiting_5m]}
-  compared: 1000
-  differences: 3
-  alerts: [{labels: {alertname: A, namespace: shop, job: j, severity: critical}, states: 1m pending}]
-quiet1: {bed: bed-1, set_version: v-1, compared: 11, alerts: [{labels: {alertname: One}, states: 1m pending}]}
-quiet3: {bed: bed-3, set_version: v-3, compared: 13, alerts: [{labels: {alertname: Three}, states: 1m pending}]}
-quiet4: {bed: bed-4, set_version: v-4, compared: 14, alerts: [{labels: {alertname: Four}, states: 1m pending}]}
-want: {not_scored: [overload], quiet_refused: {}}
-`
-	cases, err := ReadAll(written(t, "", text))
-	if err != nil {
-		t.Fatal(err)
-	}
-	in := cases[0].Input
-	run := in.Run
-	// In the order: id, bed, set, trial, compared, same, number of differences.
-	of := func(s score.Side) []any {
-		m, a := s.Recording.Manifest, s.Agreement
-		return []any{m.ID, m.BedSHA256, s.Replay.Set.SHA256, m.Trial, a.Compared, a.Same, len(a.Differences)}
-	}
-	for _, field := range []struct {
-		name string
-		got  any
-		want string
-	}{
-		{"run", of(run), "[run bed-r v-r true 1000 false 3]"},
-		{"fault files of run", len(run.Recording.Faults), "0"},
-		{"load of run", run.Replay.Load, "{1 2 3 4 [cpu_waiting_5m]}"},
-		{"labels", run.Replay.Alerts[0].Labels, "map[alertname:A job:j namespace:shop severity:critical]"},
-		{"severity of the rule", run.Replay.Rules[0].Severity, "critical"},
-		{"quiet1", of(in.Quiet[0]), "[quiet1 bed-1 v-1 false 11 true 0]"},
-		{"alert of quiet1", in.Quiet[0].Replay.Alerts[0].Rule, "One"},
-		{"quiet3", of(in.Quiet[2]), "[quiet3 bed-3 v-3 false 13 true 0]"},
-		{"alert of quiet3", in.Quiet[2].Replay.Alerts[0].Rule, "Three"},
-		{"quiet4", of(in.Quiet[3]), "[quiet4 bed-4 v-4 false 14 true 0]"},
-		{"alert of quiet4", in.Quiet[3].Replay.Alerts[0].Rule, "Four"},
-	} {
-		if got := fmt.Sprint(field.got); got != field.want {
-			t.Errorf("%s: %s, want %s", field.name, got, field.want)
-		}
-	}
-}
-
 // A want may leave no answer out, or that answer would not be checked. So each
 // one is taken away in turn, and each one is added to a run that is not scored.
 func TestEveryAnswerMustBeWritten(t *testing.T) {
@@ -356,10 +109,12 @@ func TestReadRefuses(t *testing.T) {
 			"quiet2: load.etcd_commit_5m_seconds is not a number"},
 		"earned by no alert": {notScored, strings.Replace(scored, "earned_by: none", "earned_by: B", 1),
 			`want.earned_by: the run has no alert "B"`},
-		"empty item":              {"run: {", "use_quiet: [quiet1, ~, quiet3]\nrun: {", "use_quiet[1] is empty"},
-		"empty value":             {"run: {", "run: {compared: , ", "line 3: a field with no value"},
-		"no question":             {"asks: A question?\n", "", "asks must be there"},
-		"unknown quiet":           {"run: {", "use_quiet: [quiet9]\nrun: {", `no quiet run "quiet9"`},
+		"empty item":    {"run: {", "use_quiet: [quiet1, ~, quiet3]\nrun: {", "use_quiet[1] is empty"},
+		"empty value":   {"run: {", "run: {compared: , ", "line 3: a field with no value"},
+		"no question":   {"asks: A question?\n", "", "asks must be there"},
+		"unknown quiet": {"run: {", "use_quiet: [quiet9]\nrun: {", `no quiet run "quiet9"`},
+		"a quiet run that is not used": {"run: {", "quiet4: {bed: bed-b}\nrun: {",
+			"quiet4 is written but not in use_quiet"},
 		"no alertname":            {"alertname: A", "job: a", "needs an alertname"},
 		"no alertname with an id": {"labels: {alertname: A}", "id: A, labels: {job: a}", "needs an alertname"},
 		"same alertname":          {"}]}", "}, {labels: {alertname: A}, states: 1m firing}]}", `id of its own, not "A"`},

@@ -1,5 +1,5 @@
 format: 1
-asks: The same, but the fourth ran on another test bed. Is ours left out?
+asks: Only the fourth quiet run had the alert, and it ran on another test bed. Is ours left out?
 use_quiet: [quiet1, quiet2, quiet3, quiet4]
 run:
   alerts:

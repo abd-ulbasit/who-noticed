@@ -4,7 +4,7 @@
 # This file is the healthy starting point: one run of a made-up fault and three
 # quiet runs, and a fourth that a case can add. A case is read on top of a fresh
 # copy of it. A field that the case writes replaces the one here, a list as a
-# whole. The rest stays.
+# whole. The rest stays. A quiet run that a case writes must be in use_quiet.
 #
 # An alert is its labels and its states. "1m pending, 6m firing" means: pending
 # 1 minute after the injection, firing 6 minutes after it. In a quiet run the

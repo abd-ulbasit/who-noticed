@@ -163,6 +163,7 @@ func TestSeverityOfAnAlertWithoutOneIsUnset(t *testing.T) {
 var silentCases = strings.Fields(`
 	silent silent-with-unjudged-rules
 	injection-still-active injection-cleared-pending injection-cleared-firing injection-fires-at-it
+	injection-pending-at-it
 	window-fires-after-end two-rules-one-active
 	quiet-other-pod quiet-from-unjudged-rule quiet-in-warmup quiet-started-before-healthy quiet-fourth-run
 	look-back-on-neither look-back-in-quiet look-back-active

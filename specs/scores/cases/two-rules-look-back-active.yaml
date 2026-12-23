@@ -1,5 +1,5 @@
 format: 1
-asks: The same, but the rule that had it active looks back a day. Does the other count?
+asks: Two rules make the same alert. Only the one that looks back a day had it firing at the injection. Does the other count?
 # Alerts of rules that look back a day are compared only with each other.
 run:
   alerts:

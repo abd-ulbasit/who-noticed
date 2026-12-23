@@ -1,0 +1,22 @@
+format: 1
+asks: A quiet run had an alert of the same namespace and job, but another name. Does ours count?
+run:
+  alerts:
+    - labels: {alertname: TargetDown, namespace: kube-system, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+quiet2:
+  alerts:
+    - labels: {alertname: ScrapeSlow, namespace: kube-system, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+want:
+  verdict: named
+  earned_by: TargetDown
+  after: 12m
+  any_critical_after: none
+  verdict_if_pending_counted: named
+  new: {TargetDown: target}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}
