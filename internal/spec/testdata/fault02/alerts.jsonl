@@ -1,0 +1,7 @@
+{"alertname":"Watchdog","alertstate":"firing","severity":"none"}
+{"alertname":"KubePodNotReady","alertstate":"pending","job":"kube-state-metrics","namespace":"shop","pod":"proof-1798040767","severity":"warning"}
+{"alertname":"KubePodNotReady","alertstate":"pending","job":"kube-state-metrics","namespace":"shop","pod":"proof-1798041383","severity":"warning"}
+{"alertname":"KubeSchedulerInstanceUnreachable","alertstate":"pending","container":"kube-scheduler","endpoint":"http-metrics","instance":"ADDRESS:10259","job":"kube-scheduler","namespace":"kube-system","pod":"kube-scheduler-who-noticed-control-plane","service":"kps-kube-prometheus-stack-kube-scheduler","severity":"warning"}
+{"alertname":"TargetDown","alertstate":"pending","job":"kube-scheduler","namespace":"kube-system","service":"kps-kube-prometheus-stack-kube-scheduler","severity":"warning"}
+{"alertname":"KubePodCrashLooping","alertstate":"pending","container":"kube-scheduler","endpoint":"http","instance":"ADDRESS:8080","job":"kube-state-metrics","namespace":"kube-system","pod":"kube-scheduler-who-noticed-control-plane","reason":"CrashLoopBackOff","service":"kps-kube-state-metrics","severity":"warning","uid":"7bc9179d-1704-40c3-a88f-ba728d5f00ec"}
+{"alertname":"KubePodNotReady","alertstate":"pending","job":"kube-state-metrics","namespace":"kube-system","pod":"kube-scheduler-who-noticed-control-plane","severity":"warning"}
