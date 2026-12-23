@@ -46,6 +46,14 @@ chart() {
   echo "$file"
 }
 
+# Print everything the pinned chart installs with the bed's values. Needs get_tools helm first.
+render_chart() {
+  local file
+  file=$(chart) || return 1
+  helm template "$RELEASE" "$file" --namespace "$NAMESPACE" --kube-version 1.37.0 \
+    --values "$root/bed/values.yaml"
+}
+
 # Call the Prometheus HTTP API. The first argument is the path, the rest go to curl.
 prom() {
   local path=$1

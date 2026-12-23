@@ -13,9 +13,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 # Both sources are turned into the same list: {type, name, expr, severity, seconds}.
 get_tools helm jq yq
-chart_file=$(chart)
-helm template "$RELEASE" "$chart_file" --namespace "$NAMESPACE" --kube-version 1.37.0 \
-  --values "$root/bed/values.yaml" >"$tmp/chart.yaml"
+render_chart >"$tmp/chart.yaml"
 yq eval-all -o=json '[select(.kind == "PrometheusRule") | .spec.groups[].rules[]]' "$tmp/chart.yaml" |
   jq 'def seconds: [scan("([0-9]+)([hms])") | (.[0] | tonumber) * {h: 3600, m: 60, s: 1}[.[1]]] | add // 0;
       map({type: (if .alert then "alerting" else "recording" end), name: (.alert // .record), expr,
