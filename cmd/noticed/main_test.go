@@ -21,23 +21,23 @@ func TestMain(m *testing.M) {
 // Only a real process has arguments and an exit status. The other tests call
 // run() and cannot see what main() does with them.
 func TestProgramEndsWithTheStatusOfRun(t *testing.T) {
-	command := exec.Command(os.Args[0], "record")
+	command := exec.Command(os.Args[0], "replay")
 	command.Env = append(os.Environ(), asProgram+"=1")
 	var stderr strings.Builder
 	command.Stderr = &stderr
 	err := command.Run()
 	if command.ProcessState == nil {
-		t.Fatalf("starting %s record: %v", os.Args[0], err)
+		t.Fatalf("starting %s replay: %v", os.Args[0], err)
 	}
 	if status := command.ProcessState.ExitCode(); status != 2 {
-		t.Errorf("noticed record ended with status %d, want 2", status)
+		t.Errorf("noticed replay ended with status %d, want 2", status)
 	}
-	if says := "noticed record: not built yet"; !strings.Contains(stderr.String(), says) {
-		t.Errorf("noticed record printed %q, want it to contain %q", stderr.String(), says)
+	if says := "noticed replay: not built yet"; !strings.Contains(stderr.String(), says) {
+		t.Errorf("noticed replay printed %q, want it to contain %q", stderr.String(), says)
 	}
 }
 
-// Nothing is built yet, so no input may end with status 0 or print a result.
+// No input here may end with status 0 or print a result.
 func TestRunDoesNothingAndSaysWhy(t *testing.T) {
 	tests := []struct {
 		args []string
@@ -45,7 +45,6 @@ func TestRunDoesNothingAndSaysWhy(t *testing.T) {
 	}{
 		{nil, "usage: noticed <command>"},
 		{[]string{"recrod"}, `unknown command "recrod"`},
-		{[]string{"record"}, "noticed record: not built yet"},
 		{[]string{"replay"}, "noticed replay: not built yet"},
 		{[]string{"score"}, "noticed score: not built yet"},
 		{[]string{"table"}, "noticed table: not built yet"},

@@ -1,6 +1,6 @@
 SHELL := bash
 .DEFAULT_GOAL := help
-.PHONY: help check lint text healthy facts rulesets fmt vet test up facts-live down
+.PHONY: help check lint text healthy facts rulesets fmt vet test up facts-live down record
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /\t/' | expand -t 14
@@ -38,6 +38,12 @@ up: ## Create the test bed cluster and wait until healthy
 
 facts-live: ## Same counts from the running Prometheus
 	bed/facts.sh live
+
+record: ## One run on a fresh cluster, then delete it: make record FAULT=02 (or quiet)
+	@test -n "$(FAULT)" || { echo "say which: make record FAULT=02" >&2; exit 1; }
+	go build -o .tools/bin/noticed ./cmd/noticed
+	bed/up.sh
+	trap bed/down.sh EXIT; .tools/bin/noticed record -fault specs/faults/$(FAULT).yaml
 
 down: ## Delete the test bed cluster
 	bed/down.sh
