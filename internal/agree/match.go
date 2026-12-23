@@ -37,7 +37,9 @@ func (c *comparison) match(live, replayed []span, fits func(a, b span) bool) (pa
 		a, b := live[i], replayed[j]
 		w := worth(a, b)
 		// When either could be left out, it is the one that started first, or with
-		// the same start the one that ended first. So the side does not decide.
+		// the same start the one that ended first. So the side does not decide,
+		// unless the two are identical: then the replayed one is left out. That can
+		// change compared and largest_seconds, never same or how many differ.
 		older := cmp.Or(a.start.Compare(b.start), a.end.Compare(b.end)) < 0
 		switch {
 		case w > 0 && best[i][j] == best[i+1][j+1]+w:

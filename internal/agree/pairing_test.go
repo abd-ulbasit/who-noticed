@@ -31,6 +31,46 @@ func TestEqualPairings(t *testing.T) {
 	}
 }
 
+// Two identical firings are the one case where the side decides: the replayed one
+// is left out. That can change compared and largest_seconds, not the differences.
+func TestIdenticalFirings(t *testing.T) {
+	// fire makes one alert that fires for 5 s from each of the given seconds.
+	fire := func(starts ...float64) []result.Alert {
+		var changes []result.Change
+		for _, s := range starts {
+			changes = append(changes, firing(s), inactive(s+5))
+		}
+		return healthy(list(alert("A", changes...)))
+	}
+	// One that flaps every 30 s from before the injection to the end of the window.
+	// The other side has the same first firing, and each later one 15 s after.
+	flapping, late := []float64{-30}, []float64{-30}
+	for s := 0.0; s <= windowEnd; s += 30 {
+		if s < windowEnd {
+			flapping = append(flapping, s)
+		}
+		late = append(late, s+15)
+	}
+	type counts struct {
+		compared, differences int
+		largest               float64
+	}
+	for _, c := range []struct {
+		name                  string
+		live, replayed        []result.Alert
+		asGiven, swappedSides counts
+	}{
+		{"largest_seconds changes", fire(-110, -50, 0), fire(-50, 10), counts{1, 0, 60}, counts{1, 0, 10}},
+		{"compared changes too", fire(flapping...), fire(late...), counts{151, 0, 45}, counts{150, 0, 15}},
+	} {
+		of := func(a result.Agreement) counts { return counts{a.Compared, len(a.Differences), a.LargestSeconds} }
+		got, swapped := of(compare(c.live, c.replayed)), of(compare(c.replayed, c.live))
+		if got != c.asGiven || swapped != c.swappedSides {
+			t.Errorf("%s: got %+v and swapped %+v, want %+v and %+v", c.name, got, swapped, c.asGiven, c.swappedSides)
+		}
+	}
+}
+
 // flickers makes firings of one alert that are so short and close that several of
 // one side can fit one of the other. They lie around the given second.
 func flickers(r *rand.Rand, around float64) []one {
