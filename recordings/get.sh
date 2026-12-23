@@ -4,8 +4,8 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 id=${1:-}
-# Columns: id fault accepted reason bytes sha256 url. awk, because "read" would take the two tabs
-# around an empty reason for one.
+# Columns: id fault accepted reason bytes sha256 url bed_sha256. awk, because "read" would take the
+# two tabs around an empty reason for one.
 line=$(awk -F'\t' -v id="$id" 'NR > 1 && $1 == id {print $6, $7}' "$root/recordings/index.tsv")
 [[ -n $line ]] || { echo "usage: $0 ID, an id in recordings/index.tsv; got \"$id\"" >&2; exit 2; }
 read -r want url <<<"$line"

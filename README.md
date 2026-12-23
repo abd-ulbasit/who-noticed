@@ -42,9 +42,10 @@ says otherwise. Other tools are downloaded into `.tools/` at pinned versions and
 
 **On GitHub.** [The record workflow](.github/workflows/record.yml), started by hand, records each run of a list on a
 fresh runner of its own, side by side. `gh workflow run record.yml -f 'faults=["02","quiet"]'` makes short trials.
-With `-f trial=false -f publish=true`, on `main`, it makes full runs and releases them. The last job prints a line for
-each run for [recordings/index.tsv](recordings/index.tsv), and `recordings/get.sh ID` downloads a run listed there,
-checks its sha256 and unpacks it into `.recordings/ID`. No recording is listed yet.
+With `-f trial=false -f publish=true`, on `main`, it makes full runs and releases them. Asking to publish a trial, or
+from another branch, fails at once. The last job prints a line for each run for
+[recordings/index.tsv](recordings/index.tsv), and `recordings/get.sh ID` downloads a run listed there, checks its sha256
+and unpacks it into `.recordings/ID`. No recording is listed yet.
 
 The kubeconfig is written to `.kube/config` inside this folder. A failed or interrupted `make up` deletes the cluster.
 What the deletion printed is in `.tools/down.log`.

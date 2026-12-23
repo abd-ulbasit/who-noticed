@@ -3,6 +3,7 @@
 # ID.tar.gz and ID.json. URL is where the archives are released. Usage: index-lines.sh DIR URL
 # Rejected runs get a line too: they are kept and listed. Before any line, every manifest and every
 # ID.json, which are published, must pass the text check. One bad run stops all of them.
+# The last column is the bed_sha256 of the run's manifest: later runs are selected by bed with it.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 dir=$(cd "${1:?usage: index-lines.sh DIR URL}" && pwd)
@@ -29,13 +30,16 @@ for report in "${reports[@]}"; do
     fail "the sha256 of $name.tar.gz is not the one in $name.json"
   mkdir "$tmp/$name"
   tar -xzf "$archive" -C "$tmp/$name" manifest.json
+  "$root/.tools/bin/jq" -e '.bed_sha256 | strings | length > 0' "$tmp/$name/manifest.json" >/dev/null ||
+    fail "no bed_sha256 in the manifest of $name"
   manifests+=("$tmp/$name/manifest.json")
 done
 "$root/scripts/check-text.sh" "${manifests[@]}" "${reports[@]}" >&2
 
 # @tsv writes a tab or a line break inside a problem as \t or \n, so a run stays one line.
 for report in "${reports[@]}"; do
-  # shellcheck disable=SC2016 # $url is a variable of jq
-  "$root/.tools/bin/jq" -r --arg url "$url" '[.id, .fault, (if .accepted then "yes" else "no" end),
-    (.problems | join("; ")), .bytes, .sha256, "\($url)/\(.archive)"] | @tsv' "$report"
+  # shellcheck disable=SC2016 # $url and $manifest are variables of jq
+  "$root/.tools/bin/jq" -r --arg url "$url" --slurpfile manifest "$tmp/$(basename "$report" .json)/manifest.json" \
+    '[.id, .fault, (if .accepted then "yes" else "no" end), (.problems | join("; ")), .bytes, .sha256,
+    "\($url)/\(.archive)", $manifest[0].bed_sha256] | @tsv' "$report"
 done

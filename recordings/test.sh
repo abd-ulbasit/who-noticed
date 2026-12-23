@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Try the scripts of the recordings on made-up runs, without a network: the lines for the index,
-# then getting a recording back from a file URL with those lines, and what the workflow hides.
+# then getting a recording back from a file URL with those lines, what the workflow hides and what
+# it refuses to publish.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
@@ -19,11 +20,13 @@ expect() {
   failed=1
 }
 
-# run <folder> <id> <accepted> <problems as JSON> [text in the manifest]: what the recorder leaves.
+# run <folder> <id> <accepted> <problems as JSON> [text in the manifest] [bed_sha256 as JSON]:
+# what the recorder leaves.
 run() {
   local dir=$1 id=$2 files=$tmp/files/$2
+  local bed=${6:-\"bed-of-$id\"}
   mkdir -p "$dir" "$files"
-  printf '{"id":"%s","output":"%s"}\n' "$id" "${5:-fine}" >"$files/manifest.json"
+  printf '{"id":"%s","output":"%s","bed_sha256":%s}\n' "$id" "${5:-fine}" "$bed" >"$files/manifest.json"
   tar -czf "$dir/$id.tar.gz" -C "$files" manifest.json
   printf '{"format":1,"id":"%s","fault":"02","trial":false,"accepted":%s,"problems":%s,"archive":"%s.tar.gz","bytes":7,"sha256":"%s"}\n' \
     "$id" "$3" "$4" "$id" "$(shasum -a 256 "$dir/$id.tar.gz" | awk '{print $1}')" >"$dir/$id.json"
@@ -35,10 +38,13 @@ run "$release" 02-good true '[]'
 run "$release" 02-rejected false '["the first problem","a second\none\twith a tab"]'
 index=$root/recordings/index-lines.sh
 index_lines=$("$index" "$release" "file://$release" 2>/dev/null) || index_lines="status $?"
-want=$(printf '02-good\t02\tyes\t\t7\t%s\tfile://%s/02-good.tar.gz\n' "$(sum "$release/02-good.tar.gz")" "$release"
-  printf '02-rejected\t02\tno\tthe first problem; a second\\none\\twith a tab\t7\t%s\tfile://%s/02-rejected.tar.gz' \
+want=$(printf '02-good\t02\tyes\t\t7\t%s\tfile://%s/02-good.tar.gz\tbed-of-02-good\n' "$(sum "$release/02-good.tar.gz")" "$release"
+  printf '02-rejected\t02\tno\tthe first problem; a second\\none\\twith a tab\t7\t%s\tfile://%s/02-rejected.tar.gz\tbed-of-02-rejected' \
     "$(sum "$release/02-rejected.tar.gz")" "$release")
 [[ $index_lines == "$want" ]] || { printf 'FAIL: the lines of two runs:\n%s\n' "$index_lines" >&2; failed=1; }
+header=$(printf 'id\tfault\taccepted\treason\tbytes\tsha256\turl\tbed_sha256')
+[[ $(head -n 1 "$root/recordings/index.tsv") == "$header" ]] ||
+  { echo "FAIL: the columns of recordings/index.tsv are not those of the lines" >&2; failed=1; }
 
 # refused <case> <folder> <message>: what must stop the publish job. It may not print a line.
 refused() {
@@ -50,11 +56,21 @@ refused() {
 }
 empty=$tmp/empty && mkdir "$empty"
 refused "no archive" "$empty" "FAIL: no archive in $empty"
+# A good run that sorts before the one under test, and one that sorts after it, so that a check has
+# to reach every run, whatever its place.
+for folder in home mail no-bed empty-bed; do
+  run "$tmp/$folder" 02-a-good true '[]'
+  run "$tmp/$folder" 02-z-good true '[]'
+done
 # The home path and the address are put together here, so that this file passes the text check.
 run "$tmp/home" 02-home true '[]' "$(printf '/%s/someone' Users)"
 refused "a home path in a manifest" "$tmp/home" "FAIL: home path in:"
 run "$tmp/mail" 02-mail false "$(printf '["ask someone%sexample.com"]' @)"
 refused "an address in ID.json" "$tmp/mail" "FAIL: email address in:"
+run "$tmp/no-bed" 02-no-bed true '[]' fine null
+refused "a manifest without bed_sha256" "$tmp/no-bed" "FAIL: no bed_sha256 in the manifest of 02-no-bed"
+run "$tmp/empty-bed" 02-empty-bed true '[]' fine '""'
+refused "a manifest with an empty bed_sha256" "$tmp/empty-bed" "FAIL: no bed_sha256 in the manifest of 02-empty-bed"
 run "$tmp/changed" 02-changed true '[]'
 echo >>"$tmp/changed/02-changed.tar.gz"
 refused "an archive that is not the one ID.json names" "$tmp/changed" "FAIL: the sha256 of 02-changed.tar.gz"
@@ -88,6 +104,26 @@ printf '12:00:00 not healthy yet: alert pending: MadeUpName; alert firing: Other
 hidden=$("$root/recordings/hide-alerts.sh" <"$tmp/log")
 want="12:00:00 not healthy yet: alert pending: (name hidden); alert firing: (name hidden); pod not ready: a/b"
 [[ $hidden == "$want" ]] || { printf 'FAIL: names of alerts are not hidden:\n%s\n' "$hidden" >&2; failed=1; }
+
+# Asking to publish what the release step would skip must fail, or the job ends green without one.
+may=$root/recordings/may-publish.sh
+for publish in true false; do
+  for trial in true false; do
+    for ref in refs/heads/main refs/heads/other; do
+      status=0 said=
+      [[ $publish == true && ($trial == true || $ref != refs/heads/main) ]] &&
+        status=1 said="FAIL: publish needs trial off and the branch main"
+      expect "publish=$publish trial=$trial $ref" "$status" "$said" "$may" "$publish" "$trial" "$ref"
+    done
+  done
+done
+# The workflow is not run here. These two whole lines of it keep trials and branches unreleased.
+# shellcheck disable=SC2016 # the workflow holds these variables as text
+for line in '      - run: recordings/may-publish.sh "$PUBLISH" "$TRIAL" "$GITHUB_REF"' \
+  "        if: \${{ inputs.publish && !inputs.trial && github.ref == 'refs/heads/main' }}"; do
+  grep -qxF -- "$line" "$root/.github/workflows/record.yml" ||
+    { echo "FAIL: record.yml does not have the line: $line" >&2; failed=1; }
+done
 
 ((failed == 0)) || exit 1
 ok=1

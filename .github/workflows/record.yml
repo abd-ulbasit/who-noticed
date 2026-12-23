@@ -21,7 +21,7 @@ on:
         type: boolean
         default: false
       publish:
-        description: 'Release the recordings. Only on main, never for trials'
+        description: 'Release the recordings. Needs trial off and the branch main, or the run fails'
         type: boolean
         default: false
 permissions:
@@ -39,6 +39,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Before anything slow: a release that the last job would skip must not end green.
+      - run: recordings/may-publish.sh "$PUBLISH" "$TRIAL" "$GITHUB_REF"
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          TRIAL: ${{ inputs.trial }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
