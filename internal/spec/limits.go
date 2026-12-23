@@ -36,7 +36,7 @@ func ReadLimits(path string) (Limits, error) {
 	var l Limits
 	// 0 is a real limit here, so a missing one needs another value to show.
 	l.Overload.MissedEvaluations = -1
-	err := readStrict(path, &l, "format", "quiet_runs")
+	err := ReadStrict(path, &l, "format", "quiet_runs")
 	if err == nil {
 		err = l.problem()
 	}

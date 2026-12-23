@@ -1,0 +1,21 @@
+format: 1
+asks: The scheduler alert fires, but the target names another part. Is that still "named"?
+# The fault file for the score now says etcd. The one in the recording says the
+# scheduler, so the table must also mark that the target was changed.
+target: ['{job="etcd"}']
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+want:
+  verdict: misleading
+  earned_by: SchedulerGone
+  after: 12m
+  any_critical_after: none
+  verdict_if_pending_counted: misleading
+  new: {SchedulerGone: other}
+  unjudged_match: none
+  target_changed: true
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}
