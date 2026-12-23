@@ -4,12 +4,21 @@ Break a small Kubernetes cluster on purpose and record each outage. Then replay 
 recordings, and say for each outage whether an alert named the thing that broke, showed only a symptom,
 misled, or stayed silent, and after how many minutes.
 
-**Status: being built. No faults, recordings or scores yet.** The plan is in [docs/PRD.md](docs/PRD.md).
+**Status: being built.** Recording, replaying, scoring and the table work. Fault 2 (scheduler crash-looping) and four
+quiet runs are recorded and released. No results are printed here yet. The plan is in [docs/PRD.md](docs/PRD.md).
 
 All code in this repository is written and reviewed by Claude, an AI model. The owner decides what is built and
 keeps a notebook of predictions and explanations.
 
 ## What works today
+
+`make table` goes from the released recordings to the table. It gets both rule sets, builds `noticed`, gets every
+recording that [recordings/index.tsv](recordings/index.tsv) accepts, replays each with both sets, scores each run of a
+fault and writes the table to `.runs/table.md`. It prints no verdict and no name of an alert. What `noticed` says goes
+into logs in `.runs/`. A second run does not download the recordings again, but it replays and scores again. It first
+deletes every score file in `.runs/`, also those you made, so that the table holds only what it has just scored. No
+result is printed here: the authors of the rule sets
+[see the table before it is public](docs/PRD.md#risks-and-when-to-stop).
 
 `noticed`, the one program, has four commands: `record`, `replay`, `score` and `table`. All four are built.
 
@@ -27,13 +36,14 @@ picked, and an accepted quiet run of the same test bed in [recordings/index.tsv]
 when the run is not scored: the file says why. Status 2 means that it is not, with the reason. A run that stopped
 early, for example because the fault never took effect, is such a case: it cannot be replayed, so it gets no score
 file and no row in the table. A released one is listed with its reason in
-[recordings/index.tsv](recordings/index.tsv).
+[recordings/index.tsv](recordings/index.tsv). A quiet run is not scored: status 2.
 
 `noticed table` puts every score file, `.runs/ID/NAME.score.json`, into one Markdown table with notes below it, or
-with `-tsv` into tab-separated lines. `-runs DIR` reads another folder. To make the table for a recording: run
-`noticed replay` with each rule set over the recording and over each quiet run, then
-`noticed score -recording ID -set NAME` with each rule set, then `noticed table`. No result is printed here: the
-authors of the rule sets [see the table before it is public](docs/PRD.md#risks-and-when-to-stop).
+with `-tsv` into tab-separated lines. `-runs DIR` reads another folder.
+
+For a rule file of your own, run `make table` once. It leaves the program in `.tools/bin/noticed`. Put your file into
+a folder, run `noticed replay` with it over the run of a fault and over each quiet run, then
+`noticed score -recording ID -set NAME`, then `noticed table`.
 
 `noticed record` does one run on the test bed: it checks that a user's action works, breaks the cluster, checks that
 the action now fails, waits, and saves what Prometheus recorded as an archive in `.recordings/`. Status 0 means that
@@ -44,20 +54,21 @@ The test bed: a three-node kind cluster with `kube-prometheus-stack` at a pinned
 starts a short Pod every 2 minutes. One node is only for the monitoring, and Prometheus is read through a port
 on it, `127.0.0.1:30090`. Its admin API is on, so that a snapshot of its data can be made.
 
-You need macOS on Apple silicon or Linux on x86-64, a running Docker, `make`, `curl`, `tar`,
-`diff` and `shasum`.
-`make check` also needs `git` and [Go](https://go.dev/dl/), and on Linux a C compiler for the race detector. A Go
-older than [go.mod](go.mod) names [downloads that version itself](https://go.dev/doc/toolchain), unless `GOTOOLCHAIN`
-says otherwise. Other tools are downloaded into `.tools/` at pinned versions and checked by sha256.
+You need macOS on Apple silicon or Linux on x86-64, `make`, `curl`, `tar`, `diff` and `shasum`, and for the test bed a
+running Docker. `make table` needs no Docker. It needs [Go](https://go.dev/dl/), and so does `make check`, which also
+needs `git` and, on Linux, a C compiler for the race detector. A Go older than
+[go.mod](go.mod) names [downloads that version itself](https://go.dev/doc/toolchain), unless `GOTOOLCHAIN` says
+otherwise. Other tools are downloaded into `.tools/` at pinned versions and checked by sha256.
 
 | Command | What it does |
 |---|---|
 | `make help` | Lists the targets |
-| `make check` | Shell lint, text check, the health check on made-up answers, rule counts, both rule sets, the scripts of the recordings, and Go format, vet, tests, coverage, fuzzing and mutants. No cluster |
+| `make check` | Shell lint, text check, the health check on made-up answers, rule counts, both rule sets, the scripts of the recordings and of `make table`, and Go format, vet, tests, coverage, fuzzing and mutants. No cluster |
 | `make fuzz` | Runs every Go fuzz target for 5 seconds |
 | `make mutate` | Changes one thing at a time in the packages that decide a verdict. A test must fail, or [the list](scripts/mutants-allowed.txt) says why none can |
 | `make facts` | Compares the rule counts and a digest of the rules in the chart with [bed/facts.txt](bed/facts.txt) |
 | `make rulesets` | Gets both rule sets into `.tools/rulesets/`, and checks them against [specs/rulesets.tsv](specs/rulesets.tsv) |
+| `make table` | Goes from the released recordings to the table in `.runs/table.md`. No cluster |
 | `make up` | Creates the cluster and waits until [bed/healthy.sh](bed/healthy.sh) finds nothing wrong: nodes and Pods ready, targets up, the CronJob has succeeded, and no alert but `Watchdog` is pending or firing |
 | `make facts-live` | The same, and compares each rule in the running Prometheus with the chart's |
 | `make record FAULT=02` | Creates the cluster, records fault 2 (or `quiet`) in a full run of about an hour and a half, and deletes the cluster |
@@ -68,7 +79,7 @@ fresh runner of its own, side by side. `gh workflow run record.yml -f 'faults=["
 With `-f trial=false -f publish=true`, on `main`, it makes full runs and releases them. Asking to publish a trial, or
 from another branch, fails at once. The last job prints a line for each run for
 [recordings/index.tsv](recordings/index.tsv), and `recordings/get.sh ID` downloads a run listed there, checks its sha256
-and unpacks it into `.recordings/ID`. No recording is listed yet.
+and unpacks it into `.recordings/ID`.
 
 The kubeconfig is written to `.kube/config` inside this folder. A failed or interrupted `make up` deletes the cluster.
 What the deletion printed is in `.tools/down.log`.
@@ -78,6 +89,13 @@ The two rule sets to be compared are the defaults of
 and the Kubernetes, etcd, host, Prometheus and CoreDNS rules of
 [awesome-prometheus-alerts](https://github.com/samber/awesome-prometheus-alerts). They are downloaded, not copied
 into this repository.
+
+## Check milestone 1
+
+Run `make table`, then `scripts/close-milestone-1.sh 02-20261223T203813Z-b7dc`, the id of the run of fault 2 in
+[recordings/index.tsv](recordings/index.tsv). The script arrives with
+[#68](https://github.com/abd-ulbasit/who-noticed/pull/68) and needs `jq`. It prints `OK` or `FAIL` for each point of
+"Done when" of [milestone 1](docs/PRD.md#milestones), and no result.
 
 ## Earlier work
 

@@ -20,6 +20,11 @@ import (
 // is never scored, so what comes of it is a score with problems.
 func trialRun(t *testing.T) (root string) {
 	t.Helper()
+	return trialRunOf(t, "02")
+}
+
+func trialRunOf(t *testing.T, fault string) (root string) {
+	t.Helper()
 	root = t.TempDir()
 	if err := os.CopyFS(filepath.Join(root, "specs"), os.DirFS("../../specs")); err != nil {
 		t.Fatal(err)
@@ -46,7 +51,7 @@ func trialRun(t *testing.T) (root string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifest := asJSON(recording.Manifest{Format: 1, ID: "run-1", Trial: true, Fault: recording.FaultRef{ID: "02"},
+	manifest := asJSON(recording.Manifest{Format: 1, ID: "run-1", Trial: true, Fault: recording.FaultRef{ID: fault},
 		Times:  recording.Times{WindowEnd: time.UnixMilli(1)}, // without one it could not be replayed
 		Checks: []recording.CheckRun{}, PrometheusFailures: []recording.Failure{}, Files: files})
 	write(".recordings/run-1/manifest.json", manifest)
@@ -97,6 +102,20 @@ func TestScoreWritesARunThatIsNotScored(t *testing.T) {
 	trial := func(r result.Reason) bool { return r.Kind == "proof" && strings.Contains(r.Text, "trial") }
 	if score.Recording != "run-1" || score.Scored || !slices.ContainsFunc(score.Problems, trial) {
 		t.Errorf("recording %q, scored %t, problems %v", score.Recording, score.Scored, score.Problems)
+	}
+}
+
+// A quiet run would be its own baseline: all that fired in it would be left out.
+func TestScoreRefusesAQuietRun(t *testing.T) {
+	t.Chdir(trialRunOf(t, "quiet"))
+
+	status, stdout, stderr := runScore()
+
+	if status != 2 || stdout != "" || !strings.Contains(stderr, "a quiet run is not scored") {
+		t.Errorf("status %d, stdout %q, stderr %q", status, stdout, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(".runs", "run-1", "made-up.score.json")); !os.IsNotExist(err) {
+		t.Errorf("a score file was written: %v", err)
 	}
 }
 
