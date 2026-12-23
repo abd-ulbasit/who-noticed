@@ -1,0 +1,6 @@
+format: 1
+asks: The same alert at the same time, but once it matches only a consequence. Do they disagree?
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: none}
+  - {bed: a, verdict: symptom, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: none}
+want: {differ: [verdict], third_missing: true}

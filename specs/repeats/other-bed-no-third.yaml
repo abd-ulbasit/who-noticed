@@ -1,0 +1,8 @@
+format: 1
+asks: Two of one bed disagree, and there is one of another bed. Is a third missing?
+# The recording of another bed is the oldest one, as the one from milestone 1 will be.
+recordings:
+  - {bed: b, verdict: silent, earned_by: none, severity: none, after: none, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 18m, any_critical_after: none}
+want: {differ: [alert_time], third_missing: true}

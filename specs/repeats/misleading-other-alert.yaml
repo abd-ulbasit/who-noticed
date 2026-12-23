@@ -1,0 +1,6 @@
+format: 1
+asks: Twice "misleading", with another alert each time. Do they disagree?
+recordings:
+  - {bed: a, verdict: misleading, earned_by: SlowDisk, severity: warning, after: 12m, any_critical_after: none}
+  - {bed: a, verdict: misleading, earned_by: BusyNode, severity: warning, after: 12m, any_critical_after: none}
+want: {differ: [alert], third_missing: true}

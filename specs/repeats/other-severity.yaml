@@ -1,0 +1,6 @@
+format: 1
+asks: The same alert, once with a severity and once without. Do they disagree?
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: none}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: unset, after: 12m, any_critical_after: none}
+want: {differ: [severity], third_missing: true}

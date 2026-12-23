@@ -6,6 +6,7 @@ warmup: 10m            # at least this long healthy before the injection
 clock_within: 15s      # longest gap between two times that should follow each other at once
 after_window: 90s      # recorded after the window, so that an alert at its very end can be compared. More than agree_within
 agree_within: 60s      # live and replayed alerts may start and end this far apart
+repeat_within: 5m      # two recordings of an outage disagree when one of their times is further apart than this
 look_back: 24h         # a rule that looks back this far or further cannot be judged
 quiet_runs: 3          # at least this many. All that fit are used
 

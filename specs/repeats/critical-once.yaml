@@ -1,0 +1,6 @@
+format: 1
+asks: A critical alert that did not earn the verdict fired only once. Do they disagree?
+recordings:
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: 9m}
+  - {bed: a, verdict: named, earned_by: SchedulerGone, severity: warning, after: 12m, any_critical_after: none}
+want: {differ: [critical], third_missing: true}
