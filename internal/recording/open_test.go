@@ -126,6 +126,9 @@ func TestOpenRefusesAFolderThatIsNotAsListed(t *testing.T) {
 		{"listed but not there: rules.json", func(dir string) { os.Remove(filepath.Join(dir, "rules.json")) }},
 		{"extra.json is not listed", func(dir string) { put(t, dir, "extra.json", "") }},
 		{"tsdb/01B/extra is not listed", func(dir string) { put(t, dir, "tsdb/01B/extra", "") }},
+		// Only the manifest at the top is let off, and a hidden file is a file.
+		{"tsdb/01B/manifest.json is not listed", func(dir string) { put(t, dir, "tsdb/01B/manifest.json", "") }},
+		{".hidden is not listed", func(dir string) { put(t, dir, ".hidden", "") }},
 		{"link is not a regular file", func(dir string) { os.Symlink("rules.json", filepath.Join(dir, "link")) }},
 		{"is listed twice", func(dir string) {
 			list(t, dir, func(m *Manifest) { m.Files = append(m.Files, m.Files[0]) })

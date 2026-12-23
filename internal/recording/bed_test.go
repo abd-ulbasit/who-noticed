@@ -14,6 +14,10 @@ func repository(t testing.TB) string {
 	put(t, dir, "bed/values.yaml", "abc")
 	put(t, dir, "bed/deeper/kind.yaml", "")
 	put(t, dir, "bed/facts.txt", "made-up facts")
+	// The bed is not only YAML, and "facts" inside a name leaves nothing out.
+	put(t, dir, "bed/up.sh", "abc")
+	put(t, dir, "bed/chart.env", "")
+	put(t, dir, "bed/artifacts.yaml", "")
 	put(t, dir, "scripts/tools.txt", "")
 	put(t, dir, "scripts/get-tools.sh", "abc")
 	put(t, dir, "scripts/check-text.sh", "made-up check")
@@ -31,10 +35,10 @@ func bedSum(t testing.TB, root string) string {
 
 // The same as, in the folder made by repository:
 //
-//	shasum -a 256 bed/values.yaml bed/deeper/kind.yaml scripts/tools.txt scripts/get-tools.sh |
-//		LC_ALL=C sort | shasum -a 256
+//	shasum -a 256 bed/values.yaml bed/deeper/kind.yaml bed/up.sh bed/chart.env bed/artifacts.yaml \
+//		scripts/tools.txt scripts/get-tools.sh | LC_ALL=C sort | shasum -a 256
 func TestBedChecksumIsOverSortedLines(t *testing.T) {
-	const want = "39fdd3c82936b9bc9bd9dd34fc6207c7a1ff6bab5291aad0ee0a17ffbd03866c"
+	const want = "860cdc2fe829311260ca2950055cca3bf6a540d4182cdc7a8ea53163fb069e57"
 	if got := bedSum(t, repository(t)); got != want {
 		t.Errorf("checksum %s, want %s", got, want)
 	}
@@ -46,6 +50,7 @@ func TestBedChecksumNoticesEveryChange(t *testing.T) {
 	changes := map[string]func(root string){
 		"a file of the bed changed":  func(root string) { put(t, root, "bed/values.yaml", "abd") },
 		"a deeper file changed":      func(root string) { put(t, root, "bed/deeper/kind.yaml", "x") },
+		"a script of the bed":        func(root string) { put(t, root, "bed/up.sh", "abd") },
 		"a file added":               func(root string) { put(t, root, "bed/new.yaml", "") },
 		"a file removed":             func(root string) { remove(root, "bed/deeper/kind.yaml") },
 		"a file renamed":             func(root string) { rename(root, "bed/values.yaml", "bed/other.yaml") },

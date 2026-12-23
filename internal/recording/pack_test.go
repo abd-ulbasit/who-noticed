@@ -184,6 +184,37 @@ func TestUnpackRefuses(t *testing.T) {
 	}
 }
 
+// The checksum says that this is the archive that was named, not that it is whole.
+func TestUnpackRefusesACutOffArchive(t *testing.T) {
+	whole, _ := archiveOf(t, file("a"), file("b"))
+	zipped, err := gzip.NewReader(bytes.NewReader(read(t, whole)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tarred, err := io.ReadAll(zipped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each entry is a header and its content, 512 bytes each. The cut is in the second header.
+	var cut bytes.Buffer
+	again := gzip.NewWriter(&cut)
+	if _, err := again.Write(tarred[:1024+100]); err != nil {
+		t.Fatal(err)
+	}
+	if err := again.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive, sum := savedArchive(t, cut.Bytes())
+	parent := t.TempDir()
+	err = Unpack(archive, sum, filepath.Join(parent, "out"))
+	if err == nil || !strings.Contains(err.Error(), "unexpected EOF") {
+		t.Errorf("error %v", err)
+	}
+	if left, _ := os.ReadDir(parent); len(left) != 0 {
+		t.Errorf("left behind %v", left)
+	}
+}
+
 func TestUnpackRefusesAnArchiveWithAnotherChecksum(t *testing.T) {
 	archive, _ := archiveOf(t, file("a"))
 	out := filepath.Join(t.TempDir(), "out")

@@ -97,8 +97,10 @@ func checkFiles(dir string, listed []File) error {
 	return nil
 }
 
-// lastSample is the time of the last sample in the blocks of tsdb/. Each block
-// says where it ends, in meta.json: one millisecond after its last sample.
+// lastSample is the time of the last sample in the blocks of tsdb/, taken from
+// where they say they end, in meta.json. A snapshot writes the newest samples as
+// a block of their own, which ends one millisecond after its last sample. Older
+// blocks end before that, at a round time. So the largest end counts.
 func lastSample(dir string, files []File) (time.Time, error) {
 	var end int64
 	for _, file := range files {
