@@ -1,8 +1,8 @@
 // Package score gives the verdict of one rule set on one outage, from the run,
 // the quiet runs and the fault file. It exists so that a verdict comes from code
-// that reads no files and no clock, and so never from a person. If it were wrong,
-// the table would say that a rule set named an outage, missed it or misled about
-// it when it did not.
+// and never from a person: Score reads no files and no clock, and Load reads the
+// files for it. If it were wrong, the table would say that a rule set named an
+// outage, missed it or misled about it when it did not.
 //
 // The words used here are those of specs/README.md.
 package score

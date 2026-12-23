@@ -10,10 +10,14 @@ import (
 	"slices"
 )
 
+// The fields of our files that may be null: a verdict does not always rest on an
+// alert, and there is not always a critical one. No list is among them.
+var mayBeNull = []string{"earned_by", "unjudged_match", "any_critical_seconds"}
+
 // ReadStrict reads one JSON value into v. The text must have the fields that v
 // has, so that nothing is dropped or made up without a word: a field that v does
-// not have is an error, and so is a field or value that is not there. So is
-// anything after the value.
+// not have is an error, and so is a field or value that is not there. So is a
+// null in any field but those of mayBeNull, and anything after the value.
 func ReadStrict(r io.Reader, v any) error {
 	text, err := io.ReadAll(r)
 	if err != nil {
@@ -46,7 +50,36 @@ func checkAllThere(text []byte, v any) error {
 	if err := json.Unmarshal(text, &got); err != nil {
 		return err
 	}
-	return compare("$", want, got)
+	if err := compare("$", want, got); err != nil {
+		return err
+	}
+	return noNull("$", got)
+}
+
+// noNull refuses every null in a value but in the fields of mayBeNull. A list or
+// a map that is null is written back as null, so comparing lets it pass, and it
+// would be read as an empty one.
+func noNull(path string, value any) error {
+	switch value := value.(type) {
+	case nil:
+		return fmt.Errorf("%s is null", path)
+	case map[string]any:
+		for _, name := range slices.Sorted(maps.Keys(value)) {
+			if value[name] == nil && slices.Contains(mayBeNull, name) {
+				continue
+			}
+			if err := noNull(path+"."+name, value[name]); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for i, item := range value {
+			if err := noNull(fmt.Sprintf("%s[%d]", path, i), item); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // compare names the first place where want has something and got does not. The

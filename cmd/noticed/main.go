@@ -46,8 +46,3 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stderr, "noticed: unknown command %q\n\n%s", args[0], usage)
 	return exitNotDone
 }
-
-func notBuilt(command string, stderr io.Writer) int {
-	fmt.Fprintf(stderr, "noticed %s: not built yet\n", command)
-	return exitNotDone
-}

@@ -1,6 +1,7 @@
 package result
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"regexp"
@@ -54,5 +55,56 @@ func TestReadStrictSaysWhyItCouldNotRead(t *testing.T) {
 	r := io.MultiReader(strings.NewReader(example(t, "replay.json")), iotest.ErrReader(failed))
 	if _, err := ReadReplay(r); !errors.Is(err, failed) {
 		t.Errorf("error %v, want %v", err, failed)
+	}
+}
+
+// A list or a map that is null is written back as null, so comparing the two
+// texts does not see it. It would be read as an empty one.
+func TestReadersRefuseANullList(t *testing.T) {
+	readReplay := func(text string) error { _, err := ReadReplay(strings.NewReader(text)); return err }
+	readScore := func(text string) error { _, err := ReadScore(strings.NewReader(text)); return err }
+	replay, score := example(t, "replay.json"), example(t, "score.json")
+	// null puts null in the place of the whole value of the field.
+	null := func(text, field string) string {
+		var value map[string]any
+		if err := json.Unmarshal([]byte(text), &value); err != nil {
+			t.Fatal(err)
+		}
+		at := value
+		names := strings.Split(field, ".")
+		for _, name := range names[:len(names)-1] {
+			next := at[name]
+			if list, isList := next.([]any); isList {
+				next = list[0]
+			}
+			at = next.(map[string]any)
+		}
+		if _, there := at[names[len(names)-1]]; !there {
+			t.Fatalf("there is no %s to put null in", field)
+		}
+		at[names[len(names)-1]] = nil
+		changed, err := Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(changed)
+	}
+	for _, field := range []string{"rules", "rules.cannot_be_judged", "rules.notes", "alerts", "alerts.labels",
+		"alerts.changes", "load.missing", "agreement.differences", "agreement.differences.labels", "agreement"} {
+		if err := readReplay(null(replay, field)); err == nil || !strings.Contains(err.Error(), "is null") {
+			t.Errorf("replay with %s null: error %v, want one that says it is null", field, err)
+		}
+	}
+	for _, field := range []string{"quiet_used", "quiet_refused", "quiet_refused.reasons", "problems", "earned_by.labels",
+		"new", "new.labels", "left_out", "left_out.labels", "cannot_be_judged", "cannot_be_judged.why", "notes"} {
+		if err := readScore(null(score, field)); err == nil || !strings.Contains(err.Error(), "is null") {
+			t.Errorf("score with %s null: error %v, want one that says it is null", field, err)
+		}
+	}
+	// These have no value to give at times.
+	for _, field := range []string{"earned_by", "unjudged_match", "any_critical_seconds"} {
+		if err := readScore(null(score, field)); err != nil {
+			t.Errorf("score with %s null: %v", field, err)
+		}
 	}
 }
