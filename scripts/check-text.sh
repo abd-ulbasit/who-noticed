@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Fail on an em dash, a home path, an email address or a token in any text file git does not ignore.
-# Skipped: LICENSE (the licence text as published), and binary files.
+# Fail on an em dash, a home path, an email address or a token. Usage: check-text.sh [FILE...]
+# Without arguments: in every text file git does not ignore. Skipped: LICENSE (the licence text as
+# published), and binary files.
+# With arguments: in these files and no others, for files git does not know, such as a recording's.
+# A path is from the repository root, or absolute.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -14,16 +17,28 @@ checks=(
 )
 
 files=()
-while IFS= read -r -d '' file; do
-  [[ $file == LICENSE || ! -f $file ]] || files+=("$file")
-done < <(git ls-files -z --cached --others --exclude-standard)
+binary=-I
+if (($#)); then
+  # A named file is never skipped. -a reads it even if it looks binary, and in the C locale a byte
+  # that is not UTF-8 cannot hide the rest of its line.
+  binary=-a
+  export LC_ALL=C
+  for file; do
+    [[ -f $file ]] || { echo "FAIL: not a file: $file" >&2; exit 1; }
+    files+=("$file")
+  done
+else
+  while IFS= read -r -d '' file; do
+    [[ $file == LICENSE || ! -f $file ]] || files+=("$file")
+  done < <(git ls-files -z --cached --others --exclude-standard)
+fi
 ((${#files[@]})) || { echo "no files to check" >&2; exit 1; }
 
 failed=0
 for check in "${checks[@]}"; do
   # Print only file and line, so a real secret is not copied into a log.
   status=0
-  found=$(grep -HInE -e "${check#*|}" -- "${files[@]}") || status=$?
+  found=$(grep -HnE "$binary" -e "${check#*|}" -- "${files[@]}") || status=$?
   ((status < 2)) || { echo "grep failed on the ${check%%|*} check" >&2; exit 1; }
   if [[ -n $found ]]; then
     echo "FAIL: ${check%%|*} in:" >&2
