@@ -1,0 +1,5 @@
+# The run in which nothing is broken. It runs the checks of all other fault files.
+format: 1
+id: quiet
+name: quiet run
+breaks: Nothing. This is the run the others are compared with.
