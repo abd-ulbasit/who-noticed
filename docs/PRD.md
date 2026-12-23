@@ -127,7 +127,7 @@ this project alone, and are a guess.
 **How milestone 4 avoids fooling us.** Rules written after seeing an outage will always catch it. So before any rule is
 written, a separate session picks and records six new outages, and publishes only a checksum of its list. The rules are
 finished and tagged. Then the list is opened and everything is scored, including false alarms on new quiet runs. The
-result is published even if it is bad. It is still a home-made exam, and the README says so.
+result is published even if it is bad. It is still a home-made test, and the README says so.
 
 ## How we know it is right
 
@@ -171,7 +171,7 @@ database, or paid monitoring products.
 
 ## Decisions for you
 
-1. **Is this narrower project still worth it to you?** BlindSpot already did much of the first plan. I suggest yes, up to milestone 2: about three weeks, and the first table above already shows something BlindSpot cannot. The alternative is to drop it and give the time to the other two projects.
+1. **Is this narrower project still worth it to you?** BlindSpot already did much of the first plan. I suggest yes, up to milestone 2: about three weeks, and the first table above already shows something BlindSpot does not. The alternative is to drop it and give the time to the other two projects.
 2. **When does this repository go public?** I suggest at milestone 2. Milestone 3 needs it: runners for private repositories are half the size and use up a monthly allowance, then cost money.
 3. **Is the fault list right?** Swap any that you have never met for ones you have.
 
