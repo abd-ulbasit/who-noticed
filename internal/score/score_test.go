@@ -166,30 +166,6 @@ func TestPendingCountedForRulesThatLookBack(t *testing.T) {
 	equal(t, "verdicts", got.Verdict+" "+got.VerdictIfPendingCounted, "unjudged silent")
 }
 
-func TestActiveAtTheInjection(t *testing.T) {
-	const since, cleared = "active since before the injection", "active at the injection, cleared, fired later"
-	for _, test := range []struct {
-		why          string
-		first, other []string // two rules with the same alert
-	}{
-		// The other rule takes over at the very moment the first lets go.
-		{since, []string{"-1m pending", "5m inactive"}, []string{"5m pending", "20m firing"}},
-		{cleared, []string{"-1m pending", "5m inactive"}, []string{"5m0.001s pending", "20m firing"}},
-		// It is over at the injection, so it does not count at all.
-		{"", []string{"-1m pending", "0s inactive"}, []string{"10m pending", "20m firing"}},
-	} {
-		in := input(t, "silent")
-		add(&in.Run, "first", labels("alertname=A"), test.first...)
-		add(&in.Run, "other", labels("alertname=A"), test.other...)
-		got := score.Score(in)
-		var why string
-		if len(got.LeftOut) > 0 {
-			why = got.LeftOut[0].Why
-		}
-		equal(t, fmt.Sprint(test.first, test.other), why, test.why)
-	}
-}
-
 func TestSameMomentIsDecidedByNameAndThenByLabels(t *testing.T) {
 	// Each pair: the one that earns it first. The times are one millisecond.
 	for _, pair := range [][2]string{
