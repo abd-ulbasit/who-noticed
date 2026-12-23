@@ -52,8 +52,8 @@ This area is busier than it looks. The README must say so.
 | [ITBench-Lite](https://huggingface.co/datasets/ibm-research/ITBench-Lite) (IBM) | 35 recorded incidents with alerts and metrics, for testing AI agents | Its metrics are exported per Pod, so rules about the control plane cannot be run on them |
 | [Mutiny](https://arxiv.org/abs/2404.11169), [Validating Alerts](https://arxiv.org/abs/2510.23970), [SREGym](https://github.com/SREGym/SREGym) | Large fault experiments. None scores free rule sets on control plane outages | Ideas for faults |
 
-So the parts exist. What we add is **real control plane outages, recorded and shared**, and a fair comparison made from
-them. Two of our 18 faults repeat BlindSpot's on purpose, to check that we agree with it.
+So the parts exist. What we add is **shared recordings of one named fault each, with a proof of harm and quiet runs**,
+and a fair comparison made from them. Two of our 18 faults repeat BlindSpot's on purpose, to check that we agree with it.
 
 ## Words with a fixed meaning
 
