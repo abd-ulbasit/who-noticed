@@ -24,7 +24,8 @@ type fake struct {
 	silent    func(question string) bool // no answer to this question
 	refuse    func(question string) bool // an error at once, not an answer
 	reply     func(question, reply string) string
-	inject    int // exit status of the injection
+	inject    int           // exit status of the injection
+	injects   time.Duration // how long the injection takes
 
 	used, broken bool
 	snapshot     time.Time
@@ -34,6 +35,7 @@ type fake struct {
 
 func newFake() *fake {
 	f := &fake{
+		injects:   time.Second,
 		unhealthy: func() []string { return nil },
 		silent:    func(string) bool { return false },
 		refuse:    func(string) bool { return false },
@@ -70,9 +72,18 @@ func (f *fake) Script(_ context.Context, run string, strict bool, limit time.Dur
 		if !strict {
 			return "", 0, errors.New("the injection must stop at its first failing command")
 		}
-		time.Sleep(time.Second)
+		if f.injects > limit {
+			time.Sleep(limit)
+			return "", -1, nil
+		}
+		time.Sleep(f.injects)
 		f.broken = f.inject == 0
 		return "injected", f.inject, nil
+	}
+	// What is left is a check. Fault 2's deletes its Pod after a command that
+	// fails, so a check must not stop there.
+	if strict {
+		return "", 0, errors.New("a check must go on after a failed command")
 	}
 	// A check names its Pod after the second it starts in, as fault 2's does, so
 	// a second one in the same second finds the Pod there.

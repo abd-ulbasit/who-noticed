@@ -1,6 +1,7 @@
 package record
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -72,20 +73,38 @@ docker cp "$MONITORING_NODE:$from" "$2"`, name, dir)
 }
 
 // bash runs script with stdin closed. The output is stdout and stderr together.
+// When the time of ctx is up, the script is cut off: its status is -1, and a last
+// line of the output says so, as the script itself may have printed nothing.
 func bash(ctx context.Context, script string, args ...string) (string, int, error) {
-	command := exec.CommandContext(ctx, "bash", append([]string{"-c", script, "bash"}, args...)...)
+	var limit time.Duration
+	if deadline, ok := ctx.Deadline(); ok {
+		limit = time.Until(deadline).Round(time.Second)
+	}
+	// Not exec.CommandContext: it stops watching the time when bash ends, while
+	// something that bash left behind may still hold the output open. And it
+	// gives an error when the time is already up, which would end the run.
+	command := exec.Command("bash", append([]string{"-c", script, "bash"}, args...)...)
+	var printed bytes.Buffer
+	command.Stdout, command.Stderr = &printed, &printed
 	// A process group of its own, so that the end of the time also ends what the
 	// script started. Otherwise we would wait for that to close the output.
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
-	printed, err := command.CombinedOutput()
+	if err := command.Start(); err != nil {
+		return "", 0, fmt.Errorf("run bash: %w", err)
+	}
+	stop := context.AfterFunc(ctx, func() { syscall.Kill(-command.Process.Pid, syscall.SIGKILL) })
+	err := command.Wait()
+	cutOff := !stop()
 	var ended *exec.ExitError
 	if err != nil && !errors.As(err, &ended) {
 		return "", 0, fmt.Errorf("run bash: %w", err)
 	}
-	output := strings.TrimSpace(string(printed))
+	output := strings.TrimSpace(printed.String())
 	// Cut in the middle of a letter would not survive JSON: the letter goes.
 	output = strings.ToValidUTF8(output[:min(len(output), maxOutput)], "")
+	if cutOff {
+		return strings.TrimSpace(fmt.Sprintf("%s\ncut off after %v", output, limit)), -1, nil
+	}
 	return output, command.ProcessState.ExitCode(), nil
 }
 

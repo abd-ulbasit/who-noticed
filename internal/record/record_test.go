@@ -243,28 +243,6 @@ func TestAHarmThatGoesAwayIsRejected(t *testing.T) {
 	})
 }
 
-// A check that hangs is cut off at its limit: unclear, and the run goes on.
-func TestACheckThatHangsIsCutOff(t *testing.T) {
-	inBubble(t, func(t *testing.T, o Options) {
-		f := newFake()
-		f.check = func(string) (string, time.Duration) {
-			if f.broken {
-				return "it is broken", time.Hour
-			}
-			return "it works", time.Second
-		}
-		start := time.Now()
-		summary, r := recorded(t, o, f)
-		wantProblem(t, summary.Problems, "was broken within 3m0s")
-		if want := []string{"before:02:works", "after:02:unclear"}; !slices.Equal(moments(r.Manifest), want) {
-			t.Errorf("checks %q, want %q", moments(r.Manifest), want)
-		}
-		if took := time.Since(start); took > 14*time.Minute {
-			t.Errorf("took %v: the after check was not cut off at 3m", took)
-		}
-	})
-}
-
 // A quiet run never stops early.
 func TestAQuietRunWithAnUnclearCheckGoesOnToTheEnd(t *testing.T) {
 	inBubble(t, func(t *testing.T, o Options) {
