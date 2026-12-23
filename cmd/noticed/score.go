@@ -2,6 +2,6 @@ package main
 
 import "io"
 
-func score(stderr io.Writer) int {
+func score(args []string, stdout, stderr io.Writer) int {
 	return notBuilt("score", stderr)
 }

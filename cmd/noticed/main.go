@@ -23,23 +23,25 @@ const usage = `usage: noticed <command>
 `
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stderr))
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run(args []string, stderr io.Writer) int {
+// Every command takes its own arguments and both streams, so that building one
+// changes only its own file.
+func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return exitNotDone
 	}
 	switch args[0] {
 	case "record":
-		return record(stderr)
+		return record(args[1:], stdout, stderr)
 	case "replay":
-		return replay(stderr)
+		return replay(args[1:], stdout, stderr)
 	case "score":
-		return score(stderr)
+		return score(args[1:], stdout, stderr)
 	case "table":
-		return table(stderr)
+		return table(args[1:], stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "noticed: unknown command %q\n\n%s", args[0], usage)
 	return exitNotDone

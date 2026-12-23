@@ -27,7 +27,7 @@ vet: ## go vet
 test: ## Go tests with the race detector, and 85% coverage in each package but main
 	scripts/coverage.sh
 
-up:## Create the test bed cluster and wait until healthy
+up: ## Create the test bed cluster and wait until healthy
 	bed/up.sh
 
 facts-live: ## Same counts from the running Prometheus
