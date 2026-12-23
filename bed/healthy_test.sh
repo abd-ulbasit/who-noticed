@@ -30,7 +30,7 @@ cat >"$tmp/.tools/bin/kubectl" <<'END'
 #!/bin/sh
 case "$*" in
   "--namespace monitoring get servicemonitors -o json") cat "$ANSWERS/monitors.json" ;;
-  "get nodes,pods,deployments,statefulsets,daemonsets,cronjobs --all-namespaces -o json") cat "$ANSWERS/cluster.json" ;;
+  "get nodes,pods,deployments,statefulsets,daemonsets,cronjobs,apiservices --all-namespaces -o json") cat "$ANSWERS/cluster.json" ;;
   *) exit 1 ;;
 esac
 END
@@ -53,7 +53,8 @@ cat >"$tmp/healthy/cluster.json" <<'END'
   {"kind":"Deployment","metadata":{"namespace":"s","name":"d"},"spec":{"replicas":1},"status":{"readyReplicas":1}},
   {"kind":"DaemonSet","metadata":{"namespace":"s","name":"ds"},"status":{"numberReady":2}},
   {"kind":"CronJob","metadata":{"namespace":"shop","name":"report"},"status":{"lastSuccessfulTime":"2000-01-01T00:00:00Z"}},
-  {"kind":"Node","metadata":{"name":"m"},"status":{"conditions":[{"type":"MemoryPressure","status":"False"},{"type":"Ready","status":"True"}]}}
+  {"kind":"Node","metadata":{"name":"m"},"status":{"conditions":[{"type":"MemoryPressure","status":"False"},{"type":"Ready","status":"True"}]}},
+  {"kind":"APIService","metadata":{"name":"v1.x"},"status":{"conditions":[{"type":"Available","status":"True"}]}}
 ]}
 END
 
@@ -101,6 +102,8 @@ expect "CronJob never succeeded" 1 "$no_cronjob" cluster '.items[5].status = {}'
 expect "CronJob missing" 1 "$no_cronjob" cluster 'del(.items[5])'
 expect "another CronJob only" 1 "$no_cronjob" cluster '.items[5].metadata.name = "other"'
 expect "CronJob in another namespace" 1 "$no_cronjob" cluster '.items[5].metadata.namespace = "other"'
+expect "API not available" 1 "API not available: v1.x" cluster '.items[7].status.conditions[0].status = "False"'
+expect "API without conditions" 1 "API not available: v1.x" cluster '.items[7].status = {}'
 for answer in targets alerts monitors cluster; do
   expect "no $answer" 2 "" "$answer" gone
   expect "unreadable $answer" 2 "" "$answer" garbage
@@ -110,8 +113,8 @@ NO_TOOLS=1 expect "tools missing" 2 ""
 # workload.yaml is applied as it is, so it writes the image out. Fault checks use AGNHOST.
 # shellcheck source=bed/env.sh
 source "$root/bed/env.sh"
-images=$(sed -n 's/^ *image: //p' "$root/bed/workload.yaml")
-[[ $images == "$AGNHOST" ]] || { echo "FAIL: workload.yaml's image is not AGNHOST: $images" >&2; failed=1; }
+images=$(sed -n 's/^ *image: //p' "$root/bed/workload.yaml" | sort -u)
+[[ $images == "$AGNHOST" ]] || { echo "FAIL: workload.yaml has an image that is not AGNHOST: $images" >&2; failed=1; }
 
 ((failed == 0)) || exit 1
 ok=1
