@@ -32,7 +32,7 @@ func TestProgramEndsWithTheStatusOfRun(t *testing.T) {
 	if status := command.ProcessState.ExitCode(); status != 2 {
 		t.Errorf("noticed score ended with status %d, want 2", status)
 	}
-	if says := "noticed score: not built yet"; !strings.Contains(stderr.String(), says) {
+	if says := "noticed score: -recording is missing"; !strings.Contains(stderr.String(), says) {
 		t.Errorf("noticed score printed %q, want it to contain %q", stderr.String(), says)
 	}
 }
@@ -46,7 +46,7 @@ func TestRunDoesNothingAndSaysWhy(t *testing.T) {
 		{nil, "usage: noticed <command>"},
 		{[]string{"recrod"}, `unknown command "recrod"`},
 		{[]string{"replay"}, "-recording is missing"},
-		{[]string{"score"}, "noticed score: not built yet"},
+		{[]string{"score"}, "-recording is missing"},
 		{[]string{"table", "-runs", "no-such-folder"}, "no score file"},
 		{[]string{"table", "-tsv", "-runs", "no-such-folder"}, "no score file"},
 	}

@@ -53,7 +53,8 @@ func TestManifestTimesAreWrittenInUTCWithThreeDigits(t *testing.T) {
 }
 
 func TestARunThatStoppedEarlyHasNoWindowEnd(t *testing.T) {
-	text := written(t, Manifest{StoppedEarly: "never broken"})
+	text := written(t, Manifest{StoppedEarly: "never broken",
+		Checks: []CheckRun{}, PrometheusFailures: []Failure{}, Files: []File{}})
 	if strings.Contains(text, "window_end") {
 		t.Errorf("a window_end that never came is written:\n%s", text)
 	}

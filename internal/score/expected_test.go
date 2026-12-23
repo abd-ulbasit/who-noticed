@@ -35,7 +35,7 @@ func TestExpectedScores(t *testing.T) {
 }
 
 // noNullList fails on a list left nil, which would be written as null. Only
-// these three fields may be null: the reader does not refuse the others.
+// these three fields may be null: the reader refuses a null anywhere else.
 func noNullList(t *testing.T, got result.Score) {
 	t.Helper()
 	var file bytes.Buffer
