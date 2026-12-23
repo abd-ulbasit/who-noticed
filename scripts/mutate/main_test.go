@@ -69,7 +69,8 @@ func f(a, b int, x, y bool) (n int) {
 	}
 }
 
-// Every if body gets a return, whatever the function around it has to give.
+// Every if body gets a return, also in a method and after an else, whatever the
+// function around it has to give.
 func TestEarlyReturn(t *testing.T) {
 	source := `package p
 
@@ -87,12 +88,17 @@ func a(x bool) (int, []string) {
 	return 1, nil
 }
 
-func b(x bool) (n int) {
+func (t T) b(x bool) (n int) {
 	if x {
 		n = 1
 	}
 	if x {
 		return // a return before this one would change nothing
+	}
+	if x {
+		use()
+	} else if !x {
+		use()
 	}
 	return
 }
@@ -106,6 +112,9 @@ func b(x bool) (n int) {
 		"a: if x { return *new(error);",
 		"a: if x { return *new(int), *new([]string); return 1, nil } // a return with values: one before it still changes something",
 		"b: if x { return;",
+		"b: if x { return;",
+		"b: } else if !x { return;",
+		"b: } else if x {",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("changes %q, want %q", got, want)
@@ -145,6 +154,15 @@ const (
 	survivor = "p p.go:Adult func Adult(age int) bool { return age >= 18 } becomes func Adult(age int) bool { return age > 18 }"
 )
 
+// Two methods of one name with an equal line: their mutants have one key.
+const (
+	twice = "type A struct{}\n\ntype B struct{}\n\n" +
+		"func (A) Adult(age int) bool {\n\treturn age >= 18\n}\n\n" +
+		"func (B) Adult(age int) bool {\n\treturn age >= 18\n}\n"
+	not18     = "\tif !(A{}).Adult(19) || !(B{}).Adult(19) || (A{}).Adult(17) || (B{}).Adult(17) {\n\t\tt.Error()\n\t}\n"
+	equalLine = "p p.go:Adult return age >= 18 becomes return age > 18 | a reason\n"
+)
+
 func testOf(body string) string { return "func Test(t *testing.T) {\n" + body + "}\n" }
 
 func TestRun(t *testing.T) {
@@ -161,7 +179,9 @@ func TestRun(t *testing.T) {
 		"all killed":               {adult, testOf(at18 + at17), "", "1 mutants: 1 killed, 0 survived", ""},
 		"an assertion removed":     {adult, testOf(at17), "", "survived: " + survivor, "1 not allowed"},
 		"allowed, with a reason":   {adult, testOf(at17), "# why\n\n" + survivor + " | a reason\n", "1 survived (1 allowed)", ""},
-		"one line, one survivor":   {adult, testOf(at18 + at17), survivor + " | a reason\n", "no such survivor: " + survivor, "1 lines of the list"},
+		"a line, but killed":       {adult, testOf(at18 + at17), survivor + " | a reason\n", "no such survivor: " + survivor, "1 lines of the list"},
+		"one line, two survivors":  {twice, testOf(not18), equalLine, "2 survived (1 allowed)", "1 not allowed"},
+		"two lines, two survivors": {twice, testOf(not18), equalLine + equalLine, "2 survived (2 allowed)", ""},
 		"a package not given":      {adult, testOf(at18 + at17), "q q.go:F a becomes b | a reason\n", "no such survivor: q q.go", "1 lines of the list"},
 		"allowed without a reason": {adult, testOf(at17), survivor + " | \n", "", "want \"mutant | reason\""},
 		"never ends":               {count, countTest, "", "3 mutants: 3 killed", ""},
