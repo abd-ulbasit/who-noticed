@@ -1,0 +1,28 @@
+format: 1
+asks: An alert about the app fires first, one about the scheduler later. Which one earns the verdict?
+run:
+  alerts:
+    - labels: {alertname: PodStuck, namespace: shop, severity: critical}
+      states: 1m pending, 6m firing
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing, 40m inactive
+    - labels: {alertname: SlowDisk, severity: warning}
+      states: -5m pending, 3m firing
+quiet2:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 20m pending, 21m inactive
+want:
+  verdict: named
+  earned_by: SchedulerGone
+  after: 12m
+  any_critical_after: 6m
+  # SchedulerGone was only pending in a quiet run. If that counted, it would be
+  # left out, and PodStuck would be all that is new.
+  verdict_if_pending_counted: symptom
+  new: {PodStuck: consequence, SchedulerGone: "target, pending in a quiet run"}
+  unjudged_match: none
+  target_changed: false
+  left_out: {SlowDisk: active since before the injection}
+  cannot_be_judged: []
+  quiet_refused: {}

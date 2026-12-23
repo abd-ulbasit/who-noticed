@@ -1,0 +1,11 @@
+# A made-up fault, so that a change to a real one does not move the expected scores.
+format: 1
+id: example
+name: made-up fault for the expected scores
+breaks: Nothing. These scripts never run.
+inject: {within: 1m, run: "true"}
+check: {asks: "Does it work?", within: 3m, run: "true", works: "^it works$", broken: "^it is broken$"}
+target: ['{job="scheduler"}']
+consequences:
+  - because: The Pods of the app need the scheduler.
+    match: ['{namespace="shop"}']
