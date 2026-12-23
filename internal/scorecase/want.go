@@ -1,6 +1,7 @@
 package scorecase
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -28,6 +29,7 @@ type Want struct {
 
 	// Not written in a case: they follow from the rest of it.
 	scored    bool
+	severity  string // of EarnedBy, "" if no alert did
 	compared  int
 	quietUsed []string
 }
@@ -78,9 +80,27 @@ func (w *Want) complete(in score.Input) error {
 		}
 		*text = after.String() // so that 12m and 720s read the same
 	}
+	if w.EarnedBy != "none" {
+		severity, err := severityOf(in.Run.Replay.Alerts, w.EarnedBy)
+		if err != nil {
+			return err
+		}
+		w.severity = severity
+	}
 	w.compared = in.Run.Agreement.Compared
 	w.quietUsed = used(in.Quiet, w.QuietRefused)
 	return nil
+}
+
+// severityOf is the severity of the alert with this id, which a verdict that
+// rests on it has to show. specs/README.md: "unset" if it has none.
+func severityOf(alerts []result.Alert, id string) (string, error) {
+	for _, a := range alerts {
+		if a.Rule == id {
+			return cmp.Or(a.Labels["severity"], "unset"), nil
+		}
+	}
+	return "", fmt.Errorf("want.earned_by: the run has no alert %q", id)
 }
 
 // used is every quiet run given but the refused ones, as all that fit are used.
@@ -118,6 +138,7 @@ func (w Want) lines() []string {
 		fmt.Sprintf("not_scored: %q", w.NotScored),
 		fmt.Sprintf("verdict: %q", w.Verdict),
 		fmt.Sprintf("earned_by: %q", w.EarnedBy),
+		fmt.Sprintf("severity of earned_by: %q", w.severity),
 		fmt.Sprintf("after: %q", w.After),
 		fmt.Sprintf("any_critical_after: %q", w.AnyCriticalAfter),
 		fmt.Sprintf("verdict_if_pending_counted: %q", w.VerdictIfPendingCounted),
@@ -147,6 +168,7 @@ func answers(got result.Score) Want {
 	w.NotScored = slices.Compact(w.NotScored) // one kind may have several texts
 	if got.EarnedBy != nil {
 		w.EarnedBy, w.After = got.EarnedBy.Rule, duration(got.EarnedBy.Seconds)
+		w.severity = got.EarnedBy.Severity
 	}
 	if got.AnyCriticalSeconds != nil {
 		w.AnyCriticalAfter = duration(*got.AnyCriticalSeconds)

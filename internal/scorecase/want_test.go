@@ -1,6 +1,8 @@
 package scorecase
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/abd-ulbasit/who-noticed/internal/result"
@@ -25,7 +27,7 @@ func rightScore() result.Score {
 		Scored:                  true,
 		Verdict:                 "named",
 		VerdictIfPendingCounted: "symptom",
-		EarnedBy:                &result.Earned{Rule: "SchedulerGone", Seconds: 720},
+		EarnedBy:                &result.Earned{Rule: "SchedulerGone", Severity: "warning", Seconds: 720},
 		AnyCriticalSeconds:      &critical,
 		Compared:                2,
 		QuietUsed:               []string{"quiet1", "quiet2", "quiet3"},
@@ -53,6 +55,8 @@ func TestEveryAnswerIsCompared(t *testing.T) {
 		"verdict":             func(s *result.Score) { s.Verdict = "symptom" },
 		"pending verdict":     func(s *result.Score) { s.VerdictIfPendingCounted = "named" },
 		"another earned it":   func(s *result.Score) { s.EarnedBy.Rule = "PodStuck" },
+		"another severity":    func(s *result.Score) { s.EarnedBy.Severity = "critical" },
+		"no severity":         func(s *result.Score) { s.EarnedBy.Severity = "" },
 		"a millisecond later": func(s *result.Score) { s.EarnedBy.Seconds = 720.001 },
 		"no critical":         func(s *result.Score) { s.AnyCriticalSeconds = nil },
 		"critical later":      func(s *result.Score) { s.AnyCriticalSeconds = &later },
@@ -120,16 +124,46 @@ func TestRefusedQuietRunIsNotExpectedAsUsed(t *testing.T) {
 	}
 }
 
-// Scorers that are not one: each case has to tell them apart from a right one.
+// The severity that is shown is that of the alert that earned the verdict. An
+// alert without one is shown as "unset".
+func TestSeverityOfAnAlertWithoutOneIsUnset(t *testing.T) {
+	want := strings.Replace(scored, "earned_by: none", "earned_by: A", 1)
+	cases, err := ReadAll(written(t, "", strings.Replace(good, notScored, want, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for severity, right := range map[string]bool{"unset": true, "": false, "warning": false} {
+		got := result.Score{EarnedBy: &result.Earned{Rule: "A", Severity: severity}}
+		differs := slices.ContainsFunc(cases[0].Differences(got), func(d string) bool {
+			return strings.HasPrefix(d, "got severity")
+		})
+		if differs == right {
+			t.Errorf("severity %q: differs %t", severity, differs)
+		}
+	}
+}
+
+// Scorers that are not one: each case has to tell them apart from a right one by
+// the answer itself. So they are given the bookkeeping that a right one would have.
 func TestScorersThatKnowNothingPassNoCase(t *testing.T) {
 	for name, scorer := range map[string]func(score.Input) result.Score{
-		"always silent": func(score.Input) result.Score { return result.Score{Scored: true, Verdict: "silent"} },
-		"says nothing":  func(score.Input) result.Score { return result.Score{} },
-		"not written":   score.Score,
+		// No case here has silent as its right answer. One that does has to be
+		// named here as an exception for this scorer.
+		"always silent": func(score.Input) result.Score {
+			return result.Score{Scored: true, Verdict: "silent", VerdictIfPendingCounted: "silent"}
+		},
+		"says nothing": func(score.Input) result.Score { return result.Score{} },
+		"not written":  score.Score,
 	} {
 		for _, c := range readScores(t) {
-			if len(c.Differences(scorer(c.Input))) == 0 {
-				t.Errorf("%s passes %s", name, c.Name)
+			got := scorer(c.Input)
+			got.Compared, got.QuietUsed = c.Input.Run.Agreement.Compared, used(c.Input.Quiet, nil)
+			differences := c.Differences(got)
+			if !slices.ContainsFunc(differences, func(d string) bool {
+				return strings.HasPrefix(d, "got scored:") || strings.HasPrefix(d, "got not_scored:") ||
+					strings.HasPrefix(d, "got verdict:")
+			}) {
+				t.Errorf("%s: %s is not told apart by its answer: %q", c.Name, name, differences)
 			}
 		}
 	}

@@ -13,6 +13,9 @@
 # A case says under want what the scorer must answer. earned_by, new, left_out
 # and cannot_be_judged name alerts. A run that must not be scored has only
 # not_scored, with the kinds of problem, and quiet_refused.
+#
+# The severity shown for the verdict is not written under want: it is the one in
+# the labels of the alert named in earned_by, or "unset" if it has none.
 format: 1
 fault: faults/example.yaml
 target: []                        # not empty: used instead of the target in the fault file

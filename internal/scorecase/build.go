@@ -2,6 +2,7 @@ package scorecase
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -47,18 +48,41 @@ type load struct {
 	Missing              []string `yaml:"missing"`
 }
 
+// finite refuses a number that is not one, such as .nan. A NaN is above no
+// limit, so a run with one could pass as not overloaded.
+func (l load) finite() error {
+	for _, number := range []struct {
+		name  string
+		value float64
+	}{
+		{"missed_evaluations", l.MissedEvaluations},
+		{"self_scrape_gap_seconds", l.SelfScrapeGapSeconds},
+		{"cpu_waiting_5m", l.CPUWaiting5m},
+		{"etcd_commit_5m_seconds", l.EtcdCommit5mSeconds},
+	} {
+		if math.IsNaN(number.value) || math.IsInf(number.value, 0) {
+			return fmt.Errorf("load.%s is not a number", number.name)
+		}
+	}
+	return nil
+}
+
 type alert struct {
 	Labels map[string]string `yaml:"labels"`
 	States string            `yaml:"states"` // "1m pending, 6m firing"
 }
 
-// count is a whole number of 0 or more. The library would cut 2.9 down to 2.
+// count is a whole number from 0 to maxCount. The library would cut 2.9 down to 2.
 type count int
+
+// More than a made-up run needs. Each difference takes memory, and a very large
+// count would end the reader with a panic.
+const maxCount = 1000
 
 // UnmarshalYAML refuses what is not written as such a number.
 func (c *count) UnmarshalYAML(node *yaml.Node) error {
-	if node.ShortTag() != "!!int" || node.Decode((*int)(c)) != nil || *c < 0 {
-		return fmt.Errorf("line %d: %q is not a count", node.Line, node.Value)
+	if node.ShortTag() != "!!int" || node.Decode((*int)(c)) != nil || *c < 0 || *c > maxCount {
+		return fmt.Errorf("line %d: %q is not a count from 0 to %d", node.Line, node.Value, maxCount)
 	}
 	return nil
 }
@@ -101,6 +125,9 @@ func build(dir string, w world, limits spec.Limits) (score.Input, error) {
 
 // buildSide makes one run. Its id is "run", or the name of a quiet run.
 func buildSide(dir, id string, s side, limits spec.Limits) (score.Side, error) {
+	if err := s.Load.finite(); err != nil {
+		return score.Side{}, fmt.Errorf("%s: %w", id, err)
+	}
 	var faults []spec.Fault
 	for _, path := range s.Recorded {
 		fault, err := spec.ReadFault(filepath.Join(dir, path))
