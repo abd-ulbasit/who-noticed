@@ -1,0 +1,37 @@
+name: record
+# Not built yet: the inputs are the ones the recorder will take, and the job fails.
+# It is here now because GitHub starts a workflow by hand only once its file is on main.
+on:
+  workflow_dispatch:
+    inputs:
+      faults:
+        description: 'Runs to record, a JSON list such as ["02","quiet","quiet","quiet"]'
+        type: string
+        required: true
+      trial:
+        description: 'Short trial runs, which are never scored'
+        type: boolean
+        default: true
+      window:
+        description: 'Trial only: how long to wait after the injection, such as 3m or 15m'
+        type: string
+        default: 3m
+      skip_injection:
+        description: 'Break nothing, so that a fault run must be rejected. Left out for quiet runs'
+        type: boolean
+        default: false
+      publish:
+        description: 'Release the recordings. Only on main, never for trials'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # A failure, so that nobody takes this run for a recording.
+      - run: |
+          echo "::error::not built yet, nothing was recorded"
+          exit 1

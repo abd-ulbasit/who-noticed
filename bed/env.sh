@@ -3,6 +3,9 @@
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 CLUSTER=who-noticed
+CONTROL_PLANE=$CLUSTER-control-plane # the node's container, for "docker exec"
+# A small test program published by Kubernetes, for the Pods that the bed and the fault checks create.
+AGNHOST=registry.k8s.io/e2e-test-images/agnhost:2.68.0@sha256:bca0907778bb7505ffc553c3cc7ff58d0d532ba5529797546e080e931b25d062
 NAMESPACE=monitoring
 RELEASE=kps
 # Prometheus, on a port of the monitoring node (see kind.yaml and values.yaml). It does not
