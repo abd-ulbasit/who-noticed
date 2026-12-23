@@ -28,9 +28,9 @@ func readRepeats(t *testing.T) map[string]Case {
 func TestEveryCaseLoads(t *testing.T) {
 	cases := readRepeats(t)
 	want := []string{"both-silent", "critical-later", "critical-once", "equal", "five-minutes-apart",
-		"much-differs", "one-millisecond-more", "other-alert", "other-bed-differs", "other-bed-no-third",
-		"other-severity", "other-verdict", "silent-once", "third-not-scored", "three-first-and-last",
-		"three-second-and-third", "unjudged-later"}
+		"misleading-other-alert", "much-differs", "one-millisecond-more", "other-alert", "other-bed-differs",
+		"other-bed-no-third", "other-severity", "other-verdict", "silent-once", "third-not-scored",
+		"three-first-and-last", "three-second-and-third", "unjudged-later"}
 	var names []string
 	for name := range cases {
 		names = append(names, name)
@@ -53,6 +53,58 @@ func TestEveryReasonHasACaseOfItsOwn(t *testing.T) {
 		if !alone {
 			t.Errorf("no case differs in %s and nothing else", reason)
 		}
+	}
+}
+
+// Without both orders, a program could forget that a difference can be below
+// zero, and pass two recordings of which the older one has the later time.
+func TestEachTimeDiffersInBothDirections(t *testing.T) {
+	cases := readRepeats(t)
+	for reason, at := range map[string]func(Recording) float64{
+		"alert_time":    func(r Recording) float64 { return r.Score.EarnedBy.Seconds },
+		"critical_time": func(r Recording) float64 { return *r.Score.AnyCriticalSeconds },
+	} {
+		var newerLater, olderLater bool
+		for _, c := range cases {
+			if len(c.Recordings) == 2 && slices.Contains(c.Differ, reason) {
+				apart := at(c.Recordings[1]) - at(c.Recordings[0])
+				newerLater, olderLater = newerLater || apart > 300, olderLater || apart < -300
+			}
+		}
+		if !newerLater || !olderLater {
+			t.Errorf("%s: a case with the newer later: %v, with the older later: %v, want both",
+				reason, newerLater, olderLater)
+		}
+	}
+}
+
+// Every verdict but "silent" rests on an alert. A program that takes one of
+// them to have none would compare no name, severity or time for it.
+func TestEveryVerdictWithAnAlertHasACaseThatComparesIt(t *testing.T) {
+	cases := readRepeats(t)
+	for _, verdict := range []string{"named", "symptom", "misleading", "unjudged"} {
+		compared := false
+		for _, c := range cases {
+			alert := slices.Contains(c.Differ, "alert") || slices.Contains(c.Differ, "severity") ||
+				slices.Contains(c.Differ, "alert_time")
+			for _, r := range c.Recordings {
+				compared = compared || alert && r.Score.Verdict == verdict
+			}
+		}
+		if !compared {
+			t.Errorf("no case with the verdict %s expects its alert to differ", verdict)
+		}
+	}
+}
+
+// Two clusters give Pods other names. The cases are only a check of what is
+// left out of the comparison if their recordings differ there.
+func TestRecordingsGetNamesOfTheirOwn(t *testing.T) {
+	r := readRepeats(t)["equal"].Recordings
+	first, second := r[0].Score.EarnedBy, r[1].Score.EarnedBy
+	if first.Rule == second.Rule || first.Labels["pod"] == second.Labels["pod"] {
+		t.Errorf("rules %q and %q, Pods %q and %q, want them to differ",
+			first.Rule, second.Rule, first.Labels["pod"], second.Labels["pod"])
 	}
 }
 
@@ -147,11 +199,19 @@ func TestReadRefuses(t *testing.T) {
 		"critical unlisted":  {"any_critical_after: 9m", "any_critical_after: none", "the first critical alert is later"},
 		"not a time":         {"12m0.001s", "soon", `invalid duration "soon"`},
 		"before injection":   {"any_critical_after: 9m", "any_critical_after: -9m", "not after the injection"},
+		"at the injection":   {"any_critical_after: 9m", "any_critical_after: 0s", "not after the injection"},
 		"no differ":          {"differ: [alert, critical], ", "", "want.differ must be there"},
 		"no third_missing":   {", third_missing: true", "", "want.third_missing must be there"},
 		"unknown reason":     {"[alert, critical]", "[minutes]", `"minutes" is unknown, written twice or out of order`},
 		"reason twice":       {"[alert, critical]", "[alert, alert]", `"alert" is unknown, written twice or out of order`},
 		"out of order":       {"[alert, critical]", "[critical, alert]", `"alert" is unknown, written twice or out of order`},
+		"silent, critical": {"named, earned_by: A, severity: critical, after: 12m0.001s",
+			"silent, earned_by: none, severity: none, after: none", "no new alert, so no critical one"},
+		"info":                {"severity: critical", "severity: info", "info never counts"},
+		"misleading, earlier": {"named", "misleading", "a critical alert would have earned"},
+		"misleading, same time": {"named, earned_by: A, severity: critical, after: 12m0.001s, any_critical_after: 9m",
+			"misleading, earned_by: A, severity: warning, after: 9m, any_critical_after: 9m",
+			"a critical alert would have earned"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			text := strings.Replace(good, test.old, test.new, 1)
@@ -163,6 +223,21 @@ func TestReadRefuses(t *testing.T) {
 				t.Errorf("error %v, want one with %q", err, test.want)
 			}
 		})
+	}
+}
+
+// Misleading rests on the earliest new alert. A critical one can be that alert,
+// or come after it.
+func TestReadAcceptsMisleading(t *testing.T) {
+	for _, alert := range []string{
+		"severity: critical, after: 9m, any_critical_after: 9m",
+		"severity: warning, after: 9m, any_critical_after: 10m",
+	} {
+		text := strings.Replace(good, "named", "misleading", 1)
+		text = strings.Replace(text, "severity: critical, after: 12m0.001s, any_critical_after: 9m", alert, 1)
+		if _, err := ReadAll(written(t, text)); err != nil {
+			t.Errorf("%s: %v", alert, err)
+		}
 	}
 }
 

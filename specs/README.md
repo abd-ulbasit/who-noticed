@@ -2,8 +2,8 @@
 
 The exact meaning of the words in the [PRD](../docs/PRD.md#words-with-a-fixed-meaning). The program follows this page.
 All numbers are in [limits.yaml](limits.yaml). A change here gets a pull request of its own.
-**(C)** marks a point the PRD left open and Claude chose. The reasons are in `docs/milestones/1.md`,
-and for repeated recordings in `docs/milestones/2.md`.
+**(C)** marks a point the PRD left open and Claude chose. The reasons are in `docs/milestones/1.md`.
+For repeated recordings each reason is given beside its point.
 
 Examples use minutes after the injection: "+12" is 12 minutes after it.
 
@@ -96,6 +96,7 @@ Each fault is recorded more than once. Two recordings are compared only if all o
 they are of the same fault and the same test bed (the same `bed_sha256`), both are scored, and both scores
 are for the same version of the same rule set.
 A recording of another bed, or one that is not scored, is never compared, and never counts as one of the recordings here.
+*Why: after a change to the bed or the rules, another answer can come from the change. A run that is not scored has no verdict.*
 
 The two **disagree** if at least one of these differs. Each has a name, which is given as the reason.
 
@@ -109,15 +110,18 @@ The two **disagree** if at least one of these differs. Each has a name, which is
 | `critical_time` | the first new critical alerts are more than 5 minutes apart (`repeat_within`) | +9 and +15 |
 
 - **Each point is looked at on its own (C),** and every one that differs is a reason.
+  *Why: a reader should see everything that differs, not only what was found first.*
 - **The alert that earned it:** `alert`, `severity` and `alert_time` are compared only when both recordings have such an alert.
   "Silent" has none, so it can differ only in `verdict` and `critical`. "Cannot be judged" has one, so all count.
 - **Nothing else of that alert is compared (C):** not its other labels, such as the name of a Pod, which changes
   from cluster to cluster, and not the rule that made it.
+  *Why: the name and the severity are what the person on call reads.*
 - **Of the first critical alert only the time is compared,** not its name. It need not be the alert that earned the verdict.
 - **Times:** each is counted from the injection of its own recording. They are compared to the millisecond,
   not in the whole minutes of the table. Exactly 5 minutes apart is no difference, in either direction.
   *+12:00 and +17:00 agree. +12:00 and +17:00.001 do not. +12:00 and +17:59 do not, although a table shows 12 and 17.*
 - **Nothing else in a score is compared (C),** such as the other new alerts or the number of rules not judged.
+  *Why: these can change while the verdict, its alert and the critical alert stay the same.*
 - **More than two:** every pair is compared.
   *+14, +10 and +18: the second and the third disagree, so the three disagree.*
 

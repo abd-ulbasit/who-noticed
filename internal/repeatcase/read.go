@@ -134,7 +134,8 @@ func (r row) restsOnNew() bool {
 	return r.Verdict == "named" || r.Verdict == "symptom" || r.Verdict == "misleading"
 }
 
-// problem says why no scorer could give this row, or nil.
+// problem says which rule for a row is broken, or nil. It does not catch every
+// row that no scorer could give: times are not held against the window.
 func (r row) problem() error {
 	hasAlert := r.EarnedBy != "none"
 	switch {
@@ -148,6 +149,8 @@ func (r row) problem() error {
 		return fmt.Errorf("earned_by does not go with the verdict %s", r.Verdict)
 	case hasAlert != (r.Severity != "none") || hasAlert != (r.After != "none"):
 		return errors.New("severity and after go with earned_by")
+	case r.Severity == "info":
+		return errors.New("an alert with the severity info never counts as new")
 	case !r.restsOnNew() && r.AnyCriticalAfter != "none":
 		return fmt.Errorf("with the verdict %s there is no new alert, so no critical one", r.Verdict)
 	}
@@ -171,6 +174,12 @@ func (r row) score(n int) (result.Score, error) {
 	// The earning alert is new and critical, so it is the first one or later.
 	if r.restsOnNew() && r.Severity == "critical" && (critical == nil || *critical > *after) {
 		return result.Score{}, errors.New("the first critical alert is later than the critical one that earned it")
+	}
+	// Misleading rests on the earliest new alert, and at the same moment a
+	// critical one goes before the others.
+	if r.Verdict == "misleading" && critical != nil &&
+		(*critical < *after || *critical == *after && r.Severity != "critical") {
+		return result.Score{}, errors.New("a critical alert would have earned the verdict misleading")
 	}
 	s := result.Score{AnyCriticalSeconds: critical}
 	if r.Verdict != "none" {
