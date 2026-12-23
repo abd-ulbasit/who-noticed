@@ -20,6 +20,8 @@ git init -q "$repo"
 
 em_dash=$(printf '\xe2\x80\x94')
 home_path=$(printf '/%s/someone' Users)
+# As on a Linux runner.
+linux_home_path=$(printf '/%s/someone' home)
 email=$(printf 'someone%sexample.com' @)
 token=$(printf 'AKIA%016d' 0)
 
@@ -40,7 +42,9 @@ expect() {
 echo "$email" >"$repo/LICENSE"
 printf 'a\0b %s\n' "$email" >"$repo/binary"
 echo clean >"$repo/sub/note"
-expect "clean folder" 0 "OK: text check, 3 files"
+echo ignored >"$repo/.gitignore"
+echo "$email" >"$repo/ignored"
+expect "clean folder" 0 "OK: text check, 4 files"
 # The em dash is not ASCII, and grep must not take its file for a binary one in the C locale.
 echo "$em_dash" >"$repo/sub/note"
 expect "em dash in the folder" 1 $'FAIL: em dash in:\nsub/note:1'
@@ -59,7 +63,7 @@ out=$tmp/outside/file
 echo '{}' >"$repo/clean.json"
 expect "only the named file is read" 0 "OK: text check, 1 files" clean.json
 expect "path from the repository root" 1 $'FAIL: email address in:\nsub/note:1' sub/note
-for bad in "em dash|$em_dash" "home path|$home_path" "email address|$email" "token or key|$token"; do
+for bad in "em dash|$em_dash" "home path|$home_path" "home path|$linux_home_path" "email address|$email" "token or key|$token"; do
   printf 'a clean line\n%s\n' "${bad#*|}" >"$out"
   expect "${bad%%|*} outside git" 1 "FAIL: ${bad%%|*} in:"$'\n'"$out:2" "$out"
 done
@@ -76,8 +80,10 @@ expect "a line with a broken UTF-8 byte" 1 $'FAIL: home path in:\n'"$out:1" "$ou
 
 # One made-up value of each kind of token or key.
 a=$(printf 'a%.0s' {1..40})
-key=$(printf -- '-----BEGIN %s KEY' 'RSA PRIVATE')
-values=("$token" "ASIA${token#AKIA}" "github_pat_$a" "sk-$a" "AIza$a" "$key")
+rsa_key=$(printf -- '-----BEGIN %s KEY' 'RSA PRIVATE')
+# The PKCS#8 header names no kind of key.
+plain_key=$(printf -- '-----BEGIN %s KEY' 'PRIVATE')
+values=("$token" "ASIA${token#AKIA}" "github_pat_$a" "sk-$a" "AIza$a" "$rsa_key" "$plain_key")
 for kind in p o u s r; do values+=("gh${kind}_${a:0:30}"); done
 for kind in a b p r s; do values+=("xox${kind}-$a"); done
 # The form of GitHub App and Actions tokens since 2026, ghs_APPID_JWT. Its parts are cut short, so
