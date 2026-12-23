@@ -9,6 +9,9 @@ prometheus:
     type: NodePort
     nodePort: 30090
   prometheusSpec:
+    # Reason: a recording is a snapshot of Prometheus's data, and only the admin API makes one. The API
+    # can also delete data. The port is open to this machine only (see kind.yaml).
+    enableAdminAPI: true
     nodeSelector: &node {who-noticed/role: monitoring}
     tolerations: &tolerate
       - {key: who-noticed/role, value: monitoring, effect: NoSchedule}
