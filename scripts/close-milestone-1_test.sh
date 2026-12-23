@@ -13,6 +13,8 @@ real_go=$(command -v go)
 replay=.runs/02-run/stack-defaults.json
 skipped=recordings/skipped-injection/02-20261223T191206Z-0954.json
 unset SKIPPED # or a value from outside would stand for the committed run
+"$root/scripts/get-tools.sh" jq
+jq=$root/.tools/bin/jq
 
 mkdir "$tmp/bin"
 cat >"$tmp/bin/go" <<END
@@ -34,13 +36,16 @@ for arg; do
 done
 exec "$real_go" "${args[@]}"
 END
-chmod +x "$tmp/bin/go"
+# The jq on PATH always fails: the script has to take the pinned one.
+printf '#!/bin/sh\nexit 127\n' >"$tmp/bin/jq"
+chmod +x "$tmp/bin/go" "$tmp/bin/jq"
 
 # A fresh made-up repository in which every point holds. The skipped run is the committed one.
 madeup() {
   rm -rf "$repo"
-  mkdir -p "$repo"/{scripts,specs/faults,specs/scores/cases,internal/score,recordings/skipped-injection,.runs/02-run,stand-in}
-  cp "$root/scripts/close-milestone-1.sh" "$repo/scripts/"
+  mkdir -p "$repo"/{scripts,specs/faults,specs/scores/cases,internal/score,recordings/skipped-injection,.runs/02-run,.tools/bin,stand-in}
+  cp "$root"/scripts/{close-milestone-1.sh,get-tools.sh,tools.txt} "$repo/scripts/"
+  ln -s "$jq" "$jq.sha256" "$repo/.tools/bin/"
   cp "$root/specs/faults/02.yaml" "$repo/specs/faults/"
   cp "$root/$skipped" "$repo/$skipped"
   printf 'module madeup\n\ngo 1.26\n' >"$repo/go.mod"
@@ -101,8 +106,10 @@ plant() {
   [[ $status == 1 && $(grep '^FAIL' <<<"$out") == "$want" ]] || report "$name"
 }
 # change <file> <jq expression>
-change() { jq "$2" "$1" >"$1.new" && mv "$1.new" "$1"; }
+change() { "$jq" "$2" "$1" >"$1.new" && mv "$1.new" "$1"; }
 write() { printf '%s\n' "$2" >"$1"; }
+# says <text>: the last run of the script said why a file could not be used.
+says() { [[ $out == *"$1"* ]] || report "not said: $1"; }
 
 madeup
 closing
@@ -111,21 +118,35 @@ closing
 copy=$(<"$repo/.tools/wrong-target/02.yaml")
 [[ $copy == *$'target:\n  - \'{job="kube-controller-manager"}\'\nconsequences:'* && $copy != *kube-scheduler\"* ]] ||
   { printf 'FAIL: the fault file with the wrong target:\n%s\n' "$copy" >&2; failed=1; }
+# Every verdict but "named" is one that a wrong target may get. The made-up run has "misleading".
+for verdict in symptom unjudged silent; do
+  madeup
+  change "$repo/stand-in/awesome.json" ".verdict = \"$verdict\""
+  closing
+  [[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 10 ]] || report "a wrong target with the verdict $verdict"
+done
 
 compared="FAIL: at least one alert is compared: $replay"
 same="FAIL: live and replayed alerts are the same set: $replay"
 within="FAIL: live and replayed alerts are within 60 seconds: $replay"
 all_three="$compared"$'\n'"$same"$'\n'"$within"
 plant "nothing compared" "$compared" change "$replay" '.agreement.compared = 0'
+# A file that was read and says no is a result of the run, not a file that could not be used.
+[[ $out != *"no such file"* && $out != *"not one JSON value"* ]] || report "a readable file is called unusable"
 plant "compared is no number" "$compared" change "$replay" '.agreement.compared = "MadeUpAlert"'
 plant "not the same set" "$same" change "$replay" '.agreement.same = false'
+plant "no same" "$same" change "$replay" 'del(.agreement.same)'
 plant "61 seconds apart" "$within" change "$replay" '.agreement.largest_seconds = 60.001'
 plant "no largest_seconds" "$within" change "$replay" 'del(.agreement.largest_seconds)'
 plant "no replay file" "$all_three" rm "$replay"
+says "no such file: $replay"
 plant "broken JSON" "$all_three" write "$replay" '{"alerts":"MadeUpAlert'
+says "not one JSON value: $replay"
 plant "an empty replay file" "$all_three" cp /dev/null "$replay"
+says "not one JSON value: $replay"
 twice() { cat "$replay" "$replay" >new && mv new "$replay"; }
 plant "two values in the replay file" "$all_three" twice
+says "not one JSON value: $replay"
 plant "agreement is a text" "$all_three" change "$replay" '.agreement = "MadeUpAlert"'
 plant "the replay of another run" "$all_three" change "$replay" '.recording = "02-other"'
 
@@ -152,6 +173,8 @@ done
 file=stand-in/awesome.json
 plant "no verdict" "$(wrong awesome)" change "$file" 'del(.verdict)'
 plant "scored against the recorded target" "$(wrong awesome)" change "$file" '.target_changed = false'
+plant "the wrong target on another run" "$(wrong awesome)" change "$file" '.recording = "02-other"'
+plant "the wrong target on another set" "$(wrong awesome)" change "$file" '.set.name = "stack-defaults"'
 plant "noticed score fails" "$both" write stand-in/fails yes
 stale() {
   mkdir -p .tools/wrong-target

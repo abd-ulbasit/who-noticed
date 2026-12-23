@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Is the "Done when" of milestone 1 in docs/PRD.md met? Usage: close-milestone-1.sh RUN
 # RUN is the id of the run of fault 2, replayed and scored for both rule sets (.runs/RUN), with it and
-# the quiet runs unpacked in .recordings. Nothing is downloaded or replayed. It scores the run once
-# more with a wrong target, into .tools/wrong-target, and runs the expected scores.
+# the quiet runs unpacked in .recordings. No recording is downloaded or replayed; only the pinned jq
+# may be. It scores the run once more with a wrong target, into .tools/wrong-target, and runs the
+# expected scores.
 # One line for each point, with its file. Never a verdict or the name of an alert, so that the output
 # can be passed on: what noticed and go test say goes into files.
 # SKIPPED=FILE is the ID.json of a run whose injection was skipped, a path from the repository root or absolute.
@@ -12,6 +13,8 @@ cd "$(dirname "$0")/.."
 [[ $# == 1 && -n $1 ]] || { echo "usage: scripts/close-milestone-1.sh RUN" >&2; exit 2; }
 run=$1
 skipped=${SKIPPED:-recordings/skipped-injection/02-20261223T191206Z-0954.json}
+scripts/get-tools.sh jq
+jq=.tools/bin/jq
 
 failed=0
 # point <what> <file> command...: one line, OK or FAIL.
@@ -27,10 +30,13 @@ point() {
 }
 
 # holds <file> <rule set> <jq expression>: the file is one JSON value for which the expression is true.
-# A missing file, broken JSON and a missing field make it false. jq's messages are dropped, because
-# they can quote the file. In the expression, $run is RUN and $set is the rule set.
+# In the expression, $run is RUN and $set is the rule set. A missing field makes it false. A file that
+# is not there, or is not one JSON value, is said to be so, or it would read like a result of the run.
+# jq's messages are dropped, because they can quote the file.
 holds() {
-  jq -es --arg run "$run" --arg set "$2" "length == 1 and (.[0] | $3)" "$1" >/dev/null 2>&1
+  [[ -f $1 ]] || { echo "no such file: $1" >&2; return 1; }
+  "$jq" -es 'length == 1' "$1" >/dev/null 2>&1 || { echo "not one JSON value: $1" >&2; return 1; }
+  "$jq" -es --arg run "$run" --arg set "$2" ".[0] | $3" "$1" >/dev/null 2>&1
 }
 # The file is about this run and this rule set.
 # shellcheck disable=SC2016 # jq reads the two names, not the shell
