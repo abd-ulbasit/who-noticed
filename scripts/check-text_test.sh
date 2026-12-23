@@ -4,8 +4,10 @@
 # so that this file passes the check itself.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-# The usual locale of a user. In it, grep does not match a line that holds a broken UTF-8 byte.
-export LC_ALL=en_US.UTF-8
+# A UTF-8 locale, as a user has. In it, grep can miss a line that holds a broken UTF-8 byte. Only a
+# locale this machine has: for another, bash warns, and the warning lands in the compared output.
+utf8=$(locale -a | grep -ixE '(en_US|C)\.utf-?8' | head -n 1) || true
+export LC_ALL=${utf8:-C}
 
 tmp=$(mktemp -d)
 # Only the last line sets "ok": see bed/healthy_test.sh.
@@ -38,6 +40,11 @@ echo "$email" >"$repo/LICENSE"
 printf 'a\0b %s\n' "$email" >"$repo/binary"
 echo clean >"$repo/sub/note"
 expect "clean folder" 0 "OK: text check, 3 files"
+# The em dash is not ASCII, and grep must not take its file for a binary one in the C locale.
+echo "$em_dash" >"$repo/sub/note"
+expect "em dash in the folder" 1 $'FAIL: em dash in:\nsub/note:1'
+printf '%s\377\n' "$email" >"$repo/sub/note"
+expect "a broken UTF-8 byte in the folder" 1 $'FAIL: email address in:\nsub/note:1'
 echo "$email" >"$repo/sub/note"
 expect "bad file in the folder" 1 $'FAIL: email address in:\nsub/note:1'
 
@@ -56,6 +63,31 @@ expect "LICENSE, when named" 1 $'FAIL: email address in:\nLICENSE:1' LICENSE
 expect "a file with a NUL byte" 1 $'FAIL: email address in:\nbinary:1' binary
 printf 'a\377b %s\n' "$home_path" >"$out"
 expect "a line with a broken UTF-8 byte" 1 $'FAIL: home path in:\n'"$out:1" "$out"
+
+# One made-up value of each kind of token or key.
+a=$(printf 'a%.0s' {1..40})
+key=$(printf -- '-----BEGIN %s KEY' 'RSA PRIVATE')
+for value in "$token" "ASIA${token#AKIA}" "ghp_$a" "github_pat_$a" "sk-$a" "xoxb-$a" "AIza$a" "$key"; do
+  echo "$value" >"$out"
+  expect "token or key $value" 1 $'FAIL: token or key in:\n'"$out:1" "$out"
+done
+# In a JSON string a line break or a tab is a backslash and a letter.
+for letter in n r t; do
+  printf '{"output":"key:\\%ssk-%s"}\n' "$letter" "$a" >"$out"
+  expect "sk- after \\$letter in JSON" 1 $'FAIL: token or key in:\n'"$out:1" "$out"
+done
+printf 'disk-%s {"output":"\\ndisk-%s"}\n' "$a" "$a" >"$out"
+expect "sk- inside a word" 0 "OK: text check, 1 files" "$out"
+
+# A grep or a cut that fails is an error, not "nothing found". Each is played by a stand-in that only
+# fails, because chmod does not stop root from reading a file.
+for tool in grep:2 cut:1; do
+  dir=$tmp/failing-${tool%:*}
+  mkdir "$dir"
+  printf '#!/bin/sh\nexit %s\n' "${tool#*:}" >"$dir/${tool%:*}"
+  chmod +x "$dir/${tool%:*}"
+  PATH=$dir:$PATH expect "a failing ${tool%:*}" 1 "grep or cut failed on the em dash check" clean.json
+done
 
 # A name that is no file is an error, also beside a good one.
 expect "missing file" 1 "FAIL: not a file: nope" clean.json nope
