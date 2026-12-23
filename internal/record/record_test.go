@@ -110,6 +110,14 @@ func TestAFaultRunMayBeScored(t *testing.T) {
 		if want := []string{"before:02:works", "after:02:broken", "end:02:broken"}; !slices.Equal(moments(m), want) {
 			t.Errorf("checks %q, want %q", moments(m), want)
 		}
+		// The end checks and the snapshot follow at once: no wait ends late.
+		due := m.Times.WindowEnd.Add(o.Limits.AfterWindow)
+		if late := m.Checks[2].Start.Sub(m.Times.WindowEnd); late > time.Second {
+			t.Errorf("the end check started %v after window_end", late)
+		}
+		if late := m.Times.Snapshot.Sub(due); late < 0 || late > time.Second {
+			t.Errorf("the snapshot was made %v after it was due", late)
+		}
 		if summary.Fault != "02" || !strings.HasPrefix(summary.ID, "02-2000") || m.ID != summary.ID {
 			t.Errorf("fault %q, id %q and %q", summary.Fault, summary.ID, m.ID)
 		}
@@ -183,6 +191,9 @@ func TestASkippedInjectionIsRejectedForTheMissingHarm(t *testing.T) {
 		m := r.Manifest
 		if !m.Times.WindowEnd.IsZero() || !m.Times.InjectEnd.Equal(m.Times.InjectStart) {
 			t.Errorf("times %+v, want no window_end and no time for the injection", m.Times)
+		}
+		if !slices.ContainsFunc(m.Files, func(f recording.File) bool { return f.Path == "metadata-end.json" }) {
+			t.Errorf("files %+v, want the metadata of the end too", m.Files)
 		}
 		if len(m.Checks) < 10 || m.Checks[len(m.Checks)-1].Moment != "after" {
 			t.Errorf("checks %q, want the check repeated and no end check", moments(m))
