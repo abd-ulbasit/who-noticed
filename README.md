@@ -23,12 +23,19 @@ You need macOS on Apple silicon or Linux on x86-64, a running Docker, `make`, `c
 | `make help` | Lists the targets |
 | `make check` | Shell lint, text check and rule counts. No cluster |
 | `make facts` | Compares the rule counts and a digest of the rules in the chart with [bed/facts.txt](bed/facts.txt) |
+| `make rulesets` | Gets both rule sets into `.tools/rulesets/`, and checks them against [specs/rulesets.tsv](specs/rulesets.tsv) |
 | `make up` | Creates the cluster and waits until nodes and Pods are ready, targets are up, and no alert but `Watchdog` is pending or firing |
 | `make facts-live` | The same, and compares each rule in the running Prometheus with the chart's |
 | `make down` | Deletes the cluster |
 
 The kubeconfig is written to `.kube/config` inside this folder. A failed or interrupted `make up` deletes the cluster.
 What the deletion printed is in `.tools/down.log`.
+
+The two rule sets to be compared are the defaults of
+[kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack)
+and the Kubernetes, etcd, host, Prometheus and CoreDNS rules of
+[awesome-prometheus-alerts](https://github.com/samber/awesome-prometheus-alerts). They are downloaded, not copied
+into this repository.
 
 ## Earlier work
 
