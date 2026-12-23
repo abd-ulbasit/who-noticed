@@ -1,0 +1,188 @@
+# Who Noticed? What we are building
+
+Status: draft for the owner to read. No product code is written until it is accepted.
+Written 2026-12-23, and rewritten the same day after we found a project that had already done the first version of
+this plan. Facts marked (spike) were measured that day; see [Evidence](#evidence).
+
+## In one minute
+
+People install a free set of alert rules on their Kubernetes cluster and assume that if something breaks, somebody
+gets told. To find out whether that is true, you have to break a cluster and wait an hour or more. Then you change a rule
+and wait again.
+
+We will break a cluster in 18 ways, mostly in its own control parts, and **record** each outage. After that anybody
+can test any set of alert rules against all of them in seconds, with no cluster.
+
+**What exists at the end**
+1. A public set of recorded Kubernetes outages.
+2. `noticed`, one command that replays a rule file over them and says, for each outage: named it, showed only a symptom, misleading, or silent, and after how many minutes.
+3. The first comparison made with it: two widely used free rule sets, side by side on the same outages.
+
+## Why it is worth doing
+
+We already have one recording, 18 MB for about an hour. Replaying two rule sets over it took 4 and 26 seconds (spike):
+
+| What we broke | `kube-prometheus-stack` defaults | `awesome-prometheus-alerts` (8,291 stars) |
+|---|---|---|
+| Removed the scheduler | **Critical**, names it, about 16 min | Never names it. Critical about a Pod that cannot start, about 16 min |
+| Made the scheduler crash in a loop | Warning, names it, about 10 min | **Critical**, names it, about 1 min |
+| Broke an API extension | Warning, names it, about 5 min | Silent |
+| Pointed a Service at no Pods | Silent for 44 min | Silent for 44 min |
+| Left a namespace stuck on a finalizer | Silent for 44 min | Silent for 44 min |
+
+Neither set is better. Each one is blind to something the other sees, and both are blind to the last two. Nobody
+could tell that by counting rules: they have 159 and 152.
+
+All five faults shared one cluster and overlapped in time, so this table is a reason to do the project, not a result.
+Every row will be run again alone.
+
+**Who it is for:** people who write or choose alert rules and have no outages to test them on.
+
+## What exists already
+
+This area is busier than it looks. The README must say so.
+
+| Work | What it does | What is left for us |
+|---|---|---|
+| **[BlindSpot](https://github.com/aymen-nasri/blindspot)** (Nov 2026, v0.5.0) | The closest, and very good. Breaks a fresh cluster 235 times with 18 kinds of failure, proves users were hurt, and scores what was **delivered** by the default rules: 7 of 18 caught. Adds five tested rules | It scores one rule set by running clusters, and publishes results, not metrics. Testing another rule set means running everything again. The scheduler and etcd are on its list but not done |
+| [alert-backtest](https://github.com/gkoufie1/alert-backtest) | Records incidents to files and replays rules over them | Its sample incidents are made-up application errors |
+| [alertreplay](https://github.com/filippo-agent/alertreplay), [another alertreplay](https://github.com/steved/alertreplay), [vmalert replay](https://victoriametrics.com/blog/rules-replay) | Replay rules over a server's past data | They need data. Our recordings can feed them too |
+| [Aurora](https://www.aurorasre.ai/blog/alert-fatigue) | Two faults on kind. Already reported that no default rule reads Service or endpoint metrics | More faults, scored by fixed rules |
+| [ITBench-Lite](https://huggingface.co/datasets/ibm-research/ITBench-Lite) (IBM) | 35 recorded incidents with alerts and metrics, for testing AI agents | Its metrics are exported per Pod, so rules about the control plane cannot be run on them |
+| [Mutiny](https://arxiv.org/abs/2404.11169), [Validating Alerts](https://arxiv.org/abs/2510.23970), [SREGym](https://github.com/SREGym/SREGym) | Large fault experiments. None scores free rule sets on control plane outages | Ideas for faults |
+
+So the parts exist. What we add is **real control plane outages, recorded and shared**, and a fair comparison made from
+them. Two of our 18 faults repeat BlindSpot's on purpose, to check that we agree with it.
+
+## Words with a fixed meaning
+
+These are settled **before** any scored run. Changing one later means scoring every recording again, which takes minutes.
+
+- **Fault:** one change that breaks something. One fault per fresh cluster. Its file gives the exact command.
+- **Took effect:** a check that shows the harm a user would see, not the setting we just changed. It runs right after the injection and again at the end of the window. Both answers go into the recording with their times. If either says "not broken", or the first is earlier than the injection, the run is not scored.
+- **Target:** written in the fault file before the run, as exact label matches. For the scheduler: `{job="kube-scheduler"}`, or `{namespace="kube-system", pod=~"kube-scheduler-.*"}`, or `{alertname="KubeSchedulerDown"}`.
+- **Consequences:** other things we expect to break because of it, written the same way.
+- **New alert:** it was not pending or firing at injection, and no quiet run has an alert with the same name, namespace and job. Alerts of severity `info` or `none` are ignored.
+- **Window:** 75 minutes after injection.
+
+**Verdict for each rule set on each outage.** A program decides it from alert labels. Nobody's opinion is involved.
+
+| Verdict | Meaning |
+|---|---|
+| **Named it** | A new alert matches the target |
+| **Symptom** | None matches the target, but one matches a consequence |
+| **Misleading** | New alerts fired, but match neither |
+| **Silent** | Nothing new fired in the window |
+
+Severity and minutes are those of the alert that earned the verdict. "Any critical alert" is a separate column. If a rule
+needs a metric the recording does not have, or looks back over a day or more, `noticed` lists it as **cannot be
+judged** instead of counting it as silent.
+
+This is about alerts **firing**. Whether the message then reaches a person is a different question, and BlindSpot has
+answered it well.
+
+## The 18 faults
+
+The list says what breaks, not what we expect, so you can predict first. You have seen early results for 1, 2, 6, 9 and
+10, so predictions for those five do not count.
+
+| Area | Faults |
+|---|---|
+| Control plane (5) | 1 scheduler removed · 2 scheduler crash-looping · 3 controller manager crash-looping · 4 etcd out of space, so writes are refused · 5 API server down |
+| API extensions (4) | 6 aggregated API down · 7 admission webhook down, so no Pod can be created **(also in BlindSpot)** · 8 CRD conversion webhook down, so its objects cannot be read · 9 namespace stuck on a finalizer |
+| Quiet wiring (4) | 10 Service that selects no Pods · 11 Service pointing at the wrong port · 12 kube-proxy stopped on one node, then the app moves · 13 CoreDNS scaled to zero |
+| Quiet workloads (3) | 14 quota used up, so replicas are missing · 15 volume claim that never binds · 16 CronJob suspended and forgotten |
+| Nodes and monitoring (2) | 17 kubelet stopped on one node **(also in BlindSpot)** · 18 kube-state-metrics down |
+
+**Not included:** full disks and clock drift, because kind nodes share one kernel; cloud load balancers.
+
+## How it works
+
+```
+fresh cluster -> healthy -> inject -> prove -> wait 75 min -> prove again -> save recording -> delete cluster
+
+recording + rule file -> replay -> alerts with times -> score -> one row of the table      (seconds, no cluster)
+```
+
+- **Test bed:** a kind cluster with three nodes: control plane, a worker that gets broken, and a node only for the monitoring, which is never broken. Prometheus is read through a port on that node, so it still answers when the API server is down. No rule, threshold or waiting time is changed. Every other change to the chart is listed in `bed/`, with a reason.
+- **Recording:** a Prometheus snapshot and a manifest with versions, times and both proofs. Recordings are release downloads, not files in git.
+- **Replay** runs Prometheus's own rule code over the recording, including the rule set's own recording rules. In the spike it gave the same alerts as the live cluster, within about 41 seconds.
+- **Rule sets** are downloaded at a pinned version and checksum, never copied into this repository.
+
+One Go program, `noticed`, with four commands: `record`, `replay`, `score`, `table`. Files on disk, no database.
+
+## Milestones
+
+Each one ends with something you can look at and a check that could have failed. The weeks assume 20 to 30 hours a week on
+this project alone, and are a guess.
+
+| | You can see | Done when | About |
+|---|---|---|---|
+| **0. Test bed** (setup, now) | `make up` gives a healthy cluster; `make facts` prints the rule counts | Counts match the numbers in this document | now |
+| **1. One outage, end to end** | Fault 2 recorded, and both rule sets scored on it. Three quiet runs recorded | At least one alert is compared, and live and replayed alerts are the same set, within 60 seconds. Skipping the injection is rejected. Hand-written expected scores come out right, including one with a wrong target | weeks 1 to 2 |
+| **2. First public table** | Six outages (1, 2, 3, 6, 9, 10), two rule sets, your predictions beside them | Each fault is recorded twice. If the two disagree, a third is made and all three are shown | week 3 |
+| **3. All 18** | The full table and all recordings | On faults 7 and 17 we agree with BlindSpot, or can say why not. A stranger can score their own rule file by following the README | weeks 4 to 5 |
+| **4. The missing alerts** (optional) | Rules for outages that **both** sets missed, offered to both projects | See below | week 6 |
+
+**How milestone 4 avoids fooling us.** Rules written after seeing an outage will always catch it. So before any rule is
+written, a separate session picks and records six new outages, and publishes only a checksum of its list. The rules are
+finished and tagged. Then the list is opened and everything is scored, including false alarms on new quiet runs. The
+result is published even if it is bad. It is still a home-made exam, and the README says so.
+
+## How we know it is right
+
+This is a measuring project, so the risk is a wrong measurement, not a crash. There is **no formal model here**. The
+questions are "did it fire" and "when", and running it answers them better than a proof would. What we use instead:
+
+- **Two routes to the same answer:** live and replayed alerts must agree on every run.
+- **Mistakes on purpose:** a fault that is not injected, a wrong target, and a shifted injection time must each be caught.
+- **Someone else's numbers:** two faults are shared with BlindSpot.
+- **No quiet repeats:** a run is repeated only if the machine was overloaded, by a limit written down beforehand, and decided without looking at the alerts. Discarded runs are kept and listed.
+
+## Your part and Claude's part
+
+Claude writes all the code. You own what it measures and whether to believe it.
+
+| You | Claude |
+|---|---|
+| Write a prediction for each fault and rule set before its first run | Builds the recorder, the replay and the scorer |
+| Approve each fault file: is the target right, are the consequences fair? | Writes fault files and the proofs |
+| Explain each surprise in your own words in [the notebook](NOTEBOOK.md) | Shows the query, the raw data and the rule behind each verdict |
+| Find the planted mistake: once per milestone, a separate session hides one error | Reveals it after your answer |
+
+**What you will learn:** what each part of the control plane does when it fails, how Prometheus decides that an alert
+fires, what kube-state-metrics can and cannot see, and how to write a rule that names a cause.
+
+## Not doing
+
+Delivery of alerts, dashboards, logs, traces, AI diagnosis, application alerts, cloud clusters, a website with a
+database, or paid monitoring products.
+
+## Risks and when to stop
+
+| Risk | What we do |
+|---|---|
+| Someone publishes the same thing first. BlindSpot could add recordings any week | Check again before milestone 2. If it happens, offer our recordings to them and stop |
+| The comparison is dull | If both sets get the same verdict on all six outages of milestone 2, publish the recordings and stop |
+| A comparison can be unfair: a rule set may expect other labels or exporters | Use each set as shipped, list every rule that cannot be judged, and send its authors the table before it is public |
+| A young cluster can fool rules that look back a day. In the spike, one such rule in the second set fired while nothing was wrong | Those rules are "cannot be judged" |
+| Time: 18 faults twice plus three quiet runs, at about 95 minutes each, is about 62 hours | Run side by side on GitHub. The free 4-CPU runners need a public repository |
+| kind is not a real cluster | Say so beside the table. No claim about managed clusters |
+
+## Decisions for you
+
+1. **Is this narrower project still worth it to you?** BlindSpot already did much of the first plan. I suggest yes, up to milestone 2: about three weeks, and the first table above already shows something BlindSpot cannot. The alternative is to drop it and give the time to the other two projects.
+2. **When does this repository go public?** I suggest at milestone 2. Milestone 3 needs it: runners for private repositories are half the size and use up a monthly allowance, then cost money.
+3. **Is the fault list right?** Swap any that you have never met for ones you have.
+
+## Evidence
+
+The raw files are in [evidence/](evidence/README.md).
+
+Measured on 2026-12-23 on an M1 Pro: kind 0.33.0, Kubernetes 1.37.0, chart `kube-prometheus-stack` 96.9.4, Prometheus
+3.17.0, and `awesome-prometheus-alerts` at commit `2f8c4f3` (its Kubernetes, etcd, host, Prometheus and CoreDNS files).
+
+- **The table** comes from one recording with one run per fault. Three faults were injected together at 07:34:41, the scheduler was removed at 07:43:00 and set crash-looping at 08:02:47 while they were still active. The recording ends at 08:19. Times are from the replay, which looks every 30 seconds.
+- **Live times** for the default rules on the same cluster: 16 min 11 s, 10 min 33 s, and 5 min 40 s.
+- **The default rules:** 159 alert rules with 140 different names: 41 critical, 109 warning, 7 info, 2 with severity `none`. 156 wait one hour or less. None reads Service, EndpointSlice or namespace metrics.
+- **The cluster** needed at most about 2.9 GiB of memory with three nodes. In 19 healthy minutes only the always-on `Watchdog` fired.

@@ -1,0 +1,37 @@
+fault,name,rule_set,verdict,severity,minutes_to_firing,why,counts
+01,scheduler removed,stack-defaults,,,,,no
+01,scheduler removed,awesome,,,,,no
+02,scheduler crash-looping,stack-defaults,,,,,no
+02,scheduler crash-looping,awesome,,,,,no
+03,controller manager crash-looping,stack-defaults,,,,,yes
+03,controller manager crash-looping,awesome,,,,,yes
+04,etcd out of space,stack-defaults,,,,,yes
+04,etcd out of space,awesome,,,,,yes
+05,API server down,stack-defaults,,,,,yes
+05,API server down,awesome,,,,,yes
+06,aggregated API down,stack-defaults,,,,,no
+06,aggregated API down,awesome,,,,,no
+07,admission webhook down,stack-defaults,,,,,yes
+07,admission webhook down,awesome,,,,,yes
+08,CRD conversion webhook down,stack-defaults,,,,,yes
+08,CRD conversion webhook down,awesome,,,,,yes
+09,namespace stuck on a finalizer,stack-defaults,,,,,no
+09,namespace stuck on a finalizer,awesome,,,,,no
+10,Service that selects no Pods,stack-defaults,,,,,no
+10,Service that selects no Pods,awesome,,,,,no
+11,Service pointing at the wrong port,stack-defaults,,,,,yes
+11,Service pointing at the wrong port,awesome,,,,,yes
+12,kube-proxy stopped on one node then the app moves,stack-defaults,,,,,yes
+12,kube-proxy stopped on one node then the app moves,awesome,,,,,yes
+13,CoreDNS scaled to zero,stack-defaults,,,,,yes
+13,CoreDNS scaled to zero,awesome,,,,,yes
+14,quota used up,stack-defaults,,,,,yes
+14,quota used up,awesome,,,,,yes
+15,volume claim that never binds,stack-defaults,,,,,yes
+15,volume claim that never binds,awesome,,,,,yes
+16,CronJob suspended and forgotten,stack-defaults,,,,,yes
+16,CronJob suspended and forgotten,awesome,,,,,yes
+17,kubelet stopped on one node,stack-defaults,,,,,yes
+17,kubelet stopped on one node,awesome,,,,,yes
+18,kube-state-metrics down,stack-defaults,,,,,yes
+18,kube-state-metrics down,awesome,,,,,yes

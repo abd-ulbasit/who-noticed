@@ -1,0 +1,12 @@
+alertname	state	first_seen_utc	active_at_utc	labels
+KubeAggregatedAPIDown	firing	2026-12-23T08:02:40Z	-	name=v1alpha1.ghost.example.com,namespace=default,severity=warning
+KubePodNotReady	pending	2026-12-23T08:03:10Z	-	job=kube-state-metrics,namespace=default,pod=probe-a2,severity=warning
+KubePodCrashLooping	pending	2026-12-23T08:03:10Z	-	job=kube-state-metrics,namespace=kube-system,pod=kube-scheduler-wn-spike-control-plane,service=kps-kube-state-metrics,severity=warning
+KubePodNotReady	pending	2026-12-23T08:03:10Z	-	job=kube-state-metrics,namespace=kube-system,pod=kube-scheduler-wn-spike-control-plane,severity=warning
+KubeSchedulerInstanceUnreachable	pending	2026-12-23T08:03:15Z	-	job=kube-scheduler,namespace=kube-system,pod=kube-scheduler-wn-spike-control-plane,service=kps-kube-prometheus-stack-kube-scheduler,severity=warning
+TargetDown	pending	2026-12-23T08:03:20Z	-	job=kube-scheduler,namespace=kube-system,service=kps-kube-prometheus-stack-kube-scheduler,severity=warning
+TargetDown	firing	2026-12-23T08:13:20Z	-	job=kube-scheduler,namespace=kube-system,service=kps-kube-prometheus-stack-kube-scheduler,severity=warning
+KubePodNotReady	firing	2026-12-23T08:18:10Z	-	job=kube-state-metrics,namespace=default,pod=probe-a2,severity=warning
+KubePodCrashLooping	firing	2026-12-23T08:18:10Z	-	job=kube-state-metrics,namespace=kube-system,pod=kube-scheduler-wn-spike-control-plane,service=kps-kube-state-metrics,severity=warning
+KubePodNotReady	firing	2026-12-23T08:18:10Z	-	job=kube-state-metrics,namespace=kube-system,pod=kube-scheduler-wn-spike-control-plane,severity=warning
+KubeSchedulerInstanceUnreachable	firing	2026-12-23T08:18:15Z	-	job=kube-scheduler,namespace=kube-system,pod=kube-scheduler-wn-spike-control-plane,service=kps-kube-prometheus-stack-kube-scheduler,severity=warning

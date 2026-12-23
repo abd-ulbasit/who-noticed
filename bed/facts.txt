@@ -1,0 +1,25 @@
+alert rules: 159
+different names: 140
+severity critical: 41
+severity info: 7
+severity none: 2
+severity warning: 109
+waiting time 0 min: 11
+waiting time 1 min: 3
+waiting time 2 min: 2
+waiting time 3 min: 1
+waiting time 5 min: 24
+waiting time 10 min: 28
+waiting time 15 min: 69
+waiting time 20 min: 3
+waiting time 30 min: 3
+waiting time 60 min: 12
+waiting time 180 min: 1
+waiting time 240 min: 2
+rules that read kube_service_*: 0
+rules that read kube_endpointslice_*: 0
+rules that read kube_endpoint_*: 0
+rules that read kube_namespace_*: 0
+rules that read apiserver_admission_webhook_*: 0
+rules that read kube_cronjob_*: 0
+sha256 of the chart's rules: 32ff90e3f66ac7e8a1e5abc22abe0abbf4c1cd844295cd64e338a48388632571

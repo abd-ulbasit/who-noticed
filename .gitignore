@@ -1,0 +1,4 @@
+# kubeconfig of the test bed
+.kube/
+# pinned tools and the chart, downloaded by the scripts
+.tools/

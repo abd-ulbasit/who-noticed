@@ -1,0 +1,41 @@
+# The test bed: a control plane, a worker that faults may break, and a node only for the
+# monitoring, which is never broken. Every patch below is here so that Prometheus can scrape a control plane part.
+# kubeadm makes each of them listen on 127.0.0.1 only, which a Pod cannot reach.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  # Kubernetes 1.37.0, pinned by the digest in the kind v0.33.0 release notes.
+  - role: control-plane
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+  - role: worker
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+  # The monitoring node. up.sh taints it; values.yaml puts the monitoring on it.
+  - role: worker
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    labels:
+      who-noticed/role: monitoring
+    extraPortMappings:
+      # Prometheus, reachable from this machine only.
+      - {containerPort: 30090, hostPort: 30090, listenAddress: "127.0.0.1"}
+kubeadmConfigPatches:
+  - |
+    apiVersion: kubeadm.k8s.io/v1beta4
+    kind: ClusterConfiguration
+    scheduler:
+      extraArgs:
+        # Scheduler metrics.
+        - {name: bind-address, value: "0.0.0.0"}
+    controllerManager:
+      extraArgs:
+        # Controller manager metrics.
+        - {name: bind-address, value: "0.0.0.0"}
+    etcd:
+      local:
+        extraArgs:
+          # etcd metrics, on the port the chart scrapes.
+          - {name: listen-metrics-urls, value: "http://0.0.0.0:2381"}
+  - |
+    apiVersion: kubeproxy.config.k8s.io/v1alpha1
+    kind: KubeProxyConfiguration
+    # kube-proxy metrics.
+    metricsBindAddress: "0.0.0.0:10249"

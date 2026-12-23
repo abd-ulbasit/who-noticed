@@ -1,0 +1,51 @@
+# Who Noticed?
+
+Break a small Kubernetes cluster on purpose and record each outage. Then replay an alert rule file over the
+recordings, and say for each outage whether an alert named the thing that broke, showed only a symptom,
+misled, or stayed silent, and after how many minutes.
+
+**Status: being planned. No faults, recordings or scores yet.** The plan is a draft in [docs/PRD.md](docs/PRD.md).
+
+All code in this repository is written by Claude, an AI model. The owner decides what is built, reviews it,
+and keeps a notebook of predictions and explanations.
+
+## What works today
+
+The test bed: a three-node kind cluster with `kube-prometheus-stack` at a pinned version.
+One node is only for the monitoring, and Prometheus is read through a port on it, `127.0.0.1:30090`.
+
+You need macOS on Apple silicon or Linux on x86-64, a running Docker, `make`, `curl`, `tar`,
+`diff` and `shasum`.
+`make check` also needs `git`. Other tools are downloaded into `.tools/` at pinned versions and checked by sha256.
+
+| Command | What it does |
+|---|---|
+| `make help` | Lists the targets |
+| `make check` | Shell lint, text check and rule counts. No cluster |
+| `make facts` | Compares the rule counts and a digest of the rules in the chart with [bed/facts.txt](bed/facts.txt) |
+| `make up` | Creates the cluster and waits until nodes and Pods are ready, targets are up, and no alert but `Watchdog` is pending or firing |
+| `make facts-live` | The same, and compares each rule in the running Prometheus with the chart's |
+| `make down` | Deletes the cluster |
+
+The kubeconfig is written to `.kube/config` inside this folder. A failed or interrupted `make up` deletes the cluster.
+What the deletion printed is in `.tools/down.log`.
+
+## Earlier work
+
+Others got to parts of this before us.
+
+- [BlindSpot](https://github.com/aymen-nasri/blindspot): the closest work, and very good. It breaks fresh clusters and
+  scores what the default rules deliver. It publishes results, not metrics, so testing another rule set means
+  running everything again.
+- [alert-backtest](https://github.com/gkoufie1/alert-backtest): records incidents to files and replays rules over them.
+- [ITBench-Lite](https://huggingface.co/datasets/ibm-research/ITBench-Lite) (IBM): recorded incidents with alerts and
+  metrics, for testing AI agents.
+- alertreplay ([1](https://github.com/filippo-agent/alertreplay), [2](https://github.com/steved/alertreplay)) and
+  [vmalert replay](https://victoriametrics.com/blog/rules-replay): replay rules over past data.
+- [Aurora: alert fatigue](https://www.aurorasre.ai/blog/alert-fatigue): two faults on kind.
+- [Mutiny](https://arxiv.org/abs/2404.11169), [Validating Alerts](https://arxiv.org/abs/2510.23970) and
+  [SREGym](https://github.com/SREGym/SREGym): large fault experiments.
+
+## Licence
+
+[Apache-2.0](LICENSE)

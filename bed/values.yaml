@@ -1,0 +1,27 @@
+# Changes to the chart's defaults, each with its reason. No rule, threshold or waiting time is changed.
+# What kind needs in order to be scraped is in kind.yaml.
+
+# Reason for every nodeSelector and toleration below: the monitoring runs on its own node,
+# which faults never break. node-exporter is not listed, because it belongs on every node.
+prometheus:
+  # Reason: Prometheus is read through a port on the monitoring node, not through the API server.
+  service:
+    type: NodePort
+    nodePort: 30090
+  prometheusSpec:
+    nodeSelector: &node {who-noticed/role: monitoring}
+    tolerations: &tolerate
+      - {key: who-noticed/role, value: monitoring, effect: NoSchedule}
+alertmanager:
+  alertmanagerSpec:
+    nodeSelector: *node
+    tolerations: *tolerate
+prometheusOperator:
+  nodeSelector: *node
+  tolerations: *tolerate
+kube-state-metrics:
+  nodeSelector: *node
+  tolerations: *tolerate
+grafana:
+  nodeSelector: *node
+  tolerations: *tolerate

@@ -1,0 +1,7 @@
+2026-12-23T07:34:41Z 1798011281 B inject: APIService v1alpha1.ghost.example.com
+2026-12-23T07:34:41Z 1798011281 B inject: delete ns stuck-b
+2026-12-23T07:34:41Z 1798011281 D inject: delete ns stuck-d
+2026-12-23T07:34:41Z 1798011281 C inject: svc-c/web selector app=web-typo
+2026-12-23T07:43:00Z 1798011780 A inject: kube-scheduler manifest removed
+2026-12-23T08:01:11Z 1798012871 A healed
+2026-12-23T08:02:47Z 1798012967 A2 inject: kube-scheduler unknown flag (crash loop)

@@ -1,0 +1,20 @@
+KubeAggregatedAPIDown	pending	07:35:00	{alertname="KubeAggregatedAPIDown", name="v1alpha1.ghost.example.com", namespace="default", severity="warning"}
+KubeAggregatedAPIDown	firing	07:40:00	{alertname="KubeAggregatedAPIDown", name="v1alpha1.ghost.example.com", namespace="default", severity="warning"}
+KubePodNotReady	pending	07:43:30	{alertname="KubePodNotReady", job="kube-state-metrics", namespace="default", pod="probe-a", severity="warning"}
+KubeSchedulerDown	pending	07:43:30	{alertname="KubeSchedulerDown", job="kube-scheduler", severity="critical"}
+NodeSystemSaturation	pending	07:52:30	{alertname="NodeSystemSaturation", container="node-exporter", endpoint="http-metrics", instance="172.18.0.2:9100", job="node-exporter", namespace="monitoring", pod="kps-prometheus-node-exporter-dvhzg", service="kps-prometheus-node-exporter", severity="warning"}
+NodeSystemSaturation	pending	07:53:00	{alertname="NodeSystemSaturation", container="node-exporter", endpoint="http-metrics", instance="172.18.0.3:9100", job="node-exporter", namespace="monitoring", pod="kps-prometheus-node-exporter-l8t2t", service="kps-prometheus-node-exporter", severity="warning"}
+KubePodNotReady	firing	07:58:30	{alertname="KubePodNotReady", job="kube-state-metrics", namespace="default", pod="probe-a", severity="warning"}
+KubeSchedulerDown	firing	07:58:30	{alertname="KubeSchedulerDown", job="kube-scheduler", severity="critical"}
+KubeSchedulerDown	inactive	08:01:30	{alertname="KubeSchedulerDown", job="kube-scheduler", severity="critical"}
+KubePodNotReady	inactive	08:02:00	{alertname="KubePodNotReady", job="kube-state-metrics", namespace="default", pod="probe-a", severity="warning"}
+TargetDown	pending	08:03:00	{alertname="TargetDown", job="kube-scheduler", namespace="kube-system", service="kps-kube-prometheus-stack-kube-scheduler", severity="warning"}
+KubeSchedulerInstanceUnreachable	pending	08:03:00	{alertname="KubeSchedulerInstanceUnreachable", container="kube-scheduler", endpoint="http-metrics", instance="172.18.0.2:10259", job="kube-scheduler", namespace="kube-system", pod="kube-scheduler-wn-spike-control-plane", service="kps-kube-prometheus-stack-kube-scheduler", severity="warning"}
+KubePodCrashLooping	pending	08:03:30	{alertname="KubePodCrashLooping", container="kube-scheduler", endpoint="http", instance="10.244.1.3:8080", job="kube-state-metrics", namespace="kube-system", pod="kube-scheduler-wn-spike-control-plane", reason="CrashLoopBackOff", service="kps-kube-state-metrics", severity="warning", uid="431fb8bb-44d4-4c9b-ba68-1329aa8705b4"}
+KubePodNotReady	pending	08:03:30	{alertname="KubePodNotReady", job="kube-state-metrics", namespace="kube-system", pod="kube-scheduler-wn-spike-control-plane", severity="warning"}
+KubePodNotReady	pending	08:03:30	{alertname="KubePodNotReady", job="kube-state-metrics", namespace="default", pod="probe-a2", severity="warning"}
+TargetDown	firing	08:13:00	{alertname="TargetDown", job="kube-scheduler", namespace="kube-system", service="kps-kube-prometheus-stack-kube-scheduler", severity="warning"}
+KubeSchedulerInstanceUnreachable	firing	08:18:00	{alertname="KubeSchedulerInstanceUnreachable", container="kube-scheduler", endpoint="http-metrics", instance="172.18.0.2:10259", job="kube-scheduler", namespace="kube-system", pod="kube-scheduler-wn-spike-control-plane", service="kps-kube-prometheus-stack-kube-scheduler", severity="warning"}
+KubePodCrashLooping	firing	08:18:30	{alertname="KubePodCrashLooping", container="kube-scheduler", endpoint="http", instance="10.244.1.3:8080", job="kube-state-metrics", namespace="kube-system", pod="kube-scheduler-wn-spike-control-plane", reason="CrashLoopBackOff", service="kps-kube-state-metrics", severity="warning", uid="431fb8bb-44d4-4c9b-ba68-1329aa8705b4"}
+KubePodNotReady	firing	08:18:30	{alertname="KubePodNotReady", job="kube-state-metrics", namespace="default", pod="probe-a2", severity="warning"}
+KubePodNotReady	firing	08:18:30	{alertname="KubePodNotReady", job="kube-state-metrics", namespace="kube-system", pod="kube-scheduler-wn-spike-control-plane", severity="warning"}
