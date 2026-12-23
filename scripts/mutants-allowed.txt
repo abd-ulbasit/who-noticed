@@ -1,0 +1,4 @@
+# Mutants that no test can catch, one per line, each with its reason. See scripts/mutate.
+# One line allows one mutant. A line without one fails the run.
+
+internal/judgeable walk.go:matchesName if m.Name == labels.MetricName && !m.Matches(name) { becomes if m.Name == labels.MetricName && !m.Matches(name) { return *new(bool); | the next line is "return false", so both leave with false
