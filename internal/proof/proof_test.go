@@ -29,13 +29,13 @@ func fault(id string) spec.Fault {
 		ID:     id,
 		Inject: &spec.Script{Within: time.Minute, Run: "break " + id},
 		Check: &spec.Check{Within: 3 * time.Minute, Run: "look at " + id,
-			Works: regexp.MustCompile("it works"), Broken: regexp.MustCompile("it is broken")},
+			Works: regexp.MustCompile(id + " works"), Broken: regexp.MustCompile(id + " is broken")},
 	}
 }
 
 // ran is one check that took 2 s and printed what belongs to its answer.
 func ran(moment, id string, answer proof.Answer, start time.Time) recording.CheckRun {
-	output := map[proof.Answer]string{proof.Works: "it works", proof.Broken: "it is broken", proof.Unclear: "no idea"}
+	output := map[proof.Answer]string{proof.Works: id + " works", proof.Broken: id + " is broken", proof.Unclear: "no idea"}
 	return recording.CheckRun{Moment: moment, Fault: id, CheckSHA256: fault(id).CheckSHA256(),
 		Start: start, End: start.Add(2 * time.Second), Answer: string(answer), Output: output[answer]}
 }
@@ -99,9 +99,9 @@ func expect(t *testing.T, r recording.Recording, l spec.Limits, want []string) {
 
 func TestClassify(t *testing.T) {
 	for output, want := range map[string]proof.Answer{
-		"it works":                 proof.Works,
-		"then: it is broken":       proof.Broken,
-		"it works, it is broken":   proof.Unclear,
+		"02 works":                 proof.Works,
+		"then: 02 is broken":       proof.Broken,
+		"02 works, 02 is broken":   proof.Unclear,
 		"Error: connection closed": proof.Unclear,
 		"":                         proof.Unclear,
 	} {
@@ -109,6 +109,25 @@ func TestClassify(t *testing.T) {
 			t.Errorf("Classify(%q) = %q, want %q", output, got, want)
 		}
 	}
+}
+
+// shortTrial turns good() into a trial: no warm-up, and a window of 3 minutes.
+// The bed was healthy 5 s before the injection, far less than a full run needs.
+func shortTrial(r *recording.Recording) {
+	r.Manifest.Trial = true
+	r.Manifest.Settings = recording.Settings{WindowSeconds: 180}
+	r.Manifest.Times.Healthy = at(-5 * time.Second)
+	r.Manifest.Times.WindowEnd = at(3 * time.Minute)
+	r.Manifest.Checks[2] = ran("end", "02", proof.Broken, at(3*time.Minute))
+	r.Manifest.Times.Snapshot, r.LastSample = at(271*time.Second), at(271*time.Second)
+}
+
+// skipInjection turns good() into a run in which nothing was injected.
+func skipInjection(r *recording.Recording) {
+	r.Manifest.InjectionSkipped = true
+	r.Manifest.Times.InjectEnd = inject
+	answered(r, 1, proof.Works)
+	answered(r, 2, proof.Works)
 }
 
 func TestProblems(t *testing.T) {
@@ -121,20 +140,13 @@ func TestProblems(t *testing.T) {
 		"a good quiet run": {quiet, func(*recording.Recording) {}, nil},
 		"format": {good, func(r *recording.Recording) { r.Manifest.Format = 2 },
 			[]string{"the manifest has format 2, want 1"}},
-		"a good trial": {good, func(r *recording.Recording) {
-			r.Manifest.Trial = true
-			r.Manifest.Settings = recording.Settings{WindowSeconds: 180}
-			r.Manifest.Times.WindowEnd = at(3 * time.Minute)
-			r.Manifest.Checks[2] = ran("end", "02", proof.Broken, at(3*time.Minute))
-			r.Manifest.Times.Snapshot, r.LastSample = at(271*time.Second), at(271*time.Second)
-		}, []string{"trial run: never scored"}},
-		"a skipped injection": {good, func(r *recording.Recording) {
-			r.Manifest.InjectionSkipped = true
-			r.Manifest.Times.InjectEnd = inject
-			answered(r, 1, proof.Works)
-			answered(r, 2, proof.Works)
-		}, []string{"the injection was skipped", "no check after the injection says broken",
-			`the end check of fault "02" says works, want broken`}},
+		"a good trial": {good, shortTrial, []string{"trial run: never scored"}},
+		"a skipped injection": {good, skipInjection, []string{"the injection was skipped",
+			"no check after the injection says broken", `the end check of fault "02" says works, want broken`}},
+		"a trial that skips the injection": {good,
+			func(r *recording.Recording) { shortTrial(r); skipInjection(r) },
+			[]string{"trial run: never scored", "the injection was skipped",
+				"no check after the injection says broken", `the end check of fault "02" says works, want broken`}},
 		"a commit that is not clean": {good, func(r *recording.Recording) { r.Manifest.CommitClean = false },
 			[]string{`the code had changes that were not committed, on commit "c0ffee"`}},
 		"another warm-up": {good, func(r *recording.Recording) { r.Manifest.Settings.WarmupSeconds = 599 },
@@ -177,10 +189,15 @@ func TestProblems(t *testing.T) {
 		"a moment that does not exist": {good, func(r *recording.Recording) {
 			r.Manifest.Checks = append(r.Manifest.Checks, ran("later", "02", proof.Broken, at(time.Minute)))
 		}, []string{`a check of fault "02" has the unknown moment "later"`}},
-		"another check": {good, func(r *recording.Recording) { r.Manifest.Checks[1].CheckSHA256 = "old" },
-			[]string{`the after check of fault "02" did not run what its fault file has`}},
+		"another check, at every moment": {good, func(r *recording.Recording) {
+			for i := range r.Manifest.Checks {
+				r.Manifest.Checks[i].CheckSHA256 = "old"
+			}
+		}, []string{`the before check of fault "02" did not run what its fault file has`,
+			`the after check of fault "02" did not run what its fault file has`,
+			`the end check of fault "02" did not run what its fault file has`}},
 		"a stored answer that the output does not give": {good, func(r *recording.Recording) {
-			r.Manifest.Checks[0].Output = "it is broken"
+			r.Manifest.Checks[0].Output = "02 is broken"
 		}, []string{`the before check of fault "02" is stored as "works", but its output says "broken"`,
 			`the before check of fault "02" says broken, want works`}},
 

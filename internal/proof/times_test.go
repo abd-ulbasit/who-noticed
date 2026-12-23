@@ -16,7 +16,7 @@ const ms = time.Millisecond
 // Each limit is met exactly, which passes, and missed by 1 ms, which does not.
 func TestTimeLimits(t *testing.T) {
 	beforeEnds := func(d time.Duration) change {
-		return func(r *recording.Recording) { r.Manifest.Checks[0].End = at(d) }
+		return func(r *recording.Recording) { move(r, 0, at(d-2*time.Second)) }
 	}
 	// The snapshot and the last sample move together, so only one rule speaks.
 	snapshotAt := func(d time.Duration) change {
@@ -57,29 +57,41 @@ func TestTimeLimits(t *testing.T) {
 		"after starts too soon": {good,
 			func(r *recording.Recording) { r.Manifest.Checks[1].Start = at(time.Second) },
 			func(r *recording.Recording) { r.Manifest.Checks[1].Start = at(time.Second - ms) },
-			"a check after the injection started before inject_end"},
+			`the after check of fault "02" started 1ms before inject_end`},
 		"quiet, after starts too soon": {quiet,
-			func(r *recording.Recording) { r.Manifest.Checks[2].Start = inject },
-			func(r *recording.Recording) { r.Manifest.Checks[2].Start = at(-ms) },
-			"a check after the injection started before inject_end"},
+			func(r *recording.Recording) { r.Manifest.Checks[3].Start = inject },
+			func(r *recording.Recording) { r.Manifest.Checks[3].Start = at(-ms) },
+			`the after check of fault "03" started 1ms before inject_end`},
 		"broken comes late": {good,
 			func(r *recording.Recording) { r.Manifest.Checks[1].End = at(time.Second + 3*time.Minute) },
 			func(r *recording.Recording) { r.Manifest.Checks[1].End = at(time.Second + 3*time.Minute + ms) },
 			`the first broken answer came 3m0.001s after inject_end, more than the 3m0s of fault "02"`},
 		"window_end too late": {good, func(*recording.Recording) {},
 			func(r *recording.Recording) { r.Manifest.Times.WindowEnd = end(ms) },
-			"window_end is not 1h15m0s after inject_start"},
+			"window_end is 1h15m0.001s after inject_start, want 1h15m0s"},
 		"window_end too soon": {good, func(*recording.Recording) {},
 			func(r *recording.Recording) { r.Manifest.Times.WindowEnd = end(-ms) },
-			"window_end is not 1h15m0s after inject_start"},
+			"window_end is 1h14m59.999s after inject_start, want 1h15m0s"},
 		"end starts too soon": {good,
 			func(r *recording.Recording) { r.Manifest.Checks[2].Start = end(0) },
 			func(r *recording.Recording) { r.Manifest.Checks[2].Start = end(-ms) },
-			"a check at the end started before window_end"},
+			`the end check of fault "02" started 1ms before window_end`},
 		"end starts too late": {good,
-			func(r *recording.Recording) { r.Manifest.Checks[2].Start = end(15 * time.Second) },
-			func(r *recording.Recording) { r.Manifest.Checks[2].Start = end(15*time.Second + ms) },
+			func(r *recording.Recording) { move(r, 2, end(15*time.Second)) },
+			func(r *recording.Recording) { move(r, 2, end(15*time.Second+ms)) },
 			"the first check at the end started 15.001s after window_end, more than 15s"},
+		"before check ends before it starts": {good,
+			func(r *recording.Recording) { r.Manifest.Checks[0].Start = at(-time.Second) },
+			func(r *recording.Recording) { r.Manifest.Checks[0].Start = at(-time.Second + ms) },
+			`the before check of fault "02" ended 1ms before it started`},
+		"after check ends before it starts": {good,
+			func(r *recording.Recording) { r.Manifest.Checks[1].End = at(2 * time.Second) },
+			func(r *recording.Recording) { r.Manifest.Checks[1].End = at(2*time.Second - ms) },
+			`the after check of fault "02" ended 1ms before it started`},
+		"end check ends before it starts": {good,
+			func(r *recording.Recording) { r.Manifest.Checks[2].End = end(time.Second) },
+			func(r *recording.Recording) { r.Manifest.Checks[2].End = end(time.Second - ms) },
+			`the end check of fault "02" ended 1ms before it started`},
 		"snapshot too soon": {good, snapshotAt(90 * time.Second), snapshotAt(90*time.Second - ms),
 			"the snapshot was made 1ms before it was due"},
 		"snapshot too late": {good, snapshotAt(105 * time.Second), snapshotAt(105*time.Second + ms),
@@ -101,6 +113,12 @@ func TestTimeLimits(t *testing.T) {
 			expect(t, over, limits(), []string{test.want})
 		})
 	}
+}
+
+// move puts check i at start. It still takes 2 s, as every check of ran does.
+func move(r *recording.Recording, i int, start time.Time) {
+	c := &r.Manifest.Checks[i]
+	c.Start, c.End = start, start.Add(2*time.Second)
 }
 
 // moveAfter puts the after check at d, for an injection that ends there.
@@ -126,7 +144,7 @@ func severalQuiet() recording.Recording {
 	checks[0].Start, checks[0].End = at(-30*time.Second), at(0)
 	checks[1].Start, checks[1].End = at(-25*time.Second), at(-20*time.Second)
 	checks[4].End = end(2 * time.Minute)
-	checks[5].Start = end(20 * time.Second)
+	checks[5].Start, checks[5].End = end(20*time.Second), end(22*time.Second)
 	r.Manifest.Times.Snapshot, r.LastSample = end(121*time.Second), end(121*time.Second)
 	return r
 }
@@ -175,6 +193,35 @@ func TestOrderOfChecks(t *testing.T) {
 	}
 }
 
+// The PRD: a "broken" that is earlier than the injection is not scored. Here the
+// check starts after the injection, but the clock jumped back before it ended.
+func TestBrokenBeforeTheInjection(t *testing.T) {
+	r := good()
+	r.Manifest.Checks[1].End = at(-5 * time.Minute)
+	expect(t, r, limits(), []string{`the after check of fault "02" ended 5m2s before it started`})
+}
+
+// A quiet run has a check of every fault at each moment, so each early one is named.
+func TestEveryEarlyCheckIsNamed(t *testing.T) {
+	r := quiet()
+	move(&r, 4, end(-2*time.Second))
+	move(&r, 5, end(-time.Second))
+	expect(t, r, limits(), []string{`the end check of fault "02" started 2s before window_end`,
+		`the end check of fault "03" started 1s before window_end`})
+}
+
+// Without window_end there is nothing to measure the end check or the snapshot
+// from, so no time is made up. The answers at the end are still asked for.
+func TestNoWindowEnd(t *testing.T) {
+	r := good()
+	r.Manifest.Times.WindowEnd = time.Time{}
+	answered(&r, 2, proof.Works)
+	expect(t, r, limits(), []string{"window_end is missing",
+		`the end check of fault "02" says works, want broken`})
+	r.Manifest.Checks = r.Manifest.Checks[:2]
+	expect(t, r, limits(), []string{`fault "02" has no check at moment "end"`, "window_end is missing"})
+}
+
 // Mistakes planted in the times of a good run. Each must be refused, but for the
 // last two, which show how small a wrong clock goes unseen. Only the start of
 // each message is compared.
@@ -206,7 +253,7 @@ func TestPlantedTimeMistakes(t *testing.T) {
 		return append(checks(r, 0, 1), &m.Healthy, &m.InjectStart, &m.InjectEnd, &m.WindowEnd)
 	}
 	const (
-		notTheWindow = "window_end is not 1h15m0s after inject_start"
+		notTheWindow = "window_end is "
 		endLate      = "the first check at the end started 2m1s after window_end, more than 15s"
 	)
 	for name, test := range map[string]struct {
