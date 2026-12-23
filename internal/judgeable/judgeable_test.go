@@ -53,6 +53,9 @@ func TestMissingMetric(t *testing.T) {
 		{expr: `{__name__="gone"}`, missing: `{__name__="gone"}`},
 		{expr: `{__name__=~"x|gone"}`},
 		{expr: `{__name__=~"gone.*", job="j"}`, missing: `{__name__=~"gone.*",job="j"}`},
+		// Every matcher on the name counts: here the second one rules x out.
+		{expr: `{__name__=~"x|gone",__name__!="x"}`, missing: `{__name__!="x",__name__=~"x|gone"}`},
+		{expr: `{__name__=~"x|y",__name__!="x"}`},
 		{expr: `{job="j"}`},
 		{expr: `vector(1)`},
 
@@ -120,9 +123,10 @@ func TestOrNote(t *testing.T) {
 		{expr: `gone or gone2`, notes: []string{}},
 		{expr: `gone or x`, notes: []string{note + "gone"}},
 		{expr: `x or gone`, notes: []string{note + "gone"}},
-		// Each note once, in order, also from a recording rule.
-		{expr: `(x or two) / (x or one) + made + made`, records: []result.SetRule{recordingRule("made", `x or one`)},
-			notes: []string{note + "one", note + "two"}},
+		// Each note once, in order, also from a recording rule. Only the recording
+		// rule names three, so that note cannot come from anywhere else.
+		{expr: `(x or two) / (x or one) + made + made`, records: []result.SetRule{recordingRule("made", `x or three`)},
+			notes: []string{note + "one", note + "three", note + "two"}},
 	}
 	for _, test := range tests {
 		if got := check(t, test.expr, test.records...).Notes; !reflect.DeepEqual(got, test.notes) {
