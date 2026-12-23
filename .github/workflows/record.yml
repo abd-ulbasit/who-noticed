@@ -1,6 +1,6 @@
 name: record
-# Not built yet: the inputs are the ones the recorder will take, and the job fails.
-# It is here now because GitHub starts a workflow by hand only once its file is on main.
+# Records one run on each fresh runner, side by side, and gives the lines for recordings/index.tsv.
+# Started by hand. The logs are public, so nothing here may name an alert.
 on:
   workflow_dispatch:
     inputs:
@@ -29,9 +29,75 @@ permissions:
 jobs:
   record:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 240 # a full run needs about 100
+    strategy:
+      fail-fast: false # one rejected run must not stop the others
+      max-parallel: 10
+      matrix:
+        fault: ${{ fromJSON(inputs.faults) }}
     steps:
-      # A failure, so that nobody takes this run for a recording.
-      - run: |
-          echo "::error::not built yet, nothing was recorded"
-          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # Before the cluster, so that the compiler does not load the machine that is measured.
+      # A built program, because "go run" turns exit status 2 into 1.
+      - run: go build -o .tools/bin/noticed ./cmd/noticed
+      - run: make up 2>&1 | recordings/hide-alerts.sh
+        shell: bash # with pipefail
+      - name: Record
+        shell: bash
+        env:
+          FAULT: ${{ matrix.fault }}
+          TRIAL: ${{ inputs.trial }}
+          WINDOW: ${{ inputs.window }}
+          SKIP_INJECTION: ${{ inputs.skip_injection }}
+        run: |
+          args=(-fault "specs/faults/$FAULT.yaml")
+          if [[ $TRIAL == true ]]; then args+=(-trial -window "$WINDOW"); fi
+          if [[ $SKIP_INJECTION == true && $FAULT != quiet ]]; then args+=(-skip-injection); fi
+          .tools/bin/noticed record "${args[@]}" 2>&1 | recordings/hide-alerts.sh
+      # Also after a rejected run, which fails the step above: its recording is kept and listed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: recording-${{ strategy.job-index }} # the same fault can be in the list twice
+          path: |
+            .recordings/*.tar.gz
+            .recordings/*.json
+          include-hidden-files: true # .recordings is a hidden folder
+          if-no-files-found: error
+          retention-days: ${{ inputs.trial && 7 || 30 }}
+      - run: make down
+        if: always()
+  publish:
+    needs: record
+    if: ${{ !cancelled() }} # also when a run was rejected, or the good ones would be lost
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # to make the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: recording-*
+          merge-multiple: true
+          path: .recordings
+      # Checks what is about to be published, then prints it as lines of the index.
+      - run: >-
+          recordings/index-lines.sh .recordings
+          "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/recordings-$GITHUB_RUN_NUMBER"
+      - name: Release
+        if: ${{ inputs.publish && !inputs.trial && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "recordings-$GITHUB_RUN_NUMBER" --target "$GITHUB_SHA"
+          --title "Recordings of run $GITHUB_RUN_NUMBER"
+          --notes "Recorded outages and quiet runs. Rejected runs are kept too: recordings/index.tsv says which."
+          .recordings/*.tar.gz .recordings/*.json

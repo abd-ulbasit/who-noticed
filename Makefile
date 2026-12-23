@@ -1,11 +1,11 @@
 SHELL := bash
 .DEFAULT_GOAL := help
-.PHONY: help check lint text healthy facts rulesets fmt vet test up facts-live down record
+.PHONY: help check lint text healthy facts rulesets recordings fmt vet test up facts-live down record
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /\t/' | expand -t 14
 
-check: lint text healthy facts rulesets fmt vet test ## Every cheap check, no cluster needed (CI runs this)
+check: lint text healthy facts rulesets recordings fmt vet test ## Every cheap check, no cluster needed (CI runs this)
 
 lint: ## shellcheck all shell scripts
 	@scripts/get-tools.sh shellcheck
@@ -23,6 +23,9 @@ facts: ## Count the rules in the pinned chart and compare with bed/facts.txt
 
 rulesets: ## Get both rule sets and check their checksums and rule counts
 	rulesets/test.sh
+
+recordings: ## Try the scripts of the recordings on made-up runs
+	recordings/test.sh
 
 fmt: ## Fail if gofmt would change a Go file
 	@found=$$(gofmt -l $$(git ls-files --cached --others --exclude-standard "*.go")) || exit 1; \
