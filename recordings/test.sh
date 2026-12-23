@@ -56,6 +56,8 @@ refused() {
 }
 empty=$tmp/empty && mkdir "$empty"
 refused "no archive" "$empty" "FAIL: no archive in $empty"
+# download-artifact makes no folder when no run left an archive.
+refused "no folder" "$tmp/none" "FAIL: no archive in $tmp/none"
 # A good run that sorts before the one under test, and one that sorts after it, so that a check has
 # to reach every run, whatever its place.
 for folder in home mail no-bed empty-bed; do
@@ -117,13 +119,33 @@ for publish in true false; do
     done
   done
 done
-# The workflow is not run here. These two whole lines of it keep trials and branches unreleased.
-# shellcheck disable=SC2016 # the workflow holds these variables as text
-for line in '      - run: recordings/may-publish.sh "$PUBLISH" "$TRIAL" "$GITHUB_REF"' \
-  "        if: \${{ inputs.publish && !inputs.trial && github.ref == 'refs/heads/main' }}"; do
-  grep -qxF -- "$line" "$root/.github/workflows/record.yml" ||
-    { echo "FAIL: record.yml does not have the line: $line" >&2; failed=1; }
-done
+# The workflow is not run here. These pieces of it keep trials and branches unreleased, and keep the
+# good runs when one is rejected. Whole pieces: a line alone, such as that of TRIAL, is there twice.
+workflow=$(<"$root/.github/workflows/record.yml")
+# has [start of the line that must follow] <<lines that record.yml must hold, together and as they are
+has() {
+  local lines
+  lines=$(cat)
+  [[ $'\n'$workflow$'\n' == *$'\n'"$lines"$'\n'"${1-}"* ]] && return
+  printf 'FAIL: record.yml does not have these lines:\n%s\n' "$lines" >&2
+  failed=1
+}
+# The guard with the values it gets. The next step follows at once, so nothing can switch it off.
+has '      - uses: actions/setup-go@' <<'END'
+      - run: recordings/may-publish.sh "$PUBLISH" "$TRIAL" "$GITHUB_REF"
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          TRIAL: ${{ inputs.trial }}
+END
+has <<'END'
+  publish:
+    needs: record
+    if: ${{ !cancelled() }} # also when a run was rejected, or the good ones would be lost
+END
+has <<'END'
+      - name: Release
+        if: ${{ inputs.publish && !inputs.trial && github.ref == 'refs/heads/main' }}
+END
 
 ((failed == 0)) || exit 1
 ok=1

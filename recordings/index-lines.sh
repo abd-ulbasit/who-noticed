@@ -6,13 +6,16 @@
 # The last column is the bed_sha256 of the run's manifest: later runs are selected by bed with it.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-dir=$(cd "${1:?usage: index-lines.sh DIR URL}" && pwd)
+dir=${1:?usage: index-lines.sh DIR URL}
 url=${2:?usage: index-lines.sh DIR URL}
+fail() { echo "FAIL: $1" >&2; exit 1; }
+# In the workflow there is no DIR at all when no run left an archive.
+[[ -d $dir ]] || fail "no archive in $dir"
+dir=$(cd "$dir" && pwd)
 "$root/scripts/get-tools.sh" jq
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-fail() { echo "FAIL: $1" >&2; exit 1; }
 
 shopt -s nullglob
 archives=("$dir"/*.tar.gz)
