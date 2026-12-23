@@ -1,8 +1,8 @@
 // Package table puts score files into one table, as Markdown or as
 // tab-separated lines. It exists so that rule sets and outages can be read side
-// by side. It decides nothing: a verdict is printed as the score file has it. If
-// it were wrong, a reader would take a verdict or a number for something it is
-// not.
+// by side. It decides nothing: it prints the verdict of the score file, in the
+// words of the PRD. If it were wrong, a reader would take a verdict or a number
+// for something it is not.
 package table
 
 import (

@@ -10,8 +10,8 @@ import (
 // notes writes, as a list, what there is to say below the table about one row.
 func notes(line func(string, ...any), s result.Score) {
 	if pendingDiffers(s) {
-		line(`- \* would be %s if alerts that were only pending in a quiet run counted as known`,
-			s.VerdictIfPendingCounted)
+		line(`- \* would be "%s" if alerts that were only pending in a quiet run counted as known`,
+			word(s.VerdictIfPendingCounted))
 	}
 	if s.TargetChanged {
 		line("- the target was changed after the recording")
@@ -20,8 +20,7 @@ func notes(line func(string, ...any), s result.Score) {
 		line("- not scored, %s: %s", p.Kind, p.Text)
 	}
 	if s.Verdict == "unjudged" {
-		line(`- "unjudged" means cannot be judged: nothing new fired, but a rule that cannot be judged ` +
-			"matched the target or a consequence")
+		line("- nothing new fired, but a rule that cannot be judged matched the target or a consequence")
 	}
 	if alert := unjudgedMatch(s); alert != "" {
 		line("- a rule that cannot be judged matched the target or a consequence: %s", alert)

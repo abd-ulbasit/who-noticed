@@ -43,8 +43,9 @@ func unjudged(alert, rule string, why ...string) result.Unjudged {
 	return u
 }
 
-// scores is one row for each verdict, one run that is not scored and one trial.
-// The alert name with a | and a line break may not break a row.
+// scores is one row for each verdict, a second recording of one of the faults,
+// one run that is not scored and one trial. The alert name with a | and a line
+// break may not break a row.
 func scores() []result.Score {
 	dayOld := unjudged("MadeUpDayOld", "made-up.yaml/group/1", "looks back 24h5m")
 
@@ -61,7 +62,22 @@ func scores() []result.Score {
 	misleading := made("92", "set-a", "92-run", "misleading")
 	misleading.EarnedBy, misleading.Compared = earned("MadeUp|Odd\nName", "unset", 300), 2
 	misleading.TargetChanged = true
-	misleading.New = []result.NewAlert{fresh("MadeUp|Odd\nName", "unset", 300), fresh("MadeUpLater", "warning", 420)}
+	misleading.New = []result.NewAlert{fresh("MadeUp|Odd\nName", "unset", 300), fresh("MadeUpLater", "critical", 420)}
+	// Its "any critical" alert is not the one that earned the verdict.
+	misleading.AnyCriticalSeconds = &misleading.New[1].Seconds
+	misleading.UnjudgedMatch = earned("MadeUpDayOld", "warning", 360)
+	misleading.CannotBeJudged = []result.Unjudged{dayOld}
+
+	// Both sets on a second recording of fault 91.
+	again := made("91", "set-a", "91-run-2", "named")
+	again.EarnedBy, again.Compared = earned("MadeUpGone", "critical", 600), 4
+	again.AnyCriticalSeconds = &again.EarnedBy.Seconds
+
+	againOther := made("91", "set-b", "91-run-2", "symptom")
+	againOther.EarnedBy, againOther.Compared = earned("MadeUpStuck", "warning", 660), 4
+	againOther.VerdictIfPendingCounted = "unjudged"
+	againOther.UnjudgedMatch = earned("MadeUpDayOld", "warning", 360)
+	againOther.CannotBeJudged = []result.Unjudged{dayOld}
 
 	cannot := made("92", "set-b", "92-run", "unjudged")
 	cannot.EarnedBy, cannot.Compared = earned("MadeUpDayOld", "warning", 360), 2
@@ -82,7 +98,7 @@ func scores() []result.Score {
 	trial := made("91", "set-a", "91-trial", "")
 	trial.Scored, trial.Problems = false, []result.Reason{{Kind: "proof", Text: "trial run: never scored"}}
 
-	return []result.Score{named, symptom, misleading, cannot, silent, refused, trial}
+	return []result.Score{named, symptom, again, againOther, misleading, cannot, silent, refused, trial}
 }
 
 // write puts a score where noticed score would.
@@ -195,6 +211,15 @@ func TestReadRefusesAndNamesTheFile(t *testing.T) {
 		}},
 		"cannot be read": {"92-run/set-a.score.json", func(t *testing.T, runs string) {
 			put(t, filepath.Join(runs, "92-run", "set-a.score.json", "inside"), "a folder, not a file")
+		}},
+		"a run folder that cannot be read": {"92-run", func(t *testing.T, runs string) {
+			folder := filepath.Join(runs, "92-run")
+			write(t, runs, "92-run", "set-a", made("92", "set-a", "92-run", "silent"))
+			if err := os.Chmod(folder, 0); err != nil {
+				t.Fatal(err)
+			}
+			// So that the temporary folder can be removed.
+			t.Cleanup(func() { _ = os.Chmod(folder, 0o755) })
 		}},
 		"a link that leads nowhere": {"92-run", func(t *testing.T, runs string) {
 			if err := os.Symlink("nowhere", filepath.Join(runs, "92-run")); err != nil {

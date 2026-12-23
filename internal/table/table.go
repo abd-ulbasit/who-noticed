@@ -57,11 +57,11 @@ func (t Table) TSV() string {
 		}
 		out.WriteString(strings.Join(cells, "\t") + "\n")
 	}
-	row(append(slices.Clone(header), "if pending counted", "unjudged match"))
+	row(append(slices.Clone(header), "if pending counted", "match that cannot be judged"))
 	for _, s := range t.sorted() {
 		pending := "-"
 		if pendingDiffers(s) {
-			pending = s.VerdictIfPendingCounted
+			pending = word(s.VerdictIfPendingCounted)
 		}
 		row(append(cells(s), pending, cmp.Or(unjudgedMatch(s), "-")))
 	}
@@ -76,12 +76,13 @@ func (t Table) sorted() []result.Score {
 	})
 }
 
-// cells is one row, under header. "-" means that there is nothing to say: a run
-// that is not scored has no number that could be taken for zero or none.
+// cells is one row, under header. "-" means that there is nothing to say. The
+// verdict columns of a run that is not scored have it, so that nothing there can
+// be taken for zero or none. "compared" is always the count, also when it is 0.
 func cells(s result.Score) []string {
 	verdict, critical, unjudged := "not scored", "-", "-"
 	if s.Scored {
-		verdict, critical, unjudged = s.Verdict, "none", strconv.Itoa(len(s.CannotBeJudged))
+		verdict, critical, unjudged = word(s.Verdict), "none", strconv.Itoa(len(s.CannotBeJudged))
 		if pendingDiffers(s) {
 			verdict += "*"
 		}
@@ -104,6 +105,18 @@ func cells(s result.Score) []string {
 		compared += fmt.Sprintf(" (pending differences: %d)", s.PendingDifferences)
 	}
 	return []string{s.Fault, s.Set.Name, s.Recording, verdict, alert, severity, after, critical, compared, unjudged}
+}
+
+// word is a verdict in the words of the PRD. A score file has a shorter form of
+// two of them.
+func word(verdict string) string {
+	switch verdict {
+	case "named":
+		return "named it"
+	case "unjudged":
+		return "cannot be judged"
+	}
+	return verdict
 }
 
 // minutes are whole and rounded down.
