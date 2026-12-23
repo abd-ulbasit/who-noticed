@@ -15,10 +15,12 @@ expect() {
   [[ $got == "$want" ]] || fail "$name: got \"$got\", want \"$want\""
 }
 
-go="fmt fuzz test text vet"
-deciding="fmt fuzz mutate test text vet"
+go="affected fmt fuzz test text vet"
+deciding="affected fmt fuzz mutate test text vet"
 expect "a page" text docs/PRD.md
 expect "the definitions, which no program reads" text specs/README.md
+expect "a page among the fault files, which tests read whole" check specs/faults/README.md
+expect "a page among the repeat cases, which tests read whole" check specs/repeats/README.md
 expect "a Go file" "$go" cmd/noticed/main.go
 expect "a Go file of a package that decides" "$deciding" internal/agree/match.go
 expect "a page and a Go file" "$go" README.md internal/prom/client.go
@@ -34,12 +36,21 @@ expect "a file nobody knows, first in the list" check strange README.md
 expect "a file nobody knows, last in the list" check README.md strange
 expect "no path at all" check
 
+# git ends every line. A last path without a line break must still not be dropped.
+got=$(printf 'README.md\nstrange' | scripts/affected.sh | paste -sd ' ' -)
+[[ $got == check ]] || fail "a last path without a line break: got \"$got\", want \"check\""
+
 # has <targets> <target>
 has() { [[ " $1 " == *" $2 "* ]]; }
 
 # A change in a package that decides, or in one that it or its tests import, can change its mutants.
 deciding_packages=$(sed -n 's/^DECIDING := //p' Makefile)
 [[ -n $deciding_packages ]] || fail "no DECIDING in the Makefile"
+# A package that decides and is left out of DECIDING loses its mutation tests without a word. So
+# taking one out needs a change here too.
+for package in internal/proof internal/judgeable internal/agree internal/score; do
+  has "$deciding_packages" "$package" || fail "$package decides, but DECIDING does not list it"
+done
 module=$(go list -m)
 # shellcheck disable=SC2046,SC2086 # one word for each package
 imported=$(go list -deps -test $(printf './%s ' $deciding_packages) | sed -n "s|^$module/\(internal/[a-z]*\)\$|\1|p" | sort -u)
