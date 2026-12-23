@@ -4,6 +4,9 @@
 // verdict could lose its test and nobody would notice.
 //
 // Usage, from the root of the repository: go run ./scripts/mutate PACKAGE...
+// The list below is checked against the packages given, so give every package
+// that has a line in it, as `make mutate` does. A line of another package fails
+// the run: it could be a misspelt one that allows nothing and stays for ever.
 //
 // A change that no test can catch is listed in scripts/mutants-allowed.txt as
 // "package file:function line becomes line | reason". One line allows one.
@@ -104,6 +107,9 @@ func report(out io.Writer, mutants []mutant, outcomes []outcome, allowed map[str
 	}
 	fmt.Fprintf(out, "%d mutants: %d killed, %d survived (%d allowed), %d did not compile\n",
 		len(mutants), count[killed], count[survived], count[survived]-unwanted, count[notCompiled])
+	if none := len(mutants) - count[killed] - count[survived] - count[notCompiled]; none != 0 {
+		return fmt.Errorf("%d mutants without an outcome: they were not tried", none)
+	}
 	if unwanted+unused > 0 {
 		return fmt.Errorf("%d not allowed survivors, %d lines of the list without one", unwanted, unused)
 	}

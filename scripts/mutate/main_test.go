@@ -24,6 +24,10 @@ func f(a, b int, x, y bool) (n int) {
 		b--
 		n -= b + a
 	}
+	switch {
+	case a > b:
+		a++
+	}
 	y = true && false
 	return
 }
@@ -51,6 +55,8 @@ func f(a, b int, x, y bool) (n int) {
 		"b++",
 		"n += b + a",
 		"n -= b - a",
+		"case a >= b:",
+		"a--",
 		"y = true || false",
 		"y = false && false",
 		"y = true && true",
@@ -101,12 +107,18 @@ func b(x bool) (n int) {
 func module(t *testing.T, code, test, allowed string) string {
 	t.Helper()
 	root := t.TempDir()
-	for name, text := range map[string]string{
+	write(t, root, map[string]string{
 		"go.mod":                      "module toy\n\ngo 1.26\n",
 		"p/p.go":                      "package p\n\n" + code,
 		"p/p_test.go":                 "package p\n\nimport \"testing\"\n\n" + test,
 		"scripts/mutants-allowed.txt": allowed,
-	} {
+	})
+	return root
+}
+
+func write(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, text := range files {
 		path := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -115,7 +127,6 @@ func module(t *testing.T, code, test, allowed string) string {
 			t.Fatal(err)
 		}
 	}
-	return root
 }
 
 const (
@@ -142,6 +153,7 @@ func TestRun(t *testing.T) {
 		"an assertion removed":     {adult, testOf(at17), "", "survived: " + survivor, "1 not allowed"},
 		"allowed, with a reason":   {adult, testOf(at17), "# why\n\n" + survivor + " | a reason\n", "1 survived (1 allowed)", ""},
 		"one line, one survivor":   {adult, testOf(at18 + at17), survivor + " | a reason\n", "no such survivor: " + survivor, "1 lines of the list"},
+		"a package not given":      {adult, testOf(at18 + at17), "q q.go:F a becomes b | a reason\n", "no such survivor: q q.go", "1 lines of the list"},
 		"allowed without a reason": {adult, testOf(at17), survivor + " | \n", "", "want \"mutant | reason\""},
 		"never ends":               {count, countTest, "", "3 mutants: 3 killed", ""},
 		"does not compile":         {join, joinTest, "", "0 killed, 0 survived (0 allowed), 1 did not compile", ""},
@@ -175,6 +187,49 @@ func TestRunNeedsAPackage(t *testing.T) {
 		if err := run(root, packages, 5*time.Second, &strings.Builder{}); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// A mutant that is left out fails nothing, so the total must hold every file of
+// every package.
+func TestRunTakesEveryFile(t *testing.T) {
+	root := module(t, adult, testOf(at18+at17), "")
+	header := "import \"testing\"\n\n"
+	write(t, root, map[string]string{
+		"p/second.go":      "package p\n\nfunc Not(x bool) bool { return !x }\n",
+		"p/second_test.go": "package p\n\n" + header + "func TestNot(t *testing.T) {\n\tif Not(true) {\n\t\tt.Error()\n\t}\n}\n",
+		"q/q.go":           "package q\n\nfunc Sum(a, b int) int { return a + b }\n",
+		"q/q_test.go":      "package q\n\n" + header + testOf("\tif Sum(2, 1) != 3 {\n\t\tt.Error()\n\t}\n"),
+	})
+	var out strings.Builder
+	if err := run(root, []string{"p", "q"}, 5*time.Second, &out); err != nil {
+		t.Error(err)
+	}
+	if !strings.Contains(out.String(), "3 mutants: 3 killed") {
+		t.Errorf("printed %q, want 3 mutants, all killed", out.String())
+	}
+}
+
+// A go that cannot try a mutant must stop the run: nothing was checked.
+func TestRunStopsWhenGoFails(t *testing.T) {
+	root := module(t, adult, testOf(at18+at17), "")
+	bin := t.TempDir()
+	// Only the runs with a mutant have -overlay.
+	script := "#!/bin/sh\ncase \"$*\" in *-overlay=*) echo 'write: no space left on device'; exit 1 ;; esac\n"
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	err := run(root, []string{"p"}, 5*time.Second, &strings.Builder{})
+	if err == nil || !strings.Contains(err.Error(), "no space left on device") {
+		t.Errorf("error %v, want the one of go", err)
+	}
+}
+
+func TestReportNeedsAnOutcome(t *testing.T) {
+	err := report(&strings.Builder{}, []mutant{{}, {}}, []outcome{killed, 0}, map[string]int{})
+	if err == nil || !strings.Contains(err.Error(), "1 mutants without an outcome") {
+		t.Errorf("error %v, want one for the mutant without an outcome", err)
 	}
 }
 
