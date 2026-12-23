@@ -1,0 +1,22 @@
+# The numbers of the judge. What they mean is in README.md, next to this file.
+# Changing one gets a pull request of its own, then every recording is scored again.
+format: 1
+window: 75m            # counted from the start of the injection
+warmup: 10m            # at least this long healthy before the injection
+clock_within: 15s      # longest gap between two times that should follow each other at once
+after_window: 90s      # recorded after the window, so that an alert at its very end can be compared. More than agree_within
+agree_within: 60s      # live and replayed alerts may start and end this far apart
+look_back: 24h         # a rule that looks back this far or further cannot be judged
+quiet_runs: 3
+
+# A run over one of these is discarded. Picked from recordings made on one Mac.
+# They may be corrected once, after the trial runs on GitHub and before the first scored run.
+overload:
+  missed_evaluations: 0      # more rule evaluations missed than this
+  self_scrape_gap: 75s       # Prometheus scrapes itself every 30s. A longer gap means two in a row were missed
+  cpu_waiting_5m: 0.5        # over any 5 minutes, the share of time in which some task waited for a CPU
+  etcd_commit_5m: 250ms      # over any 5 minutes, the time that 99% of etcd's commits stay under
+
+# Metrics that a program shows only after something has failed, so an absent one proves nothing.
+# A rule that reads one can be judged. Each entry: {name: ..., source: link to the code}
+on_failure_metrics: []

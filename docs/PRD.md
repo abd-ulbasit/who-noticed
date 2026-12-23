@@ -57,12 +57,14 @@ them. Two of our 18 faults repeat BlindSpot's on purpose, to check that we agree
 ## Words with a fixed meaning
 
 These are settled **before** any scored run. Changing one later means scoring every recording again, which takes minutes.
+The details are in [specs/README.md](../specs/README.md), and every number in [specs/limits.yaml](../specs/limits.yaml).
 
 - **Fault:** one change that breaks something. One fault per fresh cluster. Its file gives the exact command.
 - **Took effect:** a check that shows the harm a user would see, not the setting we just changed. It runs right after the injection and again at the end of the window. Both answers go into the recording with their times. If either says "not broken", or the first is earlier than the injection, the run is not scored.
 - **Target:** written in the fault file before the run, as exact label matches. For the scheduler: `{job="kube-scheduler"}`, or `{namespace="kube-system", pod=~"kube-scheduler-.*"}`, or `{alertname="KubeSchedulerDown"}`.
 - **Consequences:** other things we expect to break because of it, written the same way.
-- **New alert:** it was not pending or firing at injection, and no quiet run has an alert with the same name, namespace and job. Alerts of severity `info` or `none` are ignored.
+- **New alert:** it was not pending or firing at injection, and in no quiet run did an alert with the same name, namespace and job fire in the window. Alerts of severity `info` or `none` are ignored. So are alerts about objects that the check itself created: their names start with `proof-`.
+- **Quiet run:** the same run with no fault. It counts only for recordings of the same test bed, and only if it ran the same check. When the bed or a check changes, three new ones are recorded.
 - **Window:** 75 minutes after injection.
 
 **Verdict for each rule set on each outage.** A program decides it from alert labels. Nobody's opinion is involved.
@@ -73,10 +75,13 @@ These are settled **before** any scored run. Changing one later means scoring ev
 | **Symptom** | None matches the target, but one matches a consequence |
 | **Misleading** | New alerts fired, but match neither |
 | **Silent** | Nothing new fired in the window |
+| **Cannot be judged** | A rule that looks back a day or more fired on the target or a consequence, and no other alert gave an equal or better verdict |
 
 Severity and minutes are those of the alert that earned the verdict. "Any critical alert" is a separate column. If a rule
 needs a metric the recording does not have, or looks back over a day or more, `noticed` lists it as **cannot be
-judged** instead of counting it as silent.
+judged** instead of counting it as silent. A rule that needs a missing metric but fired anyway is judged like any other.
+"Silent" is always shown with the number of rules that could not be judged. If a verdict would change when alerts that
+were only pending in a quiet run also counted as known, the table marks it.
 
 This is about alerts **firing**. Whether the message then reaches a person is a different question, and BlindSpot has
 answered it well.
@@ -135,7 +140,7 @@ This is a measuring project, so the risk is a wrong measurement, not a crash. Th
 questions are "did it fire" and "when", and running it answers them better than a proof would. What we use instead:
 
 - **Two routes to the same answer:** live and replayed alerts must agree on every run.
-- **Mistakes on purpose:** a fault that is not injected, a wrong target, and a shifted injection time must each be caught.
+- **Mistakes on purpose:** a fault that is not injected, a wrong target, and a shifted injection time must each be caught. A clock that is wrong by more than 15 seconds is caught. A smaller error is not, so the table shows whole minutes.
 - **Someone else's numbers:** two faults are shared with BlindSpot.
 - **No quiet repeats:** a run is repeated only if the machine was overloaded, by a limit written down beforehand, and decided without looking at the alerts. Discarded runs are kept and listed.
 
@@ -166,7 +171,7 @@ database, or paid monitoring products.
 | The comparison is dull | If both sets get the same verdict on all six outages of milestone 2, publish the recordings and stop |
 | A comparison can be unfair: a rule set may expect other labels or exporters | Use each set as shipped, list every rule that cannot be judged, and send its authors the table before it is public |
 | A young cluster can fool rules that look back a day. In the spike, one such rule in the second set fired while nothing was wrong | Those rules are "cannot be judged" |
-| Time: 18 faults twice plus three quiet runs, at about 95 minutes each, is about 62 hours | Run side by side on GitHub's free runners for public repositories |
+| Time: 18 faults twice plus three quiet runs in each of milestones 1 to 3, at about 95 minutes each, is about 71 hours | Run side by side on GitHub's free runners for public repositories |
 | kind is not a real cluster | Say so beside the table. No claim about managed clusters |
 
 ## Decisions
