@@ -20,16 +20,18 @@ type Group struct {
 	File     string  `json:"file"`
 	Name     string  `json:"name"`
 	Interval float64 `json:"interval"` // seconds
+	Limit    int     `json:"limit"`    // of alerts or series that one rule may give, 0: none
 	Rules    []Rule  `json:"rules"`
 }
 
 // Rule is one rule of a group.
 type Rule struct {
-	Kind     string            `json:"type"` // alerting or recording
-	Name     string            `json:"name"`
-	Query    string            `json:"query"`
-	Duration float64           `json:"duration"` // seconds before an alert fires
-	Labels   map[string]string `json:"labels"`
+	Kind          string            `json:"type"` // alerting or recording
+	Name          string            `json:"name"`
+	Query         string            `json:"query"`
+	Duration      float64           `json:"duration"`      // seconds before an alert fires
+	KeepFiringFor float64           `json:"keepFiringFor"` // seconds it fires on after its expression stops
+	Labels        map[string]string `json:"labels"`
 }
 
 // ReadRules reads a whole reply of /api/v1/rules. The replay hides what these
