@@ -1,0 +1,4 @@
+deployment.apps/proof-179804908530625 created
+deployment.apps/proof-179804908530625 condition met
+deployment.apps "proof-179804908530625" deleted from shop namespace
+pod/proof-179804908530625-67bc64df6c-m4fx5 condition met

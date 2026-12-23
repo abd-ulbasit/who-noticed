@@ -16,10 +16,16 @@ import (
 	"time"
 )
 
-// ran reads a file of that run, trimmed as the output of a script is.
+// ran reads a file of that run.
 func ran(t *testing.T, name string) string {
 	t.Helper()
-	text, err := os.ReadFile("testdata/fault02/" + name)
+	return ranOf(t, "02", name)
+}
+
+// ranOf reads a file of a run of this fault, trimmed as the output of a script is.
+func ranOf(t *testing.T, id, name string) string {
+	t.Helper()
+	text, err := os.ReadFile("testdata/fault" + id + "/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,14 +41,19 @@ func faultFiles(t *testing.T) []Fault {
 	return faults
 }
 
-func fault02(t *testing.T) Fault {
+func theFault(t *testing.T, id string) Fault {
 	t.Helper()
 	faults := faultFiles(t)
-	i := slices.IndexFunc(faults, func(f Fault) bool { return f.ID == "02" })
+	i := slices.IndexFunc(faults, func(f Fault) bool { return f.ID == id })
 	if i < 0 {
-		t.Fatal("specs/faults has no fault 02")
+		t.Fatalf("specs/faults has no fault %s", id)
 	}
 	return faults[i]
+}
+
+func fault02(t *testing.T) Fault {
+	t.Helper()
+	return theFault(t, "02")
 }
 
 func TestFaultFilesAreThese(t *testing.T) {
@@ -50,7 +61,7 @@ func TestFaultFilesAreThese(t *testing.T) {
 	for _, f := range faultFiles(t) {
 		ids = append(ids, f.ID)
 	}
-	if want := []string{"02", quietID}; !slices.Equal(ids, want) {
+	if want := []string{"01", "02", "03", "06", "09", "10", quietID}; !slices.Equal(ids, want) {
 		t.Errorf("specs/faults holds %q, want %q", ids, want)
 	}
 }

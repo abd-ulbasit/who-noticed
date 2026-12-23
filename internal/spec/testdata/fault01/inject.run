@@ -1,0 +1,1 @@
+docker exec "$CONTROL_PLANE" mv /etc/kubernetes/manifests/kube-scheduler.yaml /etc/kubernetes/kube-scheduler.yaml

@@ -1,0 +1,2 @@
+error: failed to create configmap: configmaps "proof-17980492769156" is forbidden: unable to create new content in namespace parked because it is being terminated
+namespace/parked condition met

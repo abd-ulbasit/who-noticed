@@ -1,0 +1,25 @@
+# Fault 10 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault10. A change to either needs a new run.
+format: 1
+id: "10"
+name: Service that selects no Pods
+breaks: A Service looks for a label that no Pod has. The app runs, and nobody can reach it through that Service.
+inject:
+  within: 1m
+  run: |
+    kubectl --namespace shop patch service web --patch='{"spec": {"selector": {"app": "wbe"}}}'
+check:
+  asks: Does the app answer through its Service?
+  within: 3m
+  # curl ends with 7 when it is refused. "witness" is another Service for the same Pod, and must still answer.
+  run: |
+    for service in web witness; do
+      kubectl --namespace shop exec deployment/client -- curl -s -f -m 5 -o /dev/null "http://$service/"
+      echo "$service: $?"
+    done
+  works: '^web: 0\nwitness: 0$'
+  broken: '\nweb: 7\nwitness: 0$'
+target:
+  - '{namespace="shop", service="web"}'
+  - '{namespace="shop", endpoint="web"}'
+  - '{namespace="shop", endpointslice=~"web-.*"}'

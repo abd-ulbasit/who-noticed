@@ -1,0 +1,4 @@
+name=proof-$(date +%s)$RANDOM
+kubectl --namespace parked create configmap "$name" ||
+  kubectl wait namespace/parked --for=delete --timeout=30s
+kubectl --namespace parked delete configmap "$name" --ignore-not-found

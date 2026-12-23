@@ -1,0 +1,4 @@
+NAME                        CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+who-noticed-control-plane   148m         3%       934Mi           5%          
+who-noticed-worker          85m          2%       225Mi           1%          
+who-noticed-worker2         77m          1%       1035Mi          6%

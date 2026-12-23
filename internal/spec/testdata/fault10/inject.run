@@ -1,0 +1,1 @@
+kubectl --namespace shop patch service web --patch='{"spec": {"selector": {"app": "wbe"}}}'
