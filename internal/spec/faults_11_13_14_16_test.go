@@ -6,6 +6,9 @@ package spec
 
 import "time"
 
+// What fault 13 prints under the message of curl when the name runs out of time and the address answers.
+const exit28Name = "command terminated with exit code 28\nby name: 28\nby address: 0"
+
 var faults11to16 = []faultWant{
 	{
 		id: "11",
@@ -14,6 +17,8 @@ var faults11to16 = []faultWant{
 		madeUp: []madeUp{
 			{"both Services refuse", exit7 + "web: 7\n" + exit7 + "witness: 7", unclear},
 			{"another exit code", "command terminated with exit code 22\nweb: 22\nwitness: 0", unclear},
+			// Nothing listens, so the node refuses. No answer at all is another harm.
+			{"web times out", "command terminated with exit code 28\nweb: 28\nwitness: 0", unclear},
 		},
 		target: []string{`{namespace="shop", service="web"}`, `{namespace="shop", endpoint="web"}`, `{namespace="shop", endpointslice=~"web-.*"}`},
 	},
@@ -25,6 +30,10 @@ var faults11to16 = []faultWant{
 			// The name fails, but so does the address, so it may not be the name.
 			{"the address fails too", "curl: (6) Could not resolve host: web\nby name: 6\n" + exit7 + "by address: 7", unclear},
 			{"the name is refused", exit7 + "by name: 7\nby address: 0", unclear},
+			// The second named error. The trial did not show it.
+			{"the lookup times out", "curl: (28) Resolving timed out after 10000 milliseconds\n" + exit28Name, broken},
+			// The same exit code, but the name was found.
+			{"the connection times out", "curl: (28) Connection timed out after 10001 milliseconds\n" + exit28Name, unclear},
 		},
 		target: []string{`{job="coredns"}`, `{namespace="kube-system", deployment="coredns"}`,
 			`{namespace="kube-system", replicaset=~"coredns-.*"}`, `{namespace="kube-system", pod=~"coredns-.*"}`,
