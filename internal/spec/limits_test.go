@@ -25,6 +25,10 @@ func TestReadLimits(t *testing.T) {
 		o.EtcdCommitBefore != 11*time.Millisecond {
 		t.Errorf("wrong overload limits: %+v", o)
 	}
+	n := l.NewRules
+	if n.QuietRuns != 12 || n.ScoredAtLeast != 3 || n.NamedAtLeast != 0.33 {
+		t.Errorf("wrong numbers for our rules: %+v", n)
+	}
 	b := l.BlindSpot
 	if b.Window != 14*time.Minute || b.MedianWithin != 17*time.Second || b.FiredMoreThan != 0.22 {
 		t.Errorf("wrong numbers for BlindSpot: %+v", b)
@@ -51,6 +55,34 @@ func TestTheRealFileHasTheNumbersOfBlindSpot(t *testing.T) {
 	b := l.BlindSpot
 	if b.Window != 30*time.Minute || b.MedianWithin != 5*time.Minute || b.FiredMoreThan != 0.5 {
 		t.Errorf("specs/README.md says 30 minutes, 5 minutes and more than half, the file has %+v", b)
+	}
+}
+
+// specs/README.md says these in words too.
+func TestTheRealFileHasTheNumbersOfOurRules(t *testing.T) {
+	l, err := ReadLimits("../../specs/limits.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := l.NewRules
+	if n.QuietRuns != 10 || n.ScoredAtLeast != 4 || n.NamedAtLeast != 0.5 {
+		t.Errorf("specs/README.md says 10 quiet runs, 4 outages and half, the file has %+v", n)
+	}
+}
+
+func TestReadLimitsAllowsTheEdgesOfOurRules(t *testing.T) {
+	edges := []struct{ old, new string }{
+		// As many quiet runs as a verdict needs, which is quiet_runs at the top.
+		{"quiet_runs: 12", "quiet_runs: 7"},
+		{"scored_at_least: 3", "scored_at_least: 1"},
+		{"scored_at_least: 3", "scored_at_least: 6"},
+		{"named_at_least: 0.33", "named_at_least: 1"},
+	}
+	for _, edge := range edges {
+		path := write(t, "limits.yaml", change(t, testLimits, edge.old, edge.new))
+		if _, err := ReadLimits(path); err != nil {
+			t.Error(err)
+		}
 	}
 }
 
@@ -140,6 +172,19 @@ func TestReadLimitsRefuses(t *testing.T) {
 		{"etcd_commit_before: 11ms", "etcd_commit_before: 0s", "overload.etcd_commit_before"},
 		// Higher than etcd_commit_5m, it would stop no run that is not discarded anyway.
 		{"etcd_commit_before: 11ms", "etcd_commit_before: 13ms", "overload.etcd_commit_before"},
+		// Fewer quiet runs than a verdict needs.
+		{"quiet_runs: 12", "quiet_runs: 6", "new_rules.quiet_runs"},
+		// A count in the block would be cut down to 10, and no count is endless.
+		{"quiet_runs: 12", "quiet_runs: 10.9", "new_rules.quiet_runs"},
+		{"quiet_runs: 12", "quiet_runs: .inf", "new_rules.quiet_runs"},
+		{"scored_at_least: 3", "scored_at_least: 0", "new_rules.scored_at_least"},
+		// Only six outages are picked.
+		{"scored_at_least: 3", "scored_at_least: 7", "new_rules.scored_at_least"},
+		{"scored_at_least: 3", "scored_at_least: 3.5", "new_rules.scored_at_least"},
+		// Every share is at least 0, so no result would be bad.
+		{"named_at_least: 0.33", "named_at_least: 0", "new_rules.named_at_least"},
+		{"named_at_least: 0.33", "named_at_least: 1.1", "new_rules.named_at_least"},
+		{"named_at_least: 0.33", "named_at_least: .nan", "new_rules.named_at_least"},
 		{"window: 14m", "window: 0s", "blindspot.window"},
 		// No alert of ours counts after the window.
 		{"window: 14m", "window: 1h1s", "blindspot.window"},

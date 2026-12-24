@@ -22,6 +22,12 @@ overload:
   etcd_commit_before: 50ms   # the same over the last 5 minutes before the injection. Over it, the run stops and nothing is broken.
                              # Added for milestone 3. Picked from the machine data of earlier full runs, scored or discarded. No alert was looked at
 
+# Milestone 4, "Rules of our own" in README.md. Fixed before the outages were picked and before the rules were written.
+new_rules:
+  quiet_runs: 10             # this many quiet runs have to count. Not below quiet_runs, at the top
+  scored_at_least: 4         # with fewer of the six outages scored, nothing is said about finding outages
+  named_at_least: 0.5        # our rules name at least this share of what both other sets missed, or it is a bad result
+
 # The comparison with BlindSpot on faults 7 and 17, "Do we agree with BlindSpot?" in README.md.
 blindspot:
   window: 30m                # an alert of ours counts up to this long after the injection. Not above window, at the top

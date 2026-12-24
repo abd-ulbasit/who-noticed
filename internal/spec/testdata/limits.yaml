@@ -14,6 +14,10 @@ overload:
   cpu_waiting_5m: 0.11
   etcd_commit_5m: 12ms
   etcd_commit_before: 11ms
+new_rules:
+  quiet_runs: 12
+  scored_at_least: 3
+  named_at_least: 0.33
 blindspot:
   window: 14m
   median_within: 17s
