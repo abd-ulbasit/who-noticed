@@ -270,6 +270,19 @@ func TestScoreSaysWhatItWasMadeFrom(t *testing.T) {
 	equal(t, "compared", fmt.Sprint(got.Compared, got.PendingDifferences), "4 2")
 }
 
+// Minutes are the replay's, also for the set that ran live: how far its live
+// firings were from the replayed ones moves none of them.
+func TestMinutesAreTheReplays(t *testing.T) {
+	for _, apart := range []float64{0, 30} {
+		in := input(t, "silent")
+		add(&in.Run, "a", labels("alertname=A job=scheduler severity=critical"), "6m firing")
+		in.Run.Agreement.LargestSeconds = apart
+		got := score.Score(in)
+		equal(t, fmt.Sprint("live ", apart, " s apart"),
+			fmt.Sprint(got.EarnedBy.Seconds, got.New[0].Seconds, *got.AnyCriticalSeconds), "360 360 360")
+	}
+}
+
 func TestRulesThatCannotBeJudged(t *testing.T) {
 	missing := []result.Reason{{Kind: "missing_metric", Text: "no metric m"}}
 	in := input(t, "silent")
