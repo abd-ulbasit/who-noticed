@@ -4,10 +4,11 @@ Break a small Kubernetes cluster on purpose and record each outage. Then replay 
 recordings, and say for each outage whether an alert named the thing that broke, showed only a symptom,
 misled, or stayed silent, and after how many minutes.
 
-**Status: being built.** Milestone 1 is done: fault 2 (scheduler crash-looping) and four quiet runs are recorded,
-released and scored ([how it was closed](docs/milestones/1.md#how-it-was-closed)). Milestone 2, six outages, is being
-recorded. No results of these recordings are printed here yet. The plan is in [docs/PRD.md](docs/PRD.md); its
-[early observations](docs/PRD.md#why-it-is-worth-doing) are marked there as not a result.
+**Status: being built.** Milestone 1 is done: fault 2 (scheduler crash-looping) and four quiet runs are recorded and
+released, and fault 2 is scored with both rule sets ([how it was closed](docs/milestones/1.md#how-it-was-closed)).
+Milestone 2, six outages, is being recorded. No results of these recordings are printed here yet. The plan is in
+[docs/PRD.md](docs/PRD.md); its [early observations](docs/PRD.md#why-it-is-worth-doing) are marked there as not a
+result.
 
 All code in this repository is written and reviewed by Claude, an AI model. The owner decides what is built and
 keeps a notebook of predictions and explanations.
