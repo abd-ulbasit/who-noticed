@@ -47,6 +47,8 @@ var faults12and17 = []faultWant{
 			// The Pod refuses as well, so the app itself is gone.
 			{"the Pod refuses too", serviceRefused + "straight to its Pod: 7", unclear},
 			{"the Service times out", "through the Service: 28\nstraight to its Pod: 0", unclear},
+			// curl ends with 22 on an HTTP error: something answered through the Service, so it was not refused.
+			{"another exit code", "through the Service: 22\nstraight to its Pod: 0", unclear},
 			{"only the Pod fails", "through the Service: 0\nstraight to its Pod: 7", unclear},
 		},
 		target: []string{`{node="who-noticed-worker"}`,
@@ -55,7 +57,8 @@ var faults12and17 = []faultWant{
 		consequences: []string{`{namespace="shop"}`, `{namespace="stock"}`,
 			`{namespace="kube-system", deployment="metrics-server"}`,
 			`{namespace="kube-system", replicaset=~"metrics-server-.*"}`, `{namespace="kube-system", pod=~"metrics-server-.*"}`,
-			`{name="v1beta1.metrics.k8s.io"}`, `{namespace="kube-system", daemonset=~"kube-proxy|kindnet"}`,
+			`{name="v1beta1.metrics.k8s.io"}`, `{alertname="KubeAPIErrorBudgetBurn"}`,
+			`{alertname="KubernetesApiServerErrors"}`, `{namespace="kube-system", daemonset=~"kube-proxy|kindnet"}`,
 			`{namespace="kube-system", pod=~"(kube-proxy|kindnet)-.*"}`,
 			`{namespace="monitoring", daemonset="kps-prometheus-node-exporter"}`,
 			`{namespace="monitoring", pod=~"kps-prometheus-node-exporter-.*", job=~"(kube-state-metrics)?"}`},

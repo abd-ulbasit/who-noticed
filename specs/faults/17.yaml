@@ -40,6 +40,11 @@ consequences:
       - '{namespace="kube-system", replicaset=~"metrics-server-.*"}'
       - '{namespace="kube-system", pod=~"metrics-server-.*"}'
       - '{name="v1beta1.metrics.k8s.io"}'
+  # By name, as in fault 6: these rules are about errors of the whole API server and keep no label of the broken part.
+  - because: The API server answers requests for metrics.k8s.io with an error.
+    match:
+      - '{alertname="KubeAPIErrorBudgetBurn"}'
+      - '{alertname="KubernetesApiServerErrors"}'
   - because: The Pods that run on every node are no longer ready on that one.
     match:
       - '{namespace="kube-system", daemonset=~"kube-proxy|kindnet"}'
