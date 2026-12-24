@@ -5,3 +5,6 @@ run	attempt	kind	why
 13	1	trial	faults 07, 08, 11, 13, 14, 15 and 18 once through the recorder, 3 minutes after the injection
 14	1	trial	faults 04, 05, 12, 16 and 17 once through the recorder, 15 minutes after the injection
 15	1	not released	a quiet run over the full window, to see the new test bed healthy before the first run that counts
+16	1	released	the first wave: the twelve new faults once each, and two quiet runs
+17	1	released	the second wave: the same twelve and two quiet runs. Fault 05 and one quiet run stopped before the injection
+18	1	released	fault 05 and one quiet run again, because both had stopped before the injection in run 17
