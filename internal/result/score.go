@@ -59,6 +59,10 @@ type NewAlert struct {
 	PendingInQuietRun bool              `json:"pending_in_quiet_run"`
 }
 
+// FiredInQuietRun begins the Why of an alert that a quiet run took out. The
+// scorer writes it, and the table counts those alerts by it.
+const FiredInQuietRun = "fired in quiet run "
+
 // LeftOut is an alert that fired in the window and does not count, and why.
 type LeftOut struct {
 	Rule    string            `json:"rule"`

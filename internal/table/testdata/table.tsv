@@ -1,9 +1,10 @@
-fault	rule set	recording	verdict	alert	severity	minutes	any critical	compared	rules not judged	if pending counted	match that cannot be judged
-91	set-a	91-run	named it	MadeUpGone	critical	11	11	4	0	-	-
-91	set-b	91-run	symptom*	MadeUpStuck	warning	12	none	4 (pending differences: 1)	1	silent	MadeUpDayOld
-91	set-a	91-run-2	named it	MadeUpGone	critical	10	10	4	0	-	-
-91	set-b	91-run-2	symptom*	MadeUpStuck	warning	11	none	4	1	cannot be judged	MadeUpDayOld
-92	set-a	92-run	misleading (target changed)	MadeUp|Odd Name	unset	5	7	2	1	-	MadeUpDayOld
-92	set-b	92-run	cannot be judged	MadeUpDayOld	warning	6	none	2	1	-	-
-93	set-a	93-run	silent (2 rules not judged)	-	-	-	none	3	2	-	-
-93	set-b	93-run	not scored	-	-	-	-	0	-	-	-
+fault	rule set	recordings	verdict	alert	severity	minutes	any critical	compared	rules not judged	left out because of a quiet run	note	if pending counted	match that cannot be judged	bed_sha256	scored recordings	third missing
+91	set-a	91-run, 91-run-2	named it	MadeUpGone	critical	11, 10	11, 10	4	0	0	-	-	-	bed	2	no
+91	set-b	91-run, 91-run-2	symptom*	MadeUpStuck	warning	12, 11	none, none	4 (pending differences: 1), 4	1	0	-	silent, cannot be judged	MadeUpDayOld	bed	2	no
+92	set-a	92-run	misleading (target changed)	MadeUp|Odd Name	unset	5	7	2	1	0	-	-	MadeUpDayOld	bed	1	no
+92	set-b	92-run	cannot be judged	MadeUpDayOld	warning	6	none	2	1	0	-	-	-	bed	1	no
+93	set-a	93-run	silent (2 rules not judged)	-	-	-	none	3	2	1	-	-	-	bed	1	no
+93	set-b	93-run	not scored	-	-	-	-	0	-	-	-	-	-	bed	0	no
+94	set-a	94-1	named it	MadeUpGone	warning	1	none	4	0	0	another bed	-	-	older-bed	1	no
+94	set-a	94-2	named it	MadeUpGone	warning	1	none	4	0	0	the recordings disagree: alert_time	-	-	bed	2	yes
+94	set-a	94-3	named it	MadeUpGone	warning	8	none	4	0	0	the recordings disagree: alert_time	-	-	bed	2	yes

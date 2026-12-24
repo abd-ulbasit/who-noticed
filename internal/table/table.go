@@ -7,16 +7,27 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/abd-ulbasit/who-noticed/internal/result"
 )
 
-var header = []string{"fault", "rule set", "recording", "verdict", "alert", "severity", "minutes",
-	"any critical", "compared", "rules not judged"}
+var header = []string{"fault", "rule set", "recordings", "verdict", "alert", "severity", "minutes",
+	"any critical", "compared", "rules not judged", "left out because of a quiet run", "note"}
+
+// What the two columns count that a reader cannot tell from their names.
+const columnMeanings = `- any critical: minutes until the first new critical alert, whatever it is about.
+- compared: firings in the window matched between live and replay, for the rule set that ran live, without
+  Watchdog. It checks the recording, so every rule set has it.`
 
 // Markdown is the table, and below it what a row alone does not say.
-func (t Table) Markdown() string {
+// within is repeat_within of the limits: see package repeat.
+func (t Table) Markdown(within time.Duration) (string, error) {
+	rows, err := group(t.Scores, within)
+	if err != nil {
+		return "", err
+	}
 	var out strings.Builder
 	row := func(cells []string) {
 		for i := range cells {
@@ -27,29 +38,39 @@ func (t Table) Markdown() string {
 	}
 	line := func(format string, args ...any) { out.WriteString(oneLine(fmt.Sprintf(format, args...)) + "\n") }
 
-	scores := t.sorted()
 	row(slices.Clone(header))
 	line("%s|", strings.Repeat("|---", len(header)))
-	for _, s := range scores {
-		row(cells(s))
+	for _, r := range rows {
+		row(merge(header, r, cells))
 	}
 	line("")
 	line("Minutes are counted from the injection, whole and rounded down: read them as within about a minute.")
 	if t.TrialSeen {
 		line("A trial is never listed.")
 	}
-	for _, s := range scores {
+	line("A cell with several values has them in the order of the recordings.")
+	line("")
+	for _, meaning := range strings.Split(columnMeanings, "\n") {
+		out.WriteString(meaning + "\n")
+	}
+	for _, s := range sorted(t.Scores) {
 		line("")
 		line("### Fault %s, rule set %s, recording %s", s.Fault, s.Set.Name, s.Recording)
 		line("")
 		notes(line, s)
 	}
-	return out.String()
+	return out.String(), nil
 }
 
-// TSV is the same cells, and two more for what Markdown says below the table and
-// changes how a verdict reads.
-func (t Table) TSV() string {
+// TSV is the same cells, two more for what Markdown says below the table and
+// changes how a verdict reads, and three for a script: the test bed of the row,
+// and of its fault and rule set on that bed, how many recordings are scored and
+// whether a third one is missing.
+func (t Table) TSV(within time.Duration) (string, error) {
+	rows, err := group(t.Scores, within)
+	if err != nil {
+		return "", err
+	}
 	var out strings.Builder
 	row := func(cells []string) {
 		for i := range cells {
@@ -57,32 +78,37 @@ func (t Table) TSV() string {
 		}
 		out.WriteString(strings.Join(cells, "\t") + "\n")
 	}
-	row(append(slices.Clone(header), "if pending counted", "match that cannot be judged"))
-	for _, s := range t.sorted() {
-		pending := "-"
-		if pendingDiffers(s) {
-			pending = word(s.VerdictIfPendingCounted)
+	marks := []string{"if pending counted", "match that cannot be judged"}
+	row(slices.Concat(header, marks, []string{"bed_sha256", "scored recordings", "third missing"}))
+	for _, r := range rows {
+		third := "no"
+		if r.thirdMissing {
+			third = "yes"
 		}
-		row(append(cells(s), pending, cmp.Or(unjudgedMatch(s), "-")))
+		row(append(append(merge(header, r, cells), merge(marks, r, markCells)...),
+			r.scores[0].BedSHA256, strconv.Itoa(r.scored), third))
 	}
-	return out.String()
+	return out.String(), nil
 }
 
-// sorted keeps the rule sets on one recording side by side.
-func (t Table) sorted() []result.Score {
-	return slices.SortedFunc(slices.Values(t.Scores), func(a, b result.Score) int {
+// sorted keeps the rule sets on one recording side by side. The id of a recording
+// has its fault and then its time, so within a fault the oldest comes first.
+func sorted(scores []result.Score) []result.Score {
+	return slices.SortedFunc(slices.Values(scores), func(a, b result.Score) int {
 		return cmp.Or(strings.Compare(a.Fault, b.Fault), strings.Compare(a.Recording, b.Recording),
 			strings.Compare(a.Set.Name, b.Set.Name))
 	})
 }
 
-// cells is one row, under header. "-" means that there is nothing to say. The
-// verdict columns of a run that is not scored have it, so that nothing there can
-// be taken for zero or none. "compared" is always the count, also when it is 0.
+// cells is one recording, under header without the note. "-" means that there is
+// nothing to say. The verdict columns of a run that is not scored have it, so that
+// nothing there can be taken for zero or none. "compared" is always the count,
+// also when it is 0.
 func cells(s result.Score) []string {
-	verdict, critical, unjudged := "not scored", "-", "-"
+	verdict, critical, unjudged, quiet := "not scored", "-", "-", "-"
 	if s.Scored {
 		verdict, critical, unjudged = word(s.Verdict), "none", strconv.Itoa(len(s.CannotBeJudged))
+		quiet = strconv.Itoa(leftOutByQuietRuns(s))
 		if pendingDiffers(s) {
 			verdict += "*"
 		}
@@ -104,7 +130,27 @@ func cells(s result.Score) []string {
 	if s.PendingDifferences != 0 {
 		compared += fmt.Sprintf(" (pending differences: %d)", s.PendingDifferences)
 	}
-	return []string{s.Fault, s.Set.Name, s.Recording, verdict, alert, severity, after, critical, compared, unjudged}
+	return []string{s.Fault, s.Set.Name, s.Recording, verdict, alert, severity, after, critical, compared, unjudged,
+		quiet}
+}
+
+// markCells is one recording, under the two marks of the TSV.
+func markCells(s result.Score) []string {
+	pending := "-"
+	if pendingDiffers(s) {
+		pending = word(s.VerdictIfPendingCounted)
+	}
+	return []string{pending, cmp.Or(unjudgedMatch(s), "-")}
+}
+
+func leftOutByQuietRuns(s result.Score) int {
+	count := 0
+	for _, a := range s.LeftOut {
+		if strings.HasPrefix(a.Why, result.FiredInQuietRun) {
+			count++
+		}
+	}
+	return count
 }
 
 // word is a verdict in the words of the PRD. A score file has a shorter form of

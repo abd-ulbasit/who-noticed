@@ -10,25 +10,35 @@ import (
 	"github.com/abd-ulbasit/who-noticed/internal/result"
 )
 
+// The limits of the judge, from the folder that the tests run in.
+const limitsFile = "../../specs/limits.yaml"
+
 // scoreFolder is a folder of runs with one made-up score.
 func scoreFolder(t *testing.T) string {
 	t.Helper()
 	runs := t.TempDir()
-	if err := os.Mkdir(filepath.Join(runs, "made-up-run"), 0o755); err != nil {
+	writeScore(t, runs, result.Score{Recording: "made-up-run"})
+	return runs
+}
+
+// writeScore puts a score of the made-up rule set where noticed score would.
+func writeScore(t *testing.T, runs string, s result.Score) {
+	t.Helper()
+	s.Format, s.Set = 1, result.Set{Name: "made-up"}
+	s.QuietUsed, s.QuietRefused, s.Problems = []string{}, []result.Refused{}, []result.Reason{}
+	s.New, s.LeftOut = []result.NewAlert{}, []result.LeftOut{}
+	s.CannotBeJudged, s.Notes = []result.Unjudged{}, []string{}
+	if err := os.Mkdir(filepath.Join(runs, s.Recording), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	var text strings.Builder
-	err := result.WriteJSON(&text, result.Score{Format: 1, Recording: "made-up-run", Set: result.Set{Name: "made-up"},
-		QuietUsed: []string{}, QuietRefused: []result.Refused{}, Problems: []result.Reason{},
-		New: []result.NewAlert{}, LeftOut: []result.LeftOut{}, CannotBeJudged: []result.Unjudged{}, Notes: []string{}})
-	if err != nil {
+	if err := result.WriteJSON(&text, s); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(runs, "made-up-run", "made-up.score.json")
+	path := filepath.Join(runs, s.Recording, "made-up.score.json")
 	if err := os.WriteFile(path, []byte(text.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return runs
 }
 
 func TestTablePrintsTheScoresOfTheFolderGiven(t *testing.T) {
@@ -37,8 +47,8 @@ func TestTablePrintsTheScoresOfTheFolderGiven(t *testing.T) {
 		args []string
 		says string
 	}{
-		{[]string{"table", "-runs", runs}, "| made-up | made-up-run | not scored |"},
-		{[]string{"table", "-runs", runs, "-tsv"}, "made-up\tmade-up-run\tnot scored\t"},
+		{[]string{"table", "-limits", limitsFile, "-runs", runs}, "| made-up | made-up-run | not scored |"},
+		{[]string{"table", "-limits", limitsFile, "-runs", runs, "-tsv"}, "made-up\tmade-up-run\tnot scored\t"},
 	} {
 		var stdout, stderr strings.Builder
 		status := run(test.args, &stdout, &stderr)
@@ -60,6 +70,7 @@ func TestTableThatDidNothingSaysWhy(t *testing.T) {
 		says string
 	}{
 		{[]string{"-runs", runs, "extra"}, `unknown argument "extra"`},
+		{[]string{"-runs", runs, "-limits", "not-there.yaml"}, "reading limits not-there.yaml"},
 		{[]string{"-nothing"}, "flag provided but not defined"},
 	} {
 		var stdout, stderr strings.Builder
@@ -70,7 +81,34 @@ func TestTableThatDidNothingSaysWhy(t *testing.T) {
 		}
 	}
 	var stderr strings.Builder
-	if status := table([]string{"-runs", runs}, full{}, &stderr); status != 2 || !strings.Contains(stderr.String(), "disk full") {
+	if status := table([]string{"-limits", limitsFile, "-runs", runs}, full{}, &stderr); status != 2 || !strings.Contains(stderr.String(), "disk full") {
 		t.Errorf("a table that could not be written gave %d and %q", status, stderr.String())
+	}
+}
+
+// Two made-up recordings whose alerts are 400 seconds apart share a row only if
+// repeat_within of the limits file allows it.
+func TestTableTakesRepeatWithinFromTheLimits(t *testing.T) {
+	runs := t.TempDir()
+	for run, seconds := range map[string]float64{"made-up-1": 100, "made-up-2": 500} {
+		writeScore(t, runs, result.Score{Recording: run, Scored: true, Verdict: "named", VerdictIfPendingCounted: "named",
+			EarnedBy: &result.Earned{Alert: "MadeUp", Severity: "warning", Seconds: seconds, Labels: map[string]string{}}})
+	}
+	limits, err := os.ReadFile(limitsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for within, says := range map[string]string{"5m": "| made-up-1 | named it |", "10m": "| made-up-1, made-up-2 | named it |"} {
+		path := filepath.Join(t.TempDir(), "limits.yaml")
+		text := strings.Replace(string(limits), "repeat_within: 5m", "repeat_within: "+within, 1)
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr strings.Builder
+		status := table([]string{"-runs", runs, "-limits", path}, &stdout, &stderr)
+		if status != 0 || !strings.Contains(stdout.String(), says) {
+			t.Errorf("repeat_within %s: status %d, printed %q and %q, want %q", within, status, stdout.String(),
+				stderr.String(), says)
+		}
 	}
 }

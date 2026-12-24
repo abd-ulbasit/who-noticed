@@ -55,7 +55,8 @@ file and no row in the table. A released one is listed with its reason in
 [recordings/index.tsv](recordings/index.tsv). A quiet run is not scored: status 2.
 
 `noticed table` puts every score file, `.runs/ID/NAME.score.json`, into one Markdown table with notes below it, or
-with `-tsv` into tab-separated lines. `-runs DIR` reads another folder.
+with `-tsv` into tab-separated lines. `-runs DIR` reads another folder. The recordings of a fault on one test bed share
+a row if they agree, and get a row each if they [disagree](specs/README.md#when-two-recordings-disagree).
 
 For a rule file of your own, run `make table` once. It leaves the program in `.tools/bin/noticed`. Put your file into
 a folder, run `noticed replay` with it over the run of a fault and over each quiet run, then
