@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"time"
@@ -13,6 +14,11 @@ import (
 
 // A time in UTC that says so. time.Parse takes no other zone for this "Z".
 const utcTime = "2006-01-02T15:04:05Z"
+
+// A run by its workflow and the number that GitHub shows, such as "bed 8". It is
+// not a link, because the log of an early run may show a result that somebody
+// wants to predict first.
+var runName = regexp.MustCompile(`^(bed|record) [1-9][0-9]*$`)
 
 // ReadFirst reads recordings/first.tsv: for each fault, when its first
 // recording started.
@@ -24,8 +30,12 @@ func ReadFirst(r io.Reader) (map[string]time.Time, error) {
 	first := map[string]time.Time{}
 	for i, line := range lines {
 		fault, start, run := line[0], line[1], line[2]
-		if fault == "" || run == "" {
-			return nil, fmt.Errorf("read first recordings: row %d lacks a fault or the link to its run", i+1)
+		if fault == "" {
+			return nil, fmt.Errorf("read first recordings: row %d lacks a fault", i+1)
+		}
+		if !runName.MatchString(run) {
+			return nil, fmt.Errorf("read first recordings: row %d: the run is %q, want a workflow and its number, "+
+				"such as \"bed 8\"", i+1, run)
 		}
 		if _, twice := first[fault]; twice {
 			return nil, fmt.Errorf("read first recordings: fault %q stands twice", fault)

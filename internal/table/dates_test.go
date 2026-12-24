@@ -80,7 +80,7 @@ func TestAPredictionSaysWhetherItCameBeforeTheFirstRecording(t *testing.T) {
 	}
 }
 
-// A wrong answer here would say that the owner knew less than he did.
+// A wrong answer here would pass a prediction off as made before any result.
 func TestADateThatCannotBeToldIsAnError(t *testing.T) {
 	for name, test := range map[string]struct {
 		change func(*table.Table)
@@ -159,7 +159,7 @@ var smallReaders = map[string]func(io.Reader) (int, error){
 }
 
 func TestTheSmallFilesAreRead(t *testing.T) {
-	first, err := table.ReadFirst(strings.NewReader(firstHeader + "91\t2026-01-02T10:00:00Z\thttps://example.com/1\n"))
+	first, err := table.ReadFirst(strings.NewReader(firstHeader + "91\t2026-01-02T10:00:00Z\tbed 8\n"))
 	if err != nil || len(first) != 1 || !first["91"].Equal(firstStart) {
 		t.Errorf("first: %v and %v", first, err)
 	}
@@ -176,7 +176,7 @@ func TestTheSmallFilesAreRead(t *testing.T) {
 }
 
 func TestTheSmallFilesRefuse(t *testing.T) {
-	const run = "\thttps://example.com/1\n"
+	const run = "\tbed 8\n"
 	for name, test := range map[string]struct{ reader, text, says string }{
 		"first: nothing":           {"first", "", "first line"},
 		"first: another header":    {"first", "fault\tstarted\trun\n", "first line"},
@@ -184,8 +184,10 @@ func TestTheSmallFilesRefuse(t *testing.T) {
 		"first: another time zone": {"first", firstHeader + "91\t2026-01-02T15:00:00+05:00" + run, `"91"`},
 		"first: no time zone":      {"first", firstHeader + "91\t2026-01-02T10:00:00" + run, `"91"`},
 		"first: no fault":          {"first", firstHeader + "\t2026-01-02T10:00:00Z" + run, "fault"},
-		"first: no link":           {"first", firstHeader + "91\t2026-01-02T10:00:00Z\t\n", "link"},
-		"first: no link in the second": {"first", firstHeader + "91\t2026-01-02T10:00:00Z" + run +
+		"first: no run":            {"first", firstHeader + "91\t2026-01-02T10:00:00Z\t\n", "row 1"},
+		"first: a link":            {"first", firstHeader + "91\t2026-01-02T10:00:00Z\thttps://example.com/bed 8\n", "row 1"},
+		"first: more than a run":   {"first", firstHeader + "91\t2026-01-02T10:00:00Z\tbed 8 https://example.com\n", "row 1"},
+		"first: no run in the second": {"first", firstHeader + "91\t2026-01-02T10:00:00Z" + run +
 			"92\t2026-01-02T10:00:00Z\t\n", "row 2"},
 		"first: a fault twice": {"first", firstHeader + "91\t2026-01-02T10:00:00Z" + run +
 			"91\t2026-01-03T10:00:00Z" + run, "twice"},
@@ -206,7 +208,7 @@ func TestTheSmallFilesRefuse(t *testing.T) {
 }
 
 func FuzzReadTheSmallFiles(f *testing.F) {
-	for _, text := range []string{firstHeader + "91\t2026-01-02T10:00:00Z\tu\n", writtenHeader + "1\t2\n",
+	for _, text := range []string{firstHeader + "91\t2026-01-02T10:00:00Z\trecord 7\n", writtenHeader + "1\t2\n",
 		bedsHeader + "1\taaa\n", "\"", "fault\tstart\trun\n\"91\"\t\t\n", ""} {
 		f.Add(text)
 	}

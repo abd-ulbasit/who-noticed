@@ -30,8 +30,8 @@ cache.
 Each row of the table names its test bed, and each written prediction says whether it was written before the first
 recording of its outage. The date of a prediction is when its line of [predictions.csv](predictions.csv) came to
 `origin/main`, by the committer's time. [recordings/first.tsv](recordings/first.tsv) has the start of the earliest
-recording of each outage that anybody could download, trials too. So `make table` needs a git clone with its whole
-history, and stops if `predictions.csv` is not the one on `origin/main`.
+recording of each outage that anybody could download, trials too, and the workflow and number of its run. So
+`make table` needs a git clone with its whole history, and stops if `predictions.csv` is not the one on `origin/main`.
 
 `make table MILESTONE=N` does the same for one milestone.
 [recordings/milestones.tsv](recordings/milestones.tsv) says which test bed, by the sha256 of its files, belongs to

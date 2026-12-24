@@ -42,7 +42,7 @@ func predictionArgs(t *testing.T) []string {
 	return []string{
 		"-predictions", textFile(t, "fault,name,rule_set,verdict,severity,minutes_to_firing,why,counts\n"+
 			"91,x,made-up,made up,,,,no\n"),
-		"-first", textFile(t, "fault\tstart\trun\n91\t2026-01-02T10:00:00Z\thttps://example.com/1\n"),
+		"-first", textFile(t, "fault\tstart\trun\n91\t2026-01-02T10:00:00Z\tbed 8\n"),
 		// Line 2 came to main long before that.
 		"-written", textFile(t, "line\tseconds\n2\t5\n"),
 	}

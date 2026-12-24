@@ -4,8 +4,8 @@
 // internal/repeat says which recordings agree. It decides one thing itself:
 // whether a prediction was written before the first recording of its outage. If
 // it were wrong, a reader would take a verdict or a number for something it is
-// not, would not see that the recordings of an outage disagree, or would think
-// that the owner knew less than he did when he predicted.
+// not, would not see that the recordings of an outage disagree, or would take a
+// prediction for one that was made without knowing a result.
 package table
 
 import (
