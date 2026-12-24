@@ -1,0 +1,27 @@
+# Fault 14 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault14. A change to either needs a new run.
+format: 1
+id: "14"
+name: quota used up
+breaks: >-
+  A team may run two Pods in its namespace. It asks for a third copy of its app and gets two.
+inject:
+  within: 1m
+  run: kubectl --namespace stock scale deployment stock --replicas=3
+check:
+  asks: Does the app run as many copies as were asked for?
+  within: 3m
+  # The number that is missing, and what Kubernetes says about why.
+  run: |
+    kubectl --namespace stock get deployment stock --output=json | jq -r '
+      "\(.spec.replicas - (.status.availableReplicas // 0)) of \(.spec.replicas) copies are missing: " +
+      ([.status.conditions[]? | select(.type == "ReplicaFailure") | .message] | join(" "))'
+  works: '^0 of \d+ copies are missing:'
+  broken: '^[1-9]\d* of \d+ copies are missing: .*exceeded quota: stock'
+target:
+  - '{namespace="stock", resourcequota="stock"}'
+consequences:
+  - because: The app has fewer copies than it asks for.
+    match:
+      - '{namespace="stock", deployment="stock"}'
+      - '{namespace="stock", replicaset=~"stock-.*"}'

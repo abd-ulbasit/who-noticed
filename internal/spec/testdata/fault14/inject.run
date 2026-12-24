@@ -1,0 +1,1 @@
+kubectl --namespace stock scale deployment stock --replicas=3

@@ -1,0 +1,2 @@
+kubectl --namespace shop patch service web --type=json --patch='[
+  {"op": "replace", "path": "/spec/ports/0/targetPort", "value": 8081}]'

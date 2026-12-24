@@ -1,0 +1,5 @@
+address=$(kubectl --namespace shop get service web --output=jsonpath='{.spec.clusterIP}')
+kubectl --namespace shop exec deployment/client -- curl -s -S -f -m 10 -o /dev/null "http://web/"
+echo "by name: $?"
+kubectl --namespace shop exec deployment/client -- curl -s -S -f -m 10 -o /dev/null "http://$address/"
+echo "by address: $?"
