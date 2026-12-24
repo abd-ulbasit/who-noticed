@@ -292,6 +292,36 @@ func TestOneUnansweredQuestionIsWrittenDownAndAskedAgain(t *testing.T) {
 	}
 }
 
+// A question is asked three times, so two refusals are survived. The tries are
+// answerWithin apart, so a short interruption does not use up all three at once.
+// Refused and not left hanging: a try that hangs takes that long by itself.
+func TestTwoRefusedTriesAreFollowedByAThird(t *testing.T) {
+	for _, question := range []string{"time", "rules", "metadata", "version", "snapshot"} {
+		inBubble(t, func(t *testing.T, o Options) {
+			f := newFake()
+			left := 2
+			f.refuse = func(asked string) bool {
+				if asked != question || left == 0 {
+					return false
+				}
+				left--
+				return true
+			}
+			summary, r := recorded(t, o, f)
+			if len(summary.Problems) != 0 {
+				t.Errorf("%s: problems %q", question, summary.Problems)
+			}
+			failures := r.Manifest.PrometheusFailures
+			if len(failures) != 2 {
+				t.Fatalf("%s: failures %+v", question, failures)
+			}
+			if apart := failures[1].Time.Sub(failures[0].Time); apart < answerWithin {
+				t.Errorf("%s: tries %v apart, want %v or more", question, apart, answerWithin)
+			}
+		})
+	}
+}
+
 // A snapshot that is refused is asked again soon enough. One that hangs for its
 // whole minute is not: the run is kept, and it says why it may not be scored.
 func TestASnapshotThatFailsOnce(t *testing.T) {
