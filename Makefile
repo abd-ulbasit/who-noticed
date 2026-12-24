@@ -31,8 +31,9 @@ recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/table_test.sh
 	recordings/test.sh
 
-closing: ## Try the script that closes milestone 1 on a made-up run
+closing: ## Try the scripts that close milestones 1 and 2 on made-up runs
 	scripts/close-milestone-1_test.sh
+	scripts/close-milestone-2_test.sh
 
 fmt: ## Fail if gofmt would change a Go file
 	@found=$$(gofmt -l $$(git ls-files --cached --others --exclude-standard "*.go")) || exit 1; \
