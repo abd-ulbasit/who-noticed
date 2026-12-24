@@ -20,6 +20,23 @@ overload:
   etcd_commit_5m: 250ms      # over any 5 minutes, the time that 99% of etcd's commits stay under.
                              # 5 minutes without any commit are skipped
 
-# Metrics that a program shows only after something has failed, so an absent one proves nothing.
+# Metrics that a program shows only once something has happened, so an absent one proves nothing.
 # Such a metric is not "missing", so a rule that reads one can be judged. Each entry: {name: ..., source: link to the code}
-on_failure_metrics: []
+# Absent means that nothing it counts has happened. It does not mean that a healthy cluster never has it.
+# Each one here is a counter with labels, registered when its program starts, with no series until the first count.
+# The links are to Kubernetes v1.37.0, the version of the bed.
+on_failure_metrics:
+  # A request was refused at a webhook: the webhook said no, calling a webhook with failurePolicy Fail failed,
+  # or the API server itself hit an error there. A webhook that works and says no counts too.
+  # A failed call to a webhook with failurePolicy Ignore is not counted here, and neither is a cancelled call.
+  # Written in ObserveWebhookRejection, further down the same file. Only the two webhook dispatchers call it.
+  - name: apiserver_admission_webhook_rejection_count
+    source: https://github.com/kubernetes/kubernetes/blob/f54c212e3a2f75d674b717a9b29052b20b60aefc/staging/src/k8s.io/apiserver/pkg/admission/metrics/metrics.go#L195-L203
+  # A kubelet evicted a Pod. Written only in pkg/kubelet/eviction/eviction_manager.go.
+  - name: kubelet_evictions
+    source: https://github.com/kubernetes/kubernetes/blob/f54c212e3a2f75d674b717a9b29052b20b60aefc/pkg/kubelet/metrics/metrics.go#L533-L541
+  # The API server cut a request off to protect itself, or could not pass it on to an aggregated API.
+  # It is there on some healthy clusters too. Written in RecordRequestTermination, further down the same file,
+  # which its request filters and the proxy of kube-aggregator call.
+  - name: apiserver_request_terminations_total
+    source: https://github.com/kubernetes/kubernetes/blob/f54c212e3a2f75d674b717a9b29052b20b60aefc/staging/src/k8s.io/apiserver/pkg/endpoints/metrics/metrics.go#L195-L203
