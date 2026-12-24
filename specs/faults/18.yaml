@@ -24,12 +24,12 @@ check:
   works: '^count\(kube_pod_info\): \d+\ncount\(up == 1\): \d+$'
   broken: '^count\(kube_pod_info\): nothing\ncount\(up == 1\): \d+$'
 target:
-  # Every alert made from its numbers has this job too, so an alert that names a node, or a Pod or something
-  # else than its own, is not about it.
-  - '{job="kube-state-metrics", namespace=~"(monitoring)?", pod=~"(kps-kube-state-metrics-.*)?", node="", deployment=~"(kps-kube-state-metrics)?", daemonset="", statefulset=""}'
+  # Every alert made from its numbers has this job too, so an alert that names a node, a volume of the cluster, or
+  # a Pod or something else than its own, is not about it.
+  - '{job="kube-state-metrics", namespace=~"(monitoring)?", pod=~"(kps-kube-state-metrics-.*)?", node="", persistentvolume="", deployment=~"(kps-kube-state-metrics)?", daemonset="", statefulset=""}'
   - '{namespace="monitoring", deployment="kps-kube-state-metrics"}'
   - '{namespace="monitoring", replicaset=~"kps-kube-state-metrics-.*"}'
-  - '{namespace="monitoring", pod=~"kps-kube-state-metrics-.*", node="", deployment=~"(kps-kube-state-metrics)?", daemonset="", statefulset=""}'
+  - '{namespace="monitoring", pod=~"kps-kube-state-metrics-.*", node="", persistentvolume="", deployment=~"(kps-kube-state-metrics)?", daemonset="", statefulset=""}'
   # By name: these rules add up over all copies of kube-state-metrics and keep no label of it.
   - '{alertname="KubeStateMetricsListErrors"}'
   - '{alertname="KubeStateMetricsWatchErrors"}'

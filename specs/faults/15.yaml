@@ -20,12 +20,13 @@ inject:
 check:
   asks: Can the app save something on its disk?
   within: 3m
-  # If it cannot, the second line is what Kubernetes says about why its Pod does not start.
+  # If it cannot, the second line is what Kubernetes says about why its Pod does not start. "broken" needs both: a
+  # Pod that waits is no harm while the app still saves.
   run: |
     kubectl --namespace stock exec deployment/stock -- sh -c 'echo saved >/data/note && cat /data/note'
     kubectl --namespace stock get pods --selector=app=stock --output=jsonpath='{.items[*].status.conditions[?(@.type=="PodScheduled")].message}'
   works: '^saved$'
-  broken: 'pod has unbound immediate PersistentVolumeClaims'
+  broken: '^error: .*\n.*pod has unbound immediate PersistentVolumeClaims'
 target:
   - '{namespace="stock", persistentvolumeclaim="stock-fast"}'
 consequences:
