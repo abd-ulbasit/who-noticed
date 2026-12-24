@@ -21,13 +21,64 @@ only if it is written before seeing a result. For five outages the owner had alr
 marked `no`. If you want to predict too, write yours down before you open any of these:
 
 - The releases of this repository, the downloads of a run of the workflow `record`, and what `make table` writes.
-  They hold what Prometheus recorded, also in short trials. From run 11 on, the name of a run says which faults it has.
+  They hold what Prometheus recorded, also in short trials. So does what `make score` writes. From run 11 on, the name of a run says which faults it has.
 - Runs 7 to 13 of the workflow `bed`. They were experiments with faults of milestones 1 and 2. Most of their logs name
   alerts, and their downloads hold the same kind of data.
 - [The PRD](docs/PRD.md) and the pages under [Earlier work](#earlier-work). They say what others saw or expect in some of
   these outages. For faults 7 and 17 that is above all [BlindSpot](docs/milestones/3.md#do-we-agree-with-blindspot).
 
 ## What works today
+
+### Score your own rules
+
+This replays your alert rules over the recorded outages and says for each outage what they noticed. It needs no
+cluster and no Docker.
+
+**You need** macOS on Apple silicon or Linux on x86-64, `bash`, `git`, `make`, `curl`, `tar`, `diff`, `shasum`,
+[Go](https://go.dev/dl/) 1.21 or later, and your rules: [Prometheus rule files](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
+in one folder. Their names end in `.yaml`, so rename `.yml` files. A `PrometheusRule` object of Kubernetes is not a rule
+file: put what is under its `spec:` into one.
+
+```sh
+git clone https://github.com/abd-ulbasit/who-noticed
+cd who-noticed
+make score RULES=../my-rules                  # every recorded fault
+make score RULES=../my-rules FAULTS="02 10"   # some faults only, by their ids in specs/faults
+```
+
+`RULES` is your folder. It may not be inside `.runs/` or `.tools/`. The command downloads the recordings, replays each
+with your rules and with the defaults of `kube-prometheus-stack` (those ran live, so their replay checks the
+recording), and scores yours. The table is in `.runs/score/table.md`, where your rules are the set `yours`.
+
+**Time and size.** MEASURED
+
+**The table** has one row for each fault and test bed, and more if the recordings of a fault
+[disagree](specs/README.md#when-two-recordings-disagree). The `verdict` is one of:
+
+- `named it`: a new alert matches the target in the [fault file](specs/faults).
+- `symptom`: none matches the target, but one matches a consequence.
+- `misleading`: new alerts fired, and none matches either.
+- `silent`: nothing new fired.
+- `cannot be judged`: nothing new fired, but a rule that cannot be judged matched the target or a consequence.
+
+A match is by the labels of an alert, not by what its name says. An alert without the labels of the target does not
+name it. Some targets have the name of an alert of the two compared rule sets, which your rule may not use.
+
+`alert`, `severity` and `minutes` are of the alert that earned the verdict, counted from the injection. `any critical`
+is the minutes to your first new critical alert. An alert that also fires with nothing broken is left out. `rules not
+judged` counts your rules that need a metric that the recording does not have, or look back a day or more. They are
+listed below the table with the reason, so look there for a misspelled metric name. `compared` is about the default
+rules, not yours. [The exact rules](specs/README.md) say the rest. `.runs/score/runs/ID/yours.json` has every alert of
+your rules on recording `ID`, and notes beside each rule, such as a selector that matches no series.
+
+**A mistake stops the run, and there is no table.** The message names your file, and the line of a misspelled field or
+the group and rule of a query that cannot be read. A query that fails while it runs is named as `file/group/number`,
+counted from 0.
+
+The results are for [this test bed](#the-test-bed) alone: a small kind cluster with its own labels, and one run or a
+few of each fault.
+
+### The table of the two rule sets, and the other commands
 
 `make table` goes from the released recordings to the table. It gets both rule sets, builds `noticed`, gets every
 recording that [recordings/index.tsv](recordings/index.tsv) accepts, replays each with both sets, scores each run of a
@@ -62,7 +113,8 @@ its own.
 in `.recordings/ID`. It writes `.runs/ID/NAME.json`: the alerts, the rules that cannot be judged, how busy the machine
 was and, for the rule set that ran live, whether replayed and live alerts agree. It gives no verdict. `NAME` is a file
 name, without a path, that does not end in `.score`. Status 0 means that the file is written, also when live and replay
-do not agree. Status 2 means that it is not, with the reason.
+do not agree. Status 2 means that it is not, with the reason. With `-strict`, a rule that fails in any evaluation is
+such a reason.
 
 `noticed score -recording ID -set NAME` gives the verdict of one rule set on one recording and writes it to
 `.runs/ID/NAME.score.json`. First replay the run and every quiet run in `.recordings/`, with `NAME` and with the set
@@ -81,10 +133,6 @@ a row if they agree, and get a row each if they [disagree](specs/README.md#when-
 last column has the owner's predictions. It works only together with `-first recordings/first.tsv` and `-written FILE`,
 the times that `recordings/table.sh` asks git for. `make table` adds both columns.
 
-For a rule file of your own, run `make table` once. It leaves the program in `.tools/bin/noticed`. Put your file into
-a folder, run `noticed replay` with it over the run of a fault and over each quiet run, then
-`noticed score -recording ID -set NAME`, then `noticed table`.
-
 `noticed record` does one run on the test bed: it checks that a user's action works, breaks the cluster, checks that
 the action now fails, waits, and saves what Prometheus recorded as an archive in `.recordings/`. Status 0 means that
 the run may be scored, or that a trial (`-trial`, short, never scored) has nothing else against it. Status 1 means
@@ -92,7 +140,7 @@ that there is a recording that may not be scored, with the reasons beside it. St
 A full run on a machine where etcd is slow just before the injection breaks nothing and ends with status 1
 ([why](specs/README.md#when-a-run-is-not-scored)).
 
-The test bed is a three-node kind cluster. It runs `kube-prometheus-stack` and
+<a id="the-test-bed"></a>The test bed is a three-node kind cluster. It runs `kube-prometheus-stack` and
 [metrics-server](https://github.com/kubernetes-sigs/metrics-server), both at pinned versions. A CronJob starts a
 short Pod every 2 minutes. There is also a small web app with a client, a second Service to the same Pod, and a
 namespace that cannot be deleted. For the faults of milestone 3 it also runs two webhooks, a custom resource with a
@@ -110,12 +158,13 @@ says otherwise. Other tools are downloaded into `.tools/` at pinned versions and
 | Command | What it does |
 |---|---|
 | `make help` | Lists the targets |
-| `make check` | Shell lint, text check, the health check on made-up answers, rule counts, both rule sets, the scripts of the recordings and of `make table`, and Go format, vet, tests, coverage, fuzzing and mutants. No cluster |
+| `make check` | Shell lint, text check, the health check on made-up answers, rule counts, both rule sets, the scripts of the recordings, of `make table` and of `make score`, and Go format, vet, tests, coverage, fuzzing and mutants. No cluster |
 | `make fuzz` | Runs every Go fuzz target for 5 seconds |
 | `make mutate` | Changes one thing at a time in the packages that decide a verdict. A test must fail, or [the list](scripts/mutants-allowed.txt) says why none can |
 | `make facts` | Compares the rule counts and a digest of the rules in the chart with [bed/facts.txt](bed/facts.txt) |
 | `make rulesets` | Gets both rule sets into `.tools/rulesets/`, and checks them against [specs/rulesets.tsv](specs/rulesets.tsv) |
 | `make table` | Goes from the released recordings to the table in `.runs/table.md`. No cluster |
+| `make score RULES=folder` | Scores your own rule files over the recorded outages, into `.runs/score/table.md`. No cluster |
 | `make table MILESTONE=1` | The same for the recordings of one milestone, in `.runs/milestone-1/` |
 | `make up` | Creates the cluster and waits until [bed/healthy.sh](bed/healthy.sh) finds nothing wrong: nodes and Pods ready, targets up, API extensions available, the CronJob has succeeded, and no alert but `Watchdog` is pending or firing |
 | `make facts-live` | The same, and compares each rule in the running Prometheus with the chart's |
