@@ -102,25 +102,28 @@ point "the comparison used the scores of the table" "$out/blindspot/runs" same_c
 point "BlindSpot's comparison says yes for each fault, or the milestone's page says why not" \
   docs/milestones/3.md yes_or_why
 
-# newest_change <file> <pattern of the first line of a part> <pattern of the line that ends it, or nothing>:
-# when the newest line of that part of the file came to main, in seconds since 1970. It is the committer's
-# time, not the author's, which can be days before the merge. --first-parent gives a line that a merge
-# brought the time of the merge. The empty --ignore-revs-file: a list of commits in the git configuration
-# would give lines older dates.
+# part <commit> <file> <pattern of the first line of a part> <pattern of the line that ends it, or nothing>:
+# that part of the file as it was after the commit. Nothing if the commit did not have it.
+part() {
+  git show "$1:$2" 2>/dev/null | awk -v first="$3" -v end="$4" '
+    end != "" && $0 ~ end {inside = 0}
+    $0 ~ first {inside = 1}
+    inside'
+}
+# newest_change <file> <the two patterns of part>: when the newest change of that part came to main, in
+# seconds since 1970. The parts are compared commit by commit, because git blame dates only the lines that
+# are still there, and a line taken away changes the definition too. It is the committer's time, not the
+# author's, which can be days before the merge. --first-parent gives a change that a merge brought the time
+# of the merge.
 newest_change() {
-  local blame
+  local commits time commit
   git show "origin/main:$1" | cmp -s - "$1" || { echo "$1 is not the one on origin/main" >&2; return 1; }
-  blame=$(git blame --line-porcelain --first-parent --ignore-revs-file= origin/main -- "$1") || return 1
-  awk -v first="$2" -v end="$3" '
-    $1 == "committer-time" {time = $2}
-    # Each line of the file follows what git says about it, and starts with a tab.
-    /^\t/ {
-      line = substr($0, 2)
-      if (end != "" && line ~ end) inside = 0
-      if (line ~ first) inside = 1
-      if (inside && line != "" && time > newest) newest = time
-    }
-    END {if (!newest) exit 1; print newest}' <<<"$blame"
+  [[ -n $(part origin/main "$@") ]] || return 1
+  commits=$(git rev-list --first-parent --timestamp origin/main -- "$1") || return 1
+  while read -r time commit; do
+    [[ $(part "$commit" "$@") == "$(part "$commit^" "$@")" ]] || { echo "$time"; return; }
+  done <<<"$commits"
+  return 1
 }
 definition_came_first() {
   local shallow times newest fault start

@@ -282,6 +282,7 @@ plant "a fault without an answer" "$of_list"$'\n'"$rests"$'\n'"$why" change "$an
 plant "an answer on a third fault" "$of_list" change "$answers" '. + [{fault: "09", answer: "agree", recordings: []}]'
 plant "two answers on a fault" "$of_list"$'\n'"$why" change "$answers" '. + [.[0] | .recordings = []]'
 plant "a recording left out" "$rests" change "$answers" 'del(.[0].recordings[2, 3])'
+plant "a recording of the second fault left out" "$rests" change "$answers" 'del(.[1].recordings[1])'
 plant "a set left out" "$rests" change "$answers" 'del(.[0].recordings[1])'
 plant "a recording twice" "$rests" change "$answers" '.[0].recordings += [.[0].recordings[0]]'
 plant "a recording of another bed" "$rests" change "$answers" \
@@ -318,6 +319,12 @@ plant "a reason that shows nothing" "$why" answer "do not agree" "- Fault 7, why
 plant "a reason for the other fault" "$why" answer "do not agree" "- Fault 17, why not: delivery. Shown by run-1"
 elsewhere() { answer "do not agree" && add docs/milestones/3.md "$reason"; }
 plant "a reason under another heading" "$why" elsewhere
+# Each fault is looked at, not only the first one of the list.
+second_without() {
+  answer "do not agree" "$reason" &&
+    change "$answers" '(.[] | select(.fault == "17") | .answer) = "do not agree"'
+}
+plant "a reason for the first fault and none for the second" "$why" second_without
 
 # The definition came first. A newer line in each of its three parts, and newer lines outside them.
 newer() { "$@" && commit 2028-01-01T00:00:00Z; }
@@ -344,6 +351,24 @@ plant "a shallow clone" "$older" shallow
 says "needs git and a clone with its whole history"
 no_first() { columns "$first" "\$1 != \"07\""; }
 plant "no first run of a fault that is compared" "$older"$'\n'"$each"$'\n'"$later" no_first
+# The definition is committed at 12:00 on 2026-12-24. 07 still starts after it.
+plant "only the second fault ran before the definition" "$older" \
+  columns "$first" '$1 == "17" {$2 = "2026-12-24T11:00:00Z"} {print}'
+# A line that is taken away after the first run changes the definition too.
+fewer_rows() {
+  columns specs/blindspot.tsv '!($1 == "07" && $2 == "stack-defaults+blindspot")' &&
+    change "$answers" 'map(.recordings |= map(select(.set != "stack-defaults+blindspot")))'
+}
+plant "rows taken from their list" "$older" newer fewer_rows
+plant "a line taken from the definition" "$older" newer edit specs/README.md '/^- its name (`alertname`) fits/d'
+plant "a number taken from the comparison" "$older" newer edit specs/limits.yaml '/fired_more_than:/d'
+taken_back() {
+  cp specs/blindspot.tsv before && add specs/blindspot.tsv "# a new word" && commit 2028-01-01T00:00:00Z &&
+    mv before specs/blindspot.tsv && commit 2028-01-02T00:00:00Z
+}
+plant "a change after the first run that was taken back" "$older" taken_back
+no_numbers() { edit specs/limits.yaml '/^blindspot:/,/fired_more_than:/d' && commit 2026-12-31T00:00:00Z; }
+plant "no numbers of the comparison at all" "$older" no_numbers
 
 # The first run of each outage.
 plant "no line for a fault" "$each"$'\n'"$later" columns "$first" '$1 != "18"'
@@ -357,6 +382,7 @@ plant "a rejected run before the start" "$later" line 05-20261231T235959Z-x 05 n
 # Nothing was left out.
 unlisted_run() { columns "$log" "!(\$1 == $1 && \$2 == $2)"; }
 plant "a full run with publish off that is not listed" "$once" unlisted_run 12 1
+plant "a first attempt that is not listed" "$once" unlisted_run 11 1
 plant "a second attempt that is not listed" "$once" unlisted_run 11 2
 plant "an attempt that GitHub does not have" "$once" add "$log" "$(printf '12\t2\tplanted\t')"
 plant "a run that GitHub does not have" "$once" add "$log" "$(printf '9999\t1\tplanted\t')"
