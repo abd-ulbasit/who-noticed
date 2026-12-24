@@ -4,8 +4,11 @@ Break a small Kubernetes cluster on purpose and record each outage. Then replay 
 recordings, and say for each outage whether an alert named the thing that broke, showed only a symptom,
 misled, or stayed silent, and after how many minutes.
 
-**Status: being built.** Recording, replaying, scoring and the table work. Fault 2 (scheduler crash-looping) and four
-quiet runs are recorded and released. No results are printed here yet. The plan is in [docs/PRD.md](docs/PRD.md).
+**Status: being built.** Milestone 1 is done: fault 2 (scheduler crash-looping) and four quiet runs are recorded and
+released, and fault 2 is scored with both rule sets ([how it was closed](docs/milestones/1.md#how-it-was-closed)).
+Milestone 2, six outages, is being recorded. No results of these recordings are printed here yet. The plan is in
+[docs/PRD.md](docs/PRD.md); its [early observations](docs/PRD.md#why-it-is-worth-doing) are marked there as not a
+result.
 
 All code in this repository is written and reviewed by Claude, an AI model. The owner decides what is built and
 keeps a notebook of predictions and explanations.
@@ -19,6 +22,10 @@ into logs in `.runs/`. A second run does not download the recordings again, but 
 deletes every score file in `.runs/`, also those you made, so that the table holds only what it has just scored. No
 result is printed here: the authors of the rule sets
 [see the table before it is public](docs/PRD.md#risks-and-when-to-stop).
+
+On an Apple M1 Pro (8 cores, busy with other work), with empty Go caches, `make table` took 4 min 15 s. It downloaded
+43.9 MB of recordings (106 MB unpacked). It needs about 1.8 GB of disk in all, with Go's modules, toolchain and build
+cache.
 
 `noticed`, the one program, has four commands: `record`, `replay`, `score` and `table`. All four are built.
 
@@ -56,11 +63,11 @@ short Pod every 2 minutes. There is also a small web app with a client, a second
 namespace that cannot be deleted. One node is only for the monitoring, and Prometheus is read through a port on it,
 `127.0.0.1:30090`. Its admin API is on, so that a snapshot of its data can be made.
 
-You need macOS on Apple silicon or Linux on x86-64, `make`, `curl`, `tar`, `diff` and `shasum`, and for the test bed a
-running Docker. `make table` needs no Docker. It needs [Go](https://go.dev/dl/), and so does `make check`, which also
-needs `git` and, on Linux, a C compiler for the race detector. A Go older than
-[go.mod](go.mod) names [downloads that version itself](https://go.dev/doc/toolchain), unless `GOTOOLCHAIN` says
-otherwise. Other tools are downloaded into `.tools/` at pinned versions and checked by sha256.
+You need macOS on Apple silicon or Linux on x86-64, `bash`, `git`, `make`, `curl`, `tar`, `diff` and `shasum`, and for
+the test bed a running Docker. `make table` needs no Docker. It needs [Go](https://go.dev/dl/), and so does
+`make check`, which on Linux also needs a C compiler for the race detector. Go 1.21 or later will do: if
+[go.mod](go.mod) names a newer version, Go [downloads it itself](https://go.dev/doc/toolchain), unless `GOTOOLCHAIN`
+says otherwise. Other tools are downloaded into `.tools/` at pinned versions and checked by sha256.
 
 | Command | What it does |
 |---|---|
@@ -96,7 +103,22 @@ into this repository.
 
 Run `make table`, then `scripts/close-milestone-1.sh 02-20261223T203813Z-b7dc`, the id of the run of fault 2 in
 [recordings/index.tsv](recordings/index.tsv). The script prints `OK` or `FAIL` for each point of "Done when" of
-[milestone 1](docs/PRD.md#milestones), and no result.
+[milestone 1](docs/PRD.md#milestones), and no result. All is well when the last line is
+`OK: milestone 1 may be closed` and the exit status is 0.
+
+One point is weaker than it looks. The script skips no injection itself: it reads
+[a kept file](recordings/skipped-injection/README.md) from an earlier trial. With Go and a running Docker, you can skip
+one on a cluster of your own:
+
+```sh
+go build -o .tools/bin/noticed ./cmd/noticed
+make up
+.tools/bin/noticed record -trial -skip-injection -fault specs/faults/02.yaml
+make down
+```
+
+The `record` command should end with status 1 and print the archive it made, `.recordings/ID.tar.gz`. Give the script
+the file beside it: `SKIPPED=.recordings/ID.json scripts/close-milestone-1.sh 02-20261223T203813Z-b7dc`.
 
 ## Earlier work
 
