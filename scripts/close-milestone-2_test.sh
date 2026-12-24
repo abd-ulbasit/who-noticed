@@ -70,11 +70,14 @@ score() {
 row() {
   printf '%s\t%s\tMadeUp\t%s\tMadeUpAlert\twarning\t1\tnone\t4\t0\t0\t-\t-\t-\t%s\t%s\tno\n' "$@" >>"$table"
 }
-# release <page> <id...>: the releases of one page, each recording with its two files.
+# release <page> <id...>: one more release on a page, each recording with its two files. A page holds
+# several, as the real one does, so what is added to a page comes after its first release.
 release() {
-  printf '%s\n' "${@:2}" | "$jq" -R . | "$jq" -s --arg download "$download" \
-    '[{assets: [.[] | (. + ".json", . + ".tar.gz") | {name: ., browser_download_url: "\($download)/\(.)"}]}]' \
-    >"releases/$1.json"
+  local page=releases/$1.json
+  [[ -f $page ]] || echo '[]' >"$page"
+  printf '%s\n' "${@:2}" | "$jq" -R . | "$jq" -s --arg download "$download" --slurpfile page "$page" \
+    '$page[0] + [{assets: [.[] | (. + ".json", . + ".tar.gz") |
+      {name: ., browser_download_url: "\($download)/\(.)"}]}]' >"$page.new" && mv "$page.new" "$page"
 }
 # Every point holds, and the sets differ for one outage, so the answer is GO ON. 02-old is of the bed of
 # milestone 1, where the two sets differ too: that must not count.
@@ -174,10 +177,16 @@ disagree_equal() {
   for set in $sets; do change "$(file 10-b "$set")" '.verdict = "silent"'; done
 }
 passes "equal in every recording, though the recordings differ" 3 "$stop" disagree_equal
-# One recording of one outage in which the sets differ is enough to go on, whichever outage it is.
-one_differs() { equal && change "$(file "$fault-b" awesome)" '.verdict = "silent"'; }
-for fault in $faults; do
-  passes "five equal outages, one recording of fault $fault differs" 0 "$go_on" one_differs
+# One recording of one outage in which the sets differ is enough to go on, whichever outage it is, and
+# whichever two of the five verdicts of internal/score they give. Below are all six and all ten pairs.
+one_differs() {
+  equal && change "$(file "$fault-b" stack-defaults)" ".verdict = \"$one\"" &&
+    change "$(file "$fault-b" awesome)" ".verdict = \"$two\""
+}
+for differ in 01:named:symptom 02:named:misleading 03:named:unjudged 06:named:silent 09:symptom:misleading \
+  10:symptom:unjudged 01:symptom:silent 02:misleading:unjudged 03:misleading:silent 06:unjudged:silent; do
+  IFS=: read -r fault one two <<<"$differ"
+  passes "five equal outages, one recording of fault $fault differs, $one and $two" 0 "$go_on" one_differs
 done
 # Each of the five verdicts of internal/score is one that a scored recording can have.
 all_verdicts() {
@@ -203,9 +212,13 @@ three="FAIL: every scored recording used at least three quiet runs: $out_dir/run
 every="FAIL: every scored recording looked at every accepted quiet run of the bed: $out_dir/runs"
 bed="FAIL: the score, the manifest and the index name the same test bed: $out_dir"
 
-# A released file without a line in the index, on the first page and on the second.
-plant "a release without an index line, page 1" "$listed" release 1 01-c
-plant "a release without an index line, page 2" "$listed" release 2 01-c
+# A released file without a line in the index, in the second release of the first page and of the second.
+# The files are there to download: only the line is missing.
+unlisted() {
+  line 01-c 01 yes bed2 && release "$1" 01-c && columns "$index" '$1 != "01-c"' && rm -r "$out_dir/recordings/01-c"
+}
+plant "a release without an index line, page 1" "$listed" unlisted 1
+plant "a release without an index line, page 2" "$listed" unlisted 2
 # The API refuses, or answers with something that is not the list: a failure, never an OK.
 plant "the API refuses" "$listed" rm releases/1.json
 says "did not give page 1 of the releases"
@@ -363,6 +376,14 @@ changed_archive() { of_later && echo more >>assets/07-a.tar.gz; }
 plant "an archive with another sha256" "$archive" changed_archive
 says "an archive does not have the sha256 of the index"
 
+# A quiet run moved so is one that the scores are no longer asked about, so only its archive tells.
+quiet_moved() {
+  later && fourth
+  columns "$index" '$1 == "quiet-4" {$8 = "bed3"} {print}'
+  rm -r "$out_dir/recordings/quiet-4"
+}
+plant "an accepted quiet run moved to the bed of a later milestone" "$archive" quiet_moved
+
 # A table made before a third recording was scored counts fewer than the score files hold.
 old_count() {
   line 01-c 01 yes bed2 && release 3 01-c && echo '[]' >releases/4.json
@@ -423,6 +444,10 @@ madeup
 (cd "$repo" && equal && printf '%s\n' "$page" >page.md)
 closing -published page.md
 [[ $status == 3 ]] || report "published and STOP"
+# A point of the page that fails comes before STOP: status 3 says that every point holds.
+printf '%s\n' "${page//Six outages are not a grade/MadeUp}" >"$repo/page.md"
+closing -published page.md
+[[ $status == 1 && $(tail -1 <<<"$out") == "$stop" ]] || report "published, a sentence missing, and STOP"
 
 for wrong in "page.md" "-published" "-published page.md more"; do
   # shellcheck disable=SC2086 # each word is one argument
