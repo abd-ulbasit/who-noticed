@@ -24,6 +24,7 @@ type Limits struct {
 		SelfScrapeGap     time.Duration `yaml:"self_scrape_gap"`
 		CPUWaiting5m      float64       `yaml:"cpu_waiting_5m"`
 		EtcdCommit5m      time.Duration `yaml:"etcd_commit_5m"`
+		EtcdCommitBefore  time.Duration `yaml:"etcd_commit_before"`
 	} `yaml:"overload"`
 	// Metrics that are only shown after a failure, so that their absence proves nothing.
 	OnFailureMetrics []struct {
@@ -31,6 +32,12 @@ type Limits struct {
 		Source string `yaml:"source"`
 	} `yaml:"on_failure_metrics"`
 }
+
+// EtcdCommitQuery asks how long, in seconds, 99% of etcd's commits took at most
+// in 5 minutes. etcd_commit_5m is a limit on its answer from a recording, and
+// etcd_commit_before on its answer from the cluster before the injection. It
+// stands here so that the two cannot come to ask different things.
+const EtcdCommitQuery = `max(histogram_quantile(0.99, rate(etcd_disk_backend_commit_duration_seconds_bucket[5m])))`
 
 // ReadLimits reads the limits. Every field has to be there.
 func ReadLimits(path string) (Limits, error) {
@@ -73,6 +80,8 @@ func (l Limits) problem() error {
 		// A share of time, so it is never over 1.
 		{"overload.cpu_waiting_5m", o.CPUWaiting5m > 0 && o.CPUWaiting5m < 1},
 		{"overload.etcd_commit_5m", o.EtcdCommit5m > 0},
+		// A higher one would never stop a run that is not discarded anyway.
+		{"overload.etcd_commit_before", o.EtcdCommitBefore > 0 && o.EtcdCommitBefore <= o.EtcdCommit5m},
 	} {
 		if !field.ok {
 			return fmt.Errorf("%s is missing or out of range", field.name)
