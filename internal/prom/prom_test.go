@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,6 +21,7 @@ var questions = map[string]func(context.Context, Client) error{
 	"GET /api/v1/rules":              func(ctx context.Context, c Client) error { _, err := c.Rules(ctx); return err },
 	"GET /api/v1/metadata":           func(ctx context.Context, c Client) error { _, err := c.Metadata(ctx); return err },
 	"GET /api/v1/status/buildinfo":   func(ctx context.Context, c Client) error { _, err := c.BuildInfo(ctx); return err },
+	"GET /api/v1/query?query=up":     func(ctx context.Context, c Client) error { _, err := c.Number(ctx, "up"); return err },
 	"POST /api/v1/admin/tsdb/snapshot": func(ctx context.Context, c Client) error {
 		_, err := c.Snapshot(ctx)
 		return err
@@ -85,6 +87,22 @@ func TestBuildInfoAndSnapshot(t *testing.T) {
 	}
 }
 
+func TestNumber(t *testing.T) {
+	// Every character here means something else in an address, if it is not escaped.
+	const query = `max(rate(a_total{b="c d&e=f+g%h#i"}[5m]))`
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Query(); r.Method != http.MethodGet || r.URL.Path != "/api/v1/query" ||
+			len(got) != 1 || got.Get("query") != query {
+			t.Errorf("asked %s %s, want the query %q", r.Method, r.URL.RequestURI(), query)
+		}
+		io.WriteString(w, `{"status":"success","data":{"resultType":"vector",
+			"result":[{"metric":{},"value":[1798031483.009,"0.1873"]}]}}`)
+	})
+	if got, err := c.Number(t.Context(), query); err != nil || got != 0.1873 {
+		t.Errorf("got %v, %v, want 0.1873", got, err)
+	}
+}
+
 // Each bad reply must be an error that says which question was asked and what was
 // wrong, for every question.
 func TestBadReplies(t *testing.T) {
@@ -129,11 +147,24 @@ func TestBadReplies(t *testing.T) {
 // what was missing.
 func TestRepliesWithoutTheAnswer(t *testing.T) {
 	const noData = "read the data of the reply"
+	const one, none = `{"value":[1,"1"]}`, "no number in the value"
 	for question, replies := range map[string]map[string]string{ // question, reply, part of the error
 		"GET /api/v1/query?query=time()": {
 			`{"status":"success"}`: noData,
 			`{"status":"success","data":{"resultType":"vector","result":[]}}`:                          "no time in the result",
 			`{"status":"success","data":{"resultType":"scalar","result":["1798031483","1798031483"]}}`: "no time in the result",
+		},
+		"GET /api/v1/query?query=up": {
+			`{"status":"success"}`: noData,
+			`{"status":"success","data":{"resultType":"scalar","result":[1,"1"]}}`: noData,
+			`{"status":"success","data":{"result":[]}}`:                            "0 series in the result",
+			`{"status":"success","data":{"result":[` + one + `,` + one + `]}}`:     "2 series in the result",
+			`{"status":"success","data":{"result":[{"metric":{}}]}}`:               none,
+			`{"status":"success","data":{"result":[{"value":[1,2]}]}}`:             none,
+			`{"status":"success","data":{"result":[{"value":[1,"much"]}]}}`:        none,
+			`{"status":"success","data":{"result":[{"value":[1,"NaN"]}]}}`:         none,
+			`{"status":"success","data":{"result":[{"value":[1,"+Inf"]}]}}`:        none,
+			`{"status":"success","data":{"result":[{"value":[1,"-Inf"]}]}}`:        none,
 		},
 		"GET /api/v1/status/buildinfo": {
 			`{"status":"success"}`:           noData,
@@ -214,6 +245,8 @@ func FuzzReply(f *testing.F) {
 	f.Add(200, `{"status":"success","data":{"result":[1798031483.009,"1798031483.009"]}}`)
 	f.Add(200, `{"status":"success","data":{"version":"3.17.0","name":"20261224T101503Z-2be6"}}`)
 	f.Add(200, `{"status":"success","data":null}`)
+	f.Add(200, `{"status":"success","data":{"result":[{"value":[1798031483.009,"0.004"]}]}}`)
+	f.Add(200, `{"status":"success","data":{"result":[{"value":[1798031483.009,"NaN"]}]}}`)
 	f.Add(503, `{"status":"error","error":"x"}`)
 	f.Add(200, ``)
 	f.Fuzz(func(t *testing.T, code int, body string) {
@@ -232,6 +265,9 @@ func FuzzReply(f *testing.F) {
 		}
 		if name, err := c.Snapshot(t.Context()); err == nil && name == "" {
 			t.Errorf("reply %q: no name, no error", body)
+		}
+		if number, err := c.Number(t.Context(), "up"); err == nil && (math.IsNaN(number) || math.IsInf(number, 0)) {
+			t.Errorf("reply %q: taken as the number %v", body, number)
 		}
 	})
 }

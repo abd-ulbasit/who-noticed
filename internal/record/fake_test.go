@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -31,6 +32,8 @@ type fake struct {
 	snapshot     time.Time
 	named        int64    // the second that the last check named its Pod after
 	scripts      []string // every script that ran, in order
+	queried      string   // the last query for a number
+	queriedAt    time.Time
 }
 
 func newFake() *fake {
@@ -148,6 +151,17 @@ func (f *fake) BuildInfo(ctx context.Context) (string, error) { return f.ask(ctx
 func (f *fake) Snapshot(ctx context.Context) (string, error) {
 	f.snapshot = f.now()
 	return f.ask(ctx, "snapshot", "20261223T000000Z-abc")
+}
+
+// Number answers the one query for a number, which is about etcd. A reply that
+// is no number is an error, as from prom.Client.
+func (f *fake) Number(ctx context.Context, query string) (float64, error) {
+	f.queried, f.queriedAt = query, f.now()
+	reply, err := f.ask(ctx, "commit", "0.004")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseFloat(reply, 64)
 }
 
 // faults writes the fault files 02 and 03 and the quiet run into a folder.

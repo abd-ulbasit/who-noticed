@@ -67,6 +67,8 @@ a folder, run `noticed replay` with it over the run of a fault and over each qui
 the action now fails, waits, and saves what Prometheus recorded as an archive in `.recordings/`. Status 0 means that
 the run may be scored, or that a trial (`-trial`, short, never scored) has nothing else against it. Status 1 means
 that there is a recording that may not be scored, with the reasons beside it. Status 2 means that there is none.
+A full run on a machine where etcd is slow just before the injection breaks nothing and ends with status 1
+([why](specs/README.md#when-a-run-is-not-scored)).
 
 The test bed is a three-node kind cluster. It runs `kube-prometheus-stack` and
 [metrics-server](https://github.com/kubernetes-sigs/metrics-server), both at pinned versions. A CronJob starts a

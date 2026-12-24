@@ -21,6 +21,7 @@ type Prometheus interface {
 	Rules(ctx context.Context) ([]byte, error)
 	Metadata(ctx context.Context) ([]byte, error)
 	BuildInfo(ctx context.Context) (string, error)
+	Number(ctx context.Context, query string) (float64, error)
 	Snapshot(ctx context.Context) (string, error)
 }
 
