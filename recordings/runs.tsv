@@ -1,3 +1,7 @@
 run	attempt	kind	why
 11	1	trial	planted to try the guard: it broke nothing on purpose, so that it was rejected
 11	2	trial	planted to try the guard: the failed jobs repeated, and the job record ended in its first step
+12	1	planted	two runs with an etcd limit of 1 microsecond: both had to stop before the injection, and did
+13	1	trial	faults 07, 08, 11, 13, 14, 15 and 18 once through the recorder, 3 minutes after the injection
+14	1	trial	faults 04, 05, 12, 16 and 17 once through the recorder, 15 minutes after the injection
+15	1	not released	a quiet run over the full window, to see the new test bed healthy before the first run that counts

@@ -20,9 +20,9 @@ The owner predicts what the alerts will say about each outage, in [predictions.c
 only if it is written before seeing a result. For five outages the owner had already seen an early one, so those are
 marked `no`. If you want to predict too, write yours down before you open any of these:
 
-- The releases of this repository, the downloads of a run of the workflow `record`, and what `make table` and
-  `make score` write. They hold what Prometheus recorded, also in short trials. From run 11 on, the name of a run says
-  which faults it has.
+- The releases of this repository, the downloads of a run of the workflow `record`, and what `make table`,
+  `make score` and `make compare` write. They hold what Prometheus recorded, also in short trials. From run 11 on, the
+  name of a run says which faults it has.
 - Runs 7 to 13 of the workflow `bed`. They were experiments with faults of milestones 1 and 2. Most of their logs name
   alerts, and their downloads hold the same kind of data.
 - [The PRD](docs/PRD.md) and the pages under [Earlier work](#earlier-work). They say what others saw or expect in some of
@@ -125,6 +125,8 @@ its own.
 `noticed`, the one program, has five commands: `record`, `replay`, `score`, `table` and `compare`. All five are built.
 `noticed compare` writes to a file whether [we agree with BlindSpot](specs/README.md#do-we-agree-with-blindspot) on
 faults 7 and 17, and shows no result on the screen. Do not open that file before you have predicted 7 and 17.
+`make compare`, after `make table MILESTONE=3`, replays and scores what that needs, writes the file to
+`.runs/milestone-3/blindspot/answer.json` and keeps BlindSpot's files, which show its results, in `.tools/blindspot/`.
 
 `noticed replay -recording ID -set NAME -rules DIR` runs the `*.yaml` rule files of `DIR` over the recording unpacked
 in `.recordings/ID`. It writes `.runs/ID/NAME.json`: the alerts, the rules that cannot be judged, how busy the machine

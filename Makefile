@@ -34,6 +34,7 @@ blindspot: ## Try the check of the list of BlindSpot's files, then download them
 recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/table_test.sh
 	recordings/score_test.sh
+	recordings/compare_test.sh
 	recordings/test.sh
 
 closing: ## Try the scripts that close milestones 1, 2 and 3 on made-up runs
@@ -83,3 +84,7 @@ score: ## Score your own rules over the recorded outages: make score RULES=folde
 .PHONY: table
 table: ## From the released recordings to the table, in .runs/table.md. MILESTONE=2 for one milestone
 	@recordings/table.sh "$(MILESTONE)"
+
+.PHONY: compare
+compare: ## Whether we agree with BlindSpot, into a file that is not shown. After make table MILESTONE=3
+	@recordings/compare.sh
