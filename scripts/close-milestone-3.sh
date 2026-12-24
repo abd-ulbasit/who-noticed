@@ -10,7 +10,8 @@
 # One line for each point, OK or FAIL, with its file. Never a fault, a verdict, an alert or an answer, so
 # that the output can be passed on. There is no stop rule here.
 # Exit status: 0 every point holds, 1 a point fails, 2 wrong arguments.
-# The points on the releases, the recordings and the page are in closing.sh.
+# The points on the releases, the recordings and the page are in closing.sh. The comparison of the runs
+# on GitHub with runs.tsv is in closing-runs.sh.
 # shellcheck disable=SC2016 # in single quotes, $ is read by awk or jq, not by the shell
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -28,6 +29,8 @@ done
 out=.runs/milestone-3
 # shellcheck source=scripts/closing.sh
 source scripts/closing.sh
+# shellcheck source=scripts/closing-runs.sh
+source scripts/closing-runs.sh
 # The six faults of milestone 2 are not recorded again, so their runs are on the test bed of milestone 2.
 faults2='01 02 03 06 09 10'
 faults3='04 05 07 08 11 12 13 14 15 16 17 18'
@@ -40,9 +43,13 @@ the_fault_files() {
 }
 point "the faults of milestones 2 and 3 are those of the fault files" specs/faults the_fault_files
 echo "On the test bed of milestone 2:"
-recording_points 2 "$faults2"
+bed_point 2 "$faults2"
+number_points
+recording_points
 echo "On the test bed of milestone 3:"
-recording_points 3 "$faults3"
+bed_point 3 "$faults3"
+number_points
+recording_points
 # From here on, $bed, $ids and accepted are about the test bed of milestone 3, where BlindSpot's faults are.
 
 # The comparison with BlindSpot, "Do we agree with BlindSpot?" in specs/README.md.
@@ -162,7 +169,6 @@ point "there is one first run for each fault, and for no other" "$first" one_fir
 point "no run of a fault in the index is older than its first run" "$first" none_before_first
 
 # Nothing was left out: every run of the recording workflow since milestone 3 began is in runs.tsv.
-log=recordings/runs.tsv
 # Milestone 3 began after the newest run whose recordings are on the test bed of an earlier milestone.
 first_run_of_3() {
   awk -F'\t' '
@@ -173,94 +179,18 @@ first_run_of_3() {
     }
     END {if (!last) exit 1; print last + 1}' "$beds" "$index"
 }
-# Every run of the recording workflow, on every branch, as "number, attempts, status, title", with tabs.
-# From the public API, with no token, page after page until an empty one.
-recording_runs() {
-  local number=1 answer count found=0
-  local api='https://api.github.com/repos/abd-ulbasit/who-noticed/actions/workflows/record.yml/runs?per_page=100&page='
-  while :; do
-    answer=$(curl -fsSL --retry 3 "$api$number") ||
-      { echo "the GitHub API did not give page $number of the runs (a rate limit, or no network?)" >&2; return 1; }
-    count=$("$jq" '.workflow_runs | if type == "array" then length else error("not a list") end' \
-      <<<"$answer" 2>/dev/null) || count=
-    [[ -n $count ]] || { echo "page $number of the runs is not a list" >&2; return 1; }
-    [[ $count != 0 ]] || break
-    "$jq" -r '.workflow_runs[] | [.run_number, .run_attempt, .status, .display_title] | @tsv' <<<"$answer" ||
-      return 1
-    number=$((number + 1))
-    found=1
-  done
-  ((found)) || { echo "GitHub has no run of the recording workflow" >&2; return 1; }
-}
-# In the functions below, $github is what recording_runs gave, and $begin what first_run_of_3 gave.
-no_run_missing() {
-  awk -F'\t' -v begin="$begin" '
-    $1 >= begin + 0 {seen[$1 + 0] = 1; if ($1 + 0 > newest) newest = $1 + 0}
-    END {for (run = begin + 0; run <= newest; run++) if (!(run in seen)) exit 1}' <<<"$github"
-}
-all_completed() { awk -F'\t' -v begin="$begin" '$1 >= begin + 0 && $3 != "completed" {exit 1}' <<<"$github"; }
-# "Run again" keeps the number of a run and raises its attempt, so each attempt has its own line.
-every_attempt_once() {
-  awk -F'\t' -v begin="$begin" '
-    NR == FNR {attempts[$1] = $2; next}
-    FNR > 1 {
-      if (seen[$1 FS $2]++ || !($1 in attempts) || $2 !~ /^[1-9][0-9]*$/ || $2 + 0 > attempts[$1] + 0) bad = 1
-    }
-    END {
-      for (run in attempts) {
-        if (run + 0 < begin + 0) continue
-        for (attempt = 1; attempt <= attempts[run] + 0; attempt++) if (!((run FS attempt) in seen)) bad = 1
-      }
-      exit bad
-    }' <(printf '%s\n' "$github") "$log"
-}
-# The title of a run says whether it was a trial: .github/workflows/record.yml writes it.
-kinds_fit_titles() {
-  awk -F'\t' -v begin="$begin" '
-    NR == FNR {title[$1] = $4; if ($1 >= begin + 0 && $4 !~ /^record, (trial|full), /) bad = 1; next}
-    FNR > 1 && $1 >= begin + 0 {
-      if (title[$1] ~ /^record, trial, /) {
-        if ($3 != "trial" && $3 != "planted") bad = 1
-      } else if ($3 != "released" && $3 != "not released" && $3 != "planted") bad = 1
-    }
-    END {exit bad}' <(printf '%s\n' "$github") "$log"
-}
-logged_releases() {
-  awk -F'\t' -v begin="$begin" 'FNR > 1 && $3 == "released" && $1 >= begin + 0 {print $1}' "$log" | sort -u
-}
-index_releases() {
-  awk -F'\t' -v begin="$begin" '
-    FNR > 1 {
-      if (!match($7, /\/recordings-[0-9]+\//)) print "a line that names no run"
-      else if ((number = substr($7, RSTART + 12, RLENGTH - 13) + 0) >= begin + 0) print number
-    }' "$index" | sort -u
-}
-released_as_index() {
-  local logged listed
-  logged=$(logged_releases) && listed=$(index_releases) && [[ $logged == "$listed" ]]
-}
-# "publish true" in the title of a full run: its recordings were meant to be released.
-asked_are_released() {
-  local number logged asked
-  logged=$(logged_releases) &&
-    asked=$(awk -F'\t' -v begin="$begin" '$1 >= begin + 0 && $4 ~ /^record, full, publish true, / {print $1}' \
-      <<<"$github") || return 1
-  while read -r number; do
-    [[ -z $number ]] || grep -qx "$number" <<<"$logged" || return 1
-  done <<<"$asked"
-}
 begin=$(first_run_of_3) || begin=
 point "the first run of milestone 3 can be worked out from the index" "$index" test -n "$begin"
 github=$(recording_runs) && given=yes || given=
 point "GitHub gave every run of the recording workflow" .github/workflows/record.yml test -n "$given"
 # Without both, the points below would hold for no run at all.
 if [[ -n $begin && -n $given ]]; then
-  point "no run is missing since milestone 3 began" "$log" no_run_missing
-  point "every run since then is completed" "$log" all_completed
-  point "every attempt of those runs stands once in the list, and no other" "$log" every_attempt_once
-  point "the kind of each run fits its title" "$log" kinds_fit_titles
-  point "a run is released in the list exactly if the index has its recordings" "$log" released_as_index
-  point "every full run that was asked to publish is released" "$log" asked_are_released
+  point "no run is missing since milestone 3 began" "$log" no_run_missing "$begin"
+  point "every run since then is completed" "$log" all_completed "$begin"
+  point "every attempt of those runs stands once in the list, and no other" "$log" every_attempt_once "$begin"
+  point "the kind of each run fits its title" "$log" kinds_fit_titles "$begin"
+  point "a run is released in the list exactly if the index has its recordings" "$log" released_as_index "$begin"
+  point "every full run that was asked to publish is released" "$log" asked_are_released "$begin"
 fi
 
 # The same file twice, also through a link, would compare our table with itself.
