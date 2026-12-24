@@ -117,7 +117,7 @@ recording + rule file -> replay -> alerts with times -> score -> one row of the 
 - **Replay** runs Prometheus's own rule code over the recording, including the rule set's own recording rules. In the spike it gave the same alerts as the live cluster, within about 41 seconds.
 - **Rule sets** are downloaded at a pinned version and checksum, never copied into this repository.
 
-One Go program, `noticed`, with four commands: `record`, `replay`, `score`, `table`. Files on disk, no database.
+One Go program, `noticed`, with five commands: `record`, `replay`, `score`, `table`, `compare`. Files on disk, no database. `compare` says whether we [agree](../specs/README.md#do-we-agree-with-blindspot) with BlindSpot, so that code decides it and not a person who has seen both results.
 
 ## Milestones
 
