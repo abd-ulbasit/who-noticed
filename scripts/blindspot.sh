@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Check specs/blindspot.tsv, the list of BlindSpot's files that specs/README.md compares us with.
+# A wrong list would compare us with other files than the ones written down before our runs.
+# Usage: blindspot.sh [FILE]             its form: the header, which lines, each path once. No network.
+#        blindspot.sh --download [FILE]  also get each file at the pinned commit and compare its sha256.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export LC_ALL=C # so that "sort" gives the same order on every machine
+
+download=
+if [[ ${1:-} == --download ]]; then
+  download=1
+  shift
+fi
+file=${1:-specs/blindspot.tsv}
+commit=2dbac924598d4c1543d4faf3c090f9a549ec04ef
+
+fail() {
+  echo "FAIL: $file: $1" >&2
+  exit 1
+}
+
+header="# BlindSpot's files that README.md compares us with. Columns, separated by tabs.
+# From https://github.com/aymen-nasri/blindspot (Apache-2.0) at commit $commit.
+$(printf 'fault\tset\tpath\tsha256')"
+[[ $(head -n 3 "$file") == "$header" ]] || fail "the header is not the one in this script"
+rows=$(tail -n +4 "$file")
+
+bad=$(awk -F'\t' 'NF != 4 || length($4) != 64 || $4 ~ /[^0-9a-f]/' <<<"$rows")
+[[ -z $bad ]] || fail "not four columns that end in a sha256 of 64 hex digits:"$'\n'"$bad"
+twice=$(cut -f3 <<<"$rows" | sort | uniq -d)
+[[ -z $twice ]] || fail "these paths are there twice:"$'\n'"$twice"
+
+# How many lines there are of each fault, set and folder: 15 result files, 2 fault files, 1 rule file.
+want="1 - stack-defaults+blindspot rules
+1 07 - faults/control-plane
+5 07 stack-defaults results/v0.2
+5 07 stack-defaults+blindspot results/v0.5
+1 17 - faults/nodes
+5 17 stack-defaults results/v0.3"
+got=$(awk -F'\t' '{sub("/[^/]*$", "", $3); print $1, $2, $3}' <<<"$rows" | sort | uniq -c | awk '{$1 = $1} 1')
+diff <(echo "$want") <(echo "$got") >&2 ||
+  fail "these lines are not there (<) or should not be (>): count, fault, set, folder"
+echo "OK: $file has the header and the right lines"
+[[ -n $download ]] || exit 0
+
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+while IFS=$'\t' read -r _ _ path sha; do
+  curl -fsSL --retry 3 --create-dirs -o "$dir/$path" \
+    "https://raw.githubusercontent.com/aymen-nasri/blindspot/$commit/$path"
+  echo "$sha  $path" >>"$dir/sha256sums"
+done <<<"$rows"
+(cd "$dir" && shasum -a 256 -c sha256sums) || fail "a file at commit $commit has another sha256"
