@@ -62,6 +62,9 @@ func TestTablePrintsTheScoresOfTheFolderGiven(t *testing.T) {
 		{[]string{"table", "-limits", limitsFile, "-runs", runs, "-tsv"}, "made-up\tmade-up-run\tnot scored\t"},
 		{[]string{"table", "-limits", limitsFile, "-runs", runs, "-predictions", predictionsFile(t)},
 			"| made up (had seen an early result) |"},
+		// What recordings/table.sh asks for the table.tsv of a milestone.
+		{[]string{"table", "-limits", limitsFile, "-runs", runs, "-tsv", "-predictions", predictionsFile(t)},
+			"\tmade up (had seen an early result)\t"},
 	} {
 		var stdout, stderr strings.Builder
 		status := run(test.args, &stdout, &stderr)

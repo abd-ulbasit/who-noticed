@@ -292,8 +292,10 @@ func FuzzNamesDoNotBreakTheTable(f *testing.F) {
 			return
 		}
 		s.Fault, s.Set.Name = read, read
+		// A verdict of only spaces is refused, so this one has a letter before the name.
+		verdict := `"v` + strings.TrimPrefix(quoted, `"`)
 		got := table.Table{Scores: []result.Score{s},
-			Predictions: predictions(t, quoted+",made up,"+quoted+","+quoted+",,,,yes")}
+			Predictions: predictions(t, quoted+",made up,"+quoted+","+verdict+",,,,yes")}
 
 		asMarkdown, asTSV := render(t, got)
 		tsv := strings.Split(strings.TrimSuffix(asTSV, "\n"), "\n")

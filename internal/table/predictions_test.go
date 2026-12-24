@@ -29,7 +29,7 @@ func TestThePredictionIsTheLastColumn(t *testing.T) {
 			"named it, severity warning, minutes 12"},
 		{"had seen", "91,made up,set-a,symptom,,5,,no", "symptom, minutes 5 (had seen an early result)"},
 		{"had seen, nothing written", "91,made up,set-a,,,,,no", "not written (had seen an early result)"},
-		{"no verdict, so no prediction", "91,made up,set-a,,critical,3,,yes", "not written"},
+		{"spaces beside no verdict are no text", "91,made up,set-a,, , , ,yes", "not written"},
 	} {
 		// A row for a fault without scores is ignored.
 		all := table.Table{Scores: []result.Score{of("91-1", "bed", 600), of("91-2", "bed", 660)},
@@ -46,6 +46,62 @@ func TestThePredictionIsTheLastColumn(t *testing.T) {
 	}
 }
 
+// Two faults, two rule sets, and one pair whose recordings disagree and so has two
+// rows. Each pair has its own prediction, so that none can stand beside another.
+func TestEachRowHasThePredictionOfItsFaultAndSet(t *testing.T) {
+	second := func(fault, set, run string) result.Score { return made(fault, set, run, "silent") }
+	all := table.Table{
+		Scores: []result.Score{
+			second("91", "set-a", "91-1"), made("91", "set-a", "91-2", "symptom"),
+			second("91", "set-b", "91-1"), second("91", "set-b", "91-2"),
+			second("92", "set-a", "92-1"), second("92", "set-b", "92-1"),
+		},
+		Predictions: predictions(t, "92,made up,set-b,misleading,,,,yes", "92,made up,set-a,symptom,,,,yes",
+			"91,made up,set-b,silent,,,,yes", "91,made up,set-a,named it,,,,yes"),
+	}
+	want := []string{
+		"91 / set-a / 91-1 / named it",
+		"91 / set-b / 91-1, 91-2 / silent",
+		"91 / set-a / 91-2 / named it",
+		"92 / set-a / 92-1 / symptom",
+		"92 / set-b / 92-1 / misleading",
+	}
+	markdown, tsv := render(t, all)
+	// The table of Markdown ends at its first empty line.
+	printed, _, _ := strings.Cut(markdown, "\n\n")
+	var ofMarkdown []string
+	for _, line := range strings.Split(printed, "\n") {
+		if line != "" && !strings.HasPrefix(line, "|---") {
+			ofMarkdown = append(ofMarkdown, strings.TrimSuffix(strings.TrimPrefix(line, "| "), " |"))
+		}
+	}
+	for form, lines := range map[string][][]string{
+		"Markdown": split(ofMarkdown, " | "),
+		"TSV":      split(strings.Split(strings.TrimSuffix(tsv, "\n"), "\n"), "\t"),
+	} {
+		var got []string
+		for _, cells := range lines[1:] {
+			var picked []string
+			for _, column := range []string{"fault", "rule set", "recordings", "predicted"} {
+				picked = append(picked, cells[slices.Index(lines[0], column)])
+			}
+			got = append(got, strings.Join(picked, " / "))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: rows %q, want %q", form, got, want)
+		}
+	}
+}
+
+// split makes the cells of each line.
+func split(lines []string, separator string) [][]string {
+	var cells [][]string
+	for _, line := range lines {
+		cells = append(cells, strings.Split(line, separator))
+	}
+	return cells
+}
+
 func TestWithoutPredictionsThereIsNoSuchColumn(t *testing.T) {
 	markdown, tsv := render(t, table.Table{Scores: []result.Score{of("91-1", "bed", 600)}})
 	if strings.Contains(markdown+tsv, "predicted") {
@@ -55,12 +111,18 @@ func TestWithoutPredictionsThereIsNoSuchColumn(t *testing.T) {
 
 // Also a run that is not scored is in the table, so its fault and set need a row.
 func TestEveryFaultAndSetInTheTableNeedsAPredictionRow(t *testing.T) {
-	for name, scores := range map[string][]result.Score{
-		"a scored run":     {of("91-1", "bed", 600)},
-		"one that was not": {notScored("91-1", "bed")},
+	scored := []result.Score{of("91-1", "bed", 600)}
+	others := []string{"91,made up,set-b,silent,,,,yes", "92,made up,set-a,silent,,,,yes"}
+	for name, test := range map[string]struct {
+		scores []result.Score
+		rows   []string
+	}{
+		"a scored run":     {scored, others},
+		"one that was not": {[]result.Score{notScored("91-1", "bed")}, others},
+		// The column is not left out, as it is without the flag.
+		"a file with its first line alone": {scored, nil},
 	} {
-		all := table.Table{Scores: scores,
-			Predictions: predictions(t, "91,made up,set-b,silent,,,,yes", "92,made up,set-a,silent,,,,yes")}
+		all := table.Table{Scores: test.scores, Predictions: predictions(t, test.rows...)}
 		markdown, err := all.Markdown(within)
 		if err == nil || !strings.Contains(err.Error(), `no row for fault "91" and rule set "set-a"`) || markdown != "" {
 			t.Errorf("%s: gave %q and %v, want no table and an error that says which row is missing", name, markdown, err)
@@ -73,6 +135,7 @@ func TestEveryFaultAndSetInTheTableNeedsAPredictionRow(t *testing.T) {
 
 func TestReadPredictionsRefuses(t *testing.T) {
 	row := "91,made up,set-a,silent,,,,yes\n"
+	const halfFilled = `fault "91", rule set "set-a": the verdict is empty or only spaces`
 	for name, test := range map[string]struct{ text, says string }{
 		"nothing":                {"", "first line"},
 		"another header":         {strings.Replace(predictionsHeader, "counts", "count", 1) + row, "first line"},
@@ -84,6 +147,11 @@ func TestReadPredictionsRefuses(t *testing.T) {
 		"counts is neither":      {predictionsHeader + "91,made up,set-a,silent,,,,maybe\n", `"maybe"`},
 		"one fault and set twice": {predictionsHeader + row + "91,again,set-a,symptom,,,,yes\n",
 			`two rows for fault "91" and rule set "set-a"`},
+		// A forgotten verdict must not read as nothing written.
+		"a severity without a verdict": {predictionsHeader + "91,made up,set-a,,critical,,,yes\n", halfFilled},
+		"minutes without a verdict":    {predictionsHeader + "91,made up,set-a,,,3,,yes\n", halfFilled},
+		"a why without a verdict":      {predictionsHeader + "91,made up,set-a,,,,a reason,no\n", halfFilled},
+		"a verdict of spaces":          {predictionsHeader + "91,made up,set-a, ,,,,yes\n", halfFilled},
 	} {
 		got, err := table.ReadPredictions(strings.NewReader(test.text))
 		if err == nil || !strings.Contains(err.Error(), test.says) || got != nil {

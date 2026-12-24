@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 )
 
 // Predictions is what predictions.csv has for the column "predicted": the text of
@@ -20,7 +21,8 @@ var predictionColumns = []string{"fault", "name", "rule_set", "verdict", "severi
 
 // ReadPredictions reads predictions.csv. A file that is not as its first line
 // says is an error: a row that was passed over would read as a prediction that
-// was never written. What the owner wrote is shown as it is.
+// was never written. So is a row with something written and no verdict, because
+// the verdict may have been forgotten. What the owner wrote is shown as it is.
 func ReadPredictions(r io.Reader) (Predictions, error) {
 	// The reader refuses a line with more or fewer fields than the first.
 	lines, err := csv.NewReader(r).ReadAll()
@@ -32,13 +34,18 @@ func ReadPredictions(r io.Reader) (Predictions, error) {
 	}
 	read := Predictions{}
 	for i, line := range lines[1:] {
-		fault, set, verdict, severity, minutes, counts := line[0], line[2], line[3], line[4], line[5], line[7]
+		fault, set, verdict, severity, minutes := line[0], line[2], line[3], line[4], line[5]
+		why, counts := line[6], line[7]
 		key := FaultAndSet{fault, set}
+		written := verdict != "" || strings.TrimSpace(severity+minutes+why) != ""
 		switch _, twice := read[key]; {
 		case fault == "" || set == "":
 			return nil, fmt.Errorf("read predictions: row %d lacks a fault or a rule_set", i+1)
 		case counts != "yes" && counts != "no":
 			return nil, fmt.Errorf("read predictions: fault %q, rule set %q: counts is %q, want yes or no", fault, set, counts)
+		case strings.TrimSpace(verdict) == "" && written:
+			return nil, fmt.Errorf("read predictions: fault %q, rule set %q: the verdict is empty or only spaces, "+
+				"but the row is not: write a verdict, or nothing in verdict, severity, minutes_to_firing and why", fault, set)
 		case twice:
 			return nil, fmt.Errorf("read predictions: two rows for fault %q and rule set %q", fault, set)
 		}
