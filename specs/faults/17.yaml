@@ -24,16 +24,18 @@ check:
   works: '^through the Service: 0\nstraight to its Pod: 0$'
   broken: '^through the Service: 7\nstraight to its Pod: 0$'
 target:
-  - '{node="who-noticed-worker"}'
+  # Not when a certificate of the kubelet ends, and not how full a volume is. Those rules carry these labels too.
+  - '{node="who-noticed-worker", alertname!~"Kubelet(Client|Server)CertificateExpiration|KubePersistentVolume.*|KubernetesVolume.*"}'
   # The kubelets of all nodes share this job, and so do the containers they measure. No node at all is allowed,
-  # because some rules count per job. The left out one is about the API server's answers to any kubelet.
-  - '{job="kubelet", node=~"(who-noticed-worker)?", alertname!="KubernetesApiClientErrors"}'
+  # because some rules count per job. One more is left out, about the API server's answers to any kubelet.
+  - '{job="kubelet", node=~"(who-noticed-worker)?", alertname!~"KubernetesApiClientErrors|Kubelet(Client|Server)CertificateExpiration|KubePersistentVolume.*|KubernetesVolume.*"}'
   - '{alertname="KubeletDown"}'
 consequences:
   - because: All apps ran on that node, and there is no other one for them.
     match:
       - '{namespace="shop"}'
-      - '{namespace="stock"}'
+      # Not how full its volume is.
+      - '{namespace="stock", alertname!~"KubePersistentVolume.*|KubernetesVolume.*"}'
   - because: metrics-server ran there too, and the API server passes requests for metrics.k8s.io on to it.
     match:
       - '{namespace="kube-system", deployment="metrics-server"}'
