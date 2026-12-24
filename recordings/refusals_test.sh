@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # specs/refusals.tsv gives each reason of the recorder a kind. The kind decides whether an outage of
-# milestone 4 is withdrawn, so each reason must fit exactly one line, and each line a reason. The
-# reasons are read out of the Go source, so that a new one without a line fails here, and so does one
-# written in a way that cannot be read. Then mistakes are planted in copies, and each must be caught.
+# milestone 4 is withdrawn, so each reason must fit exactly one line, and each line exactly one reason.
+# The reasons are read out of the Go source, so that a new one without a line of its own fails here,
+# and so does one written in a way that cannot be read. It reads text: it sees the ways of writing that
+# it looks for, not every way that Go has. Then mistakes are planted in copies, and each must be caught.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
@@ -37,7 +38,7 @@ added() {
   texts=$(grep -oE "\.add\(${string}[,)]" <<<"$source" | sed -E 's/^\.add\("//; s/"[,)]$//')
   (($(wc -l <<<"$texts") == $(grep -oE '\.add\(' <<<"$source" | wc -l))) || die "a call of add has a text that cannot be read"
   (($(grep -oE 'append\((p\.)?found,' <<<"$source" | wc -l) == 1)) || die "a reason is added without add"
-  (($(grep -cE 'found *(:|=[^=])' <<<"$source") == 2)) || die "found is not set by add alone"
+  (($(grep -cE 'found(\[.*\])? *(:|\+?=[^=])' <<<"$source") == 2)) || die "found is not set by add alone"
   grep -qF '&problems{found: []string{}}' <<<"$source" || die "found is not set by add alone: it does not start empty"
   grep -qF 'p.found = append(p.found, fmt.Sprintf(format, args...))' <<<"$source" ||
     die "found is not set by add alone: add changes its text"
@@ -55,8 +56,9 @@ handed_on() {
   grep -qE '[[:space:]]problems := proof\.Problems\(read, r\.Limits\)$' <<<"$source" ||
     die "internal/record no longer takes its reasons from proof.Problems"
   grep -qF 'Problems: problems,' <<<"$source" || die "internal/record no longer writes those reasons"
-  ! grep -qE 'append\([^,()]*[Pp]roblems\b|[Pp]roblems(\[[^]]*\])? *=[^=]' <<<"$source" ||
+  ! grep -qE 'append\([^,()]*[Pp]roblems\b|[Pp]roblems(\[.*\])? *\+?=[^=]' <<<"$source" ||
     die "internal/record changes the reasons of proof.Problems"
+  (($(grep -oF 'Problems:' <<<"$source" | wc -l) == 1)) || die "internal/record writes Problems in more than one place"
 }
 
 # stopped <tree>: every text that internal/record gives for stopping a run early. It is written in
@@ -92,7 +94,8 @@ check() {
   proof=$(added "$1") || exit 1
   record=$(stopped "$1") || exit 1
   (handed_on "$1") || exit 1
-  grep -qxF "$passed_on" <<<"$proof" || die "internal/proof no longer says \"$passed_on\""
+  # Once only: every call with this text is left out below, so a second one would need no line.
+  (($(grep -cxF "$passed_on" <<<"$proof") == 1)) || die "internal/proof must say \"$passed_on\" exactly once"
   # Something is put in for each %, as the recorder would.
   { grep -vxF "$passed_on" <<<"$proof"
     while read -r line; do echo "${passed_on%\%s}$line"; done <<<"$record"
@@ -109,7 +112,8 @@ check() {
       ($all[] | select(length != 2 or (.[0] | IN("outage", "other", "-") | not)) | "not a kind and a reason: \(.)"),
       ($reasons[] as $r | [$rows[] | select(.[1] as $p | $r | test($p))]
         | select(length != 1) | "\(length) lines for the reason: \($r)"),
-      ($rows[] | .[1] as $p | select(any($reasons[]; test($p)) | not) | "no reason for the line: \($p)"),
+      ($rows[] | .[1] as $p | [$reasons[] | select(test($p))] | length | select(. != 1)
+        | "\(if . == 0 then "no reason" else "\(.) reasons" end) for the line: \($p)"),
       ($rows[] | .[1] as $p | select(any($reasons[]; "x\n" + . | test($p))) | "not tied to the start of the text: \($p)"),
       ($known[] as [$kind, $text] | [$rows[] | select(.[1] as $p | $text | test($p)) | .[0]]
         | select(. != [$kind]) | "want the kind \($kind), got \(.), for: \($text)"),
@@ -147,11 +151,17 @@ planted 'returns something other' $proof sed 's/^func Problems(/func problemsOf(
 planted 'not set by add alone' $proof also 'p.found = []string{why}'
 planted 'not set by add alone' $proof sed 's/found: \[\]string{}/found: []string{"no id"}/'
 planted 'not set by add alone' $proof sed 's/append(p\.found, fmt/append(p.found, "x: "+fmt/'
-planted 'no longer says' $proof sed 's/the run stopped early: %s/the run was cut short: %s/'
+planted 'not set by add alone' $proof also 'p.found[0] = why'
+planted 'not set by add alone' $proof also 'p.found[0] += why'
+planted 'exactly once' $proof sed 's/the run stopped early: %s/the run was cut short: %s/'
+planted 'exactly once' $proof also 'p.add("the run stopped early: %s", why)'
+planted '2 reasons for the line: ^the injection took ' $proof also 'p.add("the injection took place on another cluster")'
 save=internal/record/save.go
 planted 'no longer takes its reasons' $save sed 's/problems := proof\.Problems(read, r\.Limits)$/problems := mine(read)/'
 planted 'no longer writes those reasons' $save sed 's/Problems: problems,/Problems: mine,/'
 planted 'changes the reasons' $save also 'problems = append(problems, "the archive is too large")'
+planted 'changes the reasons' $save also 'problems[0] += " and the archive is too large"'
+planted 'in more than one place' $save also 'r.summary = Summary{Problems: []string{"the archive is too large"}}'
 planted '0 lines for the reason: the run stopped early: x is full' $run also 'r.manifest.StoppedEarly = fmt.Sprintf("%s is full", disk)'
 planted 'StoppedEarly is set to a text' $run also 'r.manifest.StoppedEarly = err.Error()'
 planted '0 lines for the reason: the run stopped early: a third one' $start also 'reason = "a third one"'
