@@ -138,7 +138,8 @@ new=$'.runs/02-a/one-set.score.json\n.runs/02-a/other-set.score.json'
 table
 same "first run: status" "$status" 0
 same "first run: calls" "$calls" "$rulesets"$'\nrecordings/get.sh 02-a\nrecordings/get.sh quiet-1'"$work"
-same "first run: output, without what noticed says" "$out" "$said"
+same "first run: output, without what noticed says" "$out" \
+  $'deleted the table of an earlier run: .runs/table.md\n'"$said"
 same "first run: the table has no old score" "$(cat "$repo/.runs/table.md")" "$new"
 same "the committer's time of each line, in UTC" "$(cat "$repo/.runs/written.tsv")" "$(times "$second_commit")"
 

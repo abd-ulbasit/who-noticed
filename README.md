@@ -36,7 +36,8 @@ This replays your alert rules over the recorded outages and says for each outage
 cluster and no Docker.
 
 **You need** macOS on Apple silicon or Linux on x86-64, `bash`, `git`, `make`, `curl`, `tar`, `diff`, `shasum`,
-[Go](https://go.dev/dl/) 1.21 or later, and your rules: [Prometheus rule files](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
+[Go](https://go.dev/dl/) 1.21 or later (it gets the version in [go.mod](go.mod) by itself), and your rules:
+[Prometheus rule files](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 in one folder. Their names end in `.yaml`, so rename `.yml` files. A `PrometheusRule` object of Kubernetes is not a rule
 file: put what is under its `spec:` into one. Nothing else in the folder is read, subfolders neither, and the command
 says which files it reads.
@@ -53,17 +54,20 @@ make score RULES=../my-rules                  # every recorded fault
 make score RULES=../my-rules FAULTS="02 10"   # some faults only, by their ids in specs/faults
 ```
 
-`RULES` is your folder. It may not be inside `.runs/` or `.tools/`. The command downloads the recordings, replays each
-with your rules and with the defaults of `kube-prometheus-stack` (those ran live, so their replay checks the
-recording), and scores yours. The table is in `.runs/score/table.md`, where your rules are the set `yours`.
+`RULES` is your folder, as a full path or as seen from the clone: `../my-rules` lies next to it. It may not be inside
+`.runs/` or `.tools/`. The command downloads the recordings, and pinned versions of `helm`, `yq` and
+`kube-prometheus-stack` into `.tools/`. It replays each recording with your rules and with the defaults of
+`kube-prometheus-stack` (those ran live, so their replay checks the recording), and scores yours. The table is in
+`.runs/score/table.md`, where your rules are the set `yours`. **Each run first deletes the table of the run before,** so
+copy one that you want to keep.
 
-**Time and size.** Measured on an Apple M1 Pro (8 cores, busy with other work), in a fresh clone, with Go's caches
-already filled and two replays side by side. All faults recorded by 2026-12-24 took 12 min 24 s and downloaded 229 MB
-of recordings. `FAULTS="02 10"` took 5 min 16 s and downloaded 126 MB. After the full run the clone held 655 MB, and
-Go's modules and build cache come on top. The command itself runs one replay for each core. It prints a line for each
-recording that it downloads, replays and scores. A second run does not download the recordings again.
+**Time and size.** Measured on 2026-12-25 on an Apple M1 Pro (8 cores), in a fresh clone, with Go's caches already
+filled. All 18 faults took 7 min 52 s and downloaded 491 MB of recordings. Unpacked, they are most of the 1.3 GB that the
+clone held afterwards. Go's modules and build cache come on top. A second run took 3 min 36 s, as it does not download the
+recordings again. `FAULTS="02 10"` downloads 126 MB. The command prints a line for each recording that it downloads,
+replays and scores.
 
-**The table** has one row for each fault and test bed. A fault gets more rows if its recordings
+**The table** comes first in the file, with one row for each fault and test bed. A fault gets more rows if its recordings
 [disagree](specs/README.md#when-two-recordings-disagree), and a recording that is not scored has a row of its own. The
 `verdict` is one of:
 
@@ -83,12 +87,18 @@ is the minutes to your first new critical alert. An alert is not new if it was p
 also fires with nothing broken. Alerts of severity `info` or `none` are ignored. `rules not judged` counts your rules
 that need a metric that the recording does not have, or look back a day or more. They are listed below the table with
 the reason, so look there for a misspelled metric name, or for a recording rule that is not in your folder. `compared`
-is about the default rules, not yours. [The exact rules](specs/README.md) say the rest. `.runs/score/runs/ID/yours.json`
-has every alert of your rules on recording `ID`, and notes beside each rule, such as a selector that matches no series.
+is about the default rules, not yours.
 
-**A mistake stops the run, and there is no table.** The message names your file, and the line of a misspelled field or
-the group and rule of a query that cannot be read. A query that fails while it runs is named as `file/group/number`,
-counted from 0.
+**Below the table** the file says why a recording is not scored. Then it has a section "Quiet runs on test bed ..." for
+each version of the test bed, named by its checksum. A quiet run is a recording with nothing broken, and what fires in it
+is not new in the table. The section says for each quiet run whether it was used, and why not if it was refused. The last
+section lists your rules that cannot be judged. [The exact rules](specs/README.md) say the rest.
+`.runs/score/runs/ID/yours.json` has every alert of your rules on recording `ID`, and notes beside each rule, such as a selector that matches no series.
+
+**A mistake stops the run, and there is no table,** also not the one of the run before. The message names your file, and
+the line of a misspelled field or the group and rule of a query that cannot be read. A query that fails while it runs is
+named as `file/group/number`, counted from 0. The line after it starts with `FAILED:` and names the step that stopped,
+with a log that says the same. You do not need it to mend your file.
 
 The results are for [this test bed](#the-test-bed) alone: a small kind cluster with its own labels, and one run or a
 few of each fault.
