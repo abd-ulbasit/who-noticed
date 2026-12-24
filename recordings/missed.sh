@@ -68,14 +68,20 @@ third_missing() {
     END { if (!found) exit 1; print (yes ? "yes" : "no") }' "$table"
 }
 
-faults=${*:-$(awk -F'\t' 'NR > 1 && $3 == "yes" && $2 != "quiet" {print $2}' "$index" | sort -u)}
-[[ -n $faults ]] || fail "$index has no accepted recording of a fault"
+# Without ids it answers for every outage of the index. An id that is given counts as it is, also an empty
+# one: milestone 4 asks for the six alone, and its index holds other outages too.
+if (($# == 0)); then
+  listed=$(awk -F'\t' 'NR > 1 && $3 == "yes" && $2 != "quiet" {print $2}' "$index" | sort -u)
+  [[ -n $listed ]] || fail "$index has no accepted recording of a fault"
+  # shellcheck disable=SC2086 # each id of the index is one word
+  set -- $listed
+fi
 
 text="fault	${sets[0]} is	${sets[1]} is	both missed it"
 text+="	${sets[0]} rules not judged	${sets[1]} rules not judged"
-for fault in $faults; do
+for fault in "$@"; do
   ids=$(awk -F'\t' -v fault="$fault" 'NR > 1 && $3 == "yes" && $2 "" == fault "" {print $1}' "$index")
-  [[ -n $ids ]] || fail "$index has no accepted recording of fault $fault"
+  [[ -n $ids ]] || fail "$index has no accepted recording of fault \"$fault\""
   answers=() beside=() unfinished=
   for set in "${sets[@]}"; do
     verdicts='' counts=''

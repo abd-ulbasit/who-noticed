@@ -118,9 +118,11 @@ row 33 "$set1" bed-1 no
 row 33 "$set1" bed-2 yes
 row 33 "$set2" bed-2 no
 # 34: a recording that is not accepted has no say. It has no score file, as after "make table".
+# 35 has no other one, so it has no line in the answer.
 run 34 bed-1 silent silent
 line 34 missed missed yes "$recordings" "$((recordings + 1))"
-printf '34-no\t34\tno\t\t1\tsum\turl\tbed-1\nquiet-1\tquiet\tyes\t\t1\tsum\turl\tbed-1\n' >>"$folder/index.tsv"
+printf '34-no\t34\tno\t\t1\tsum\turl\tbed-1\n35-no\t35\tno\t\t1\tsum\turl\tbed-1\n' >>"$folder/index.tsv"
+printf 'quiet-1\tquiet\tyes\t\t1\tsum\turl\tbed-1\n' >>"$folder/index.tsv"
 row 34 "$set1" bed-1 no
 row 34 "$set2" bed-1 no
 echo 'from before' >"$folder/missed.tsv"
@@ -184,9 +186,11 @@ for name in index.tsv table.tsv; do
 done
 
 one_outage
-for fault in 08 7; do
-  refused "no recording of fault $fault" \
-    "FAIL: .runs/milestone-3/index.tsv has no accepted recording of fault $fault" 3 "$set1" "$set2" "$fault"
+# An id that is empty is not "none given", and a pattern is not the file name that it fits.
+: >"$repo/07"
+for fault in 08 7 '' '0*'; do
+  refused "no recording of fault \"$fault\"" \
+    "FAIL: .runs/milestone-3/index.tsv has no accepted recording of fault \"$fault\"" 3 "$set1" "$set2" "$fault"
 done
 empty_folder
 refused "no recording of any fault" "FAIL: .runs/milestone-3/index.tsv has no accepted recording of a fault"
