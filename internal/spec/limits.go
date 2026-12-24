@@ -90,7 +90,7 @@ func (l Limits) problem() error {
 		{"overload.etcd_commit_5m", o.EtcdCommit5m > 0},
 		// A higher one would never stop a run that is not discarded anyway.
 		{"overload.etcd_commit_before", o.EtcdCommitBefore > 0 && o.EtcdCommitBefore <= o.EtcdCommit5m},
-		// Nothing of ours is recorded after the window.
+		// No alert of ours counts after the window.
 		{"blindspot.window", b.Window > 0 && b.Window <= l.Window},
 		{"blindspot.median_within", b.MedianWithin > 0},
 		// It has to be exceeded, and no share is more than 1.

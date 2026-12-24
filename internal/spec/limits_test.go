@@ -41,6 +41,19 @@ func TestReadLimitsAcceptsTheRealFile(t *testing.T) {
 	}
 }
 
+// The numbers of BlindSpot are the exception: specs/README.md also says them in
+// words, so a change in limits.yaml alone would leave the two apart.
+func TestTheRealFileHasTheNumbersOfBlindSpot(t *testing.T) {
+	l, err := ReadLimits("../../specs/limits.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := l.BlindSpot
+	if b.Window != 30*time.Minute || b.MedianWithin != 5*time.Minute || b.FiredMoreThan != 0.5 {
+		t.Errorf("specs/README.md says 30 minutes, 5 minutes and more than half, the file has %+v", b)
+	}
+}
+
 func TestReadLimitsAllowsNoMissedEvaluation(t *testing.T) {
 	path := write(t, "limits.yaml", change(t, testLimits, "missed_evaluations: 9", "missed_evaluations: 0"))
 	if _, err := ReadLimits(path); err != nil {
@@ -86,6 +99,17 @@ func TestReadLimitsRefusesAMissingLine(t *testing.T) {
 	}
 }
 
+// A window of 0 is also under blindspot.window, and that refusal has the word
+// "window" in it too. So the whole reason is compared here.
+func TestReadLimitsRefusesAWindowOfNone(t *testing.T) {
+	path := write(t, "limits.yaml", change(t, testLimits, "window: 1h", "window: 0s"))
+	_, err := ReadLimits(path)
+	want := "reading limits " + path + ": window is missing or out of range"
+	if err == nil || err.Error() != want {
+		t.Errorf("error is %v, want %q", err, want)
+	}
+}
+
 func TestReadLimitsRefuses(t *testing.T) {
 	tests := []struct{ old, new, says string }{
 		{"format: 1", "format: 1\nextra: 1", "extra"},
@@ -93,7 +117,6 @@ func TestReadLimitsRefuses(t *testing.T) {
 		{"format: 1", "format: 1\n---\nformat: 1", "second YAML document"},
 		{"format: 1", "format: 2", "format"},
 		{"format: 1", "format: 1.5", "format"},
-		{"window: 1h", "window: 0s", "window"},
 		{"warmup: 2m", "warmup: -2m", "warmup"},
 		{"clock_within: 3s", "clock_within: 0s", "clock_within"},
 		{"look_back: 6h", "look_back: 0s", "look_back"},
@@ -118,7 +141,7 @@ func TestReadLimitsRefuses(t *testing.T) {
 		// Higher than etcd_commit_5m, it would stop no run that is not discarded anyway.
 		{"etcd_commit_before: 11ms", "etcd_commit_before: 13ms", "overload.etcd_commit_before"},
 		{"window: 14m", "window: 0s", "blindspot.window"},
-		// Nothing of ours is recorded after the window.
+		// No alert of ours counts after the window.
 		{"window: 14m", "window: 1h1s", "blindspot.window"},
 		{"median_within: 17s", "median_within: 0s", "blindspot.median_within"},
 		{"fired_more_than: 0.22", "fired_more_than: -0.1", "blindspot.fired_more_than"},
