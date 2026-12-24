@@ -494,7 +494,7 @@ func TestManyRandomTimings(t *testing.T) {
 	for i := range 40 {
 		inBubble(t, func(t *testing.T, o Options) {
 			f := newFake()
-			shows, silent := time.Duration(0), false
+			shows, failed := time.Duration(0), time.Time{}
 			f.check = func(string) (string, time.Duration) {
 				takes := time.Duration(random.IntN(20000)) * time.Millisecond
 				if f.broken && shows == 0 {
@@ -510,10 +510,16 @@ func TestManyRandomTimings(t *testing.T) {
 				}
 				return "it works", takes
 			}
-			// Never twice in a row. A snapshot is refused and not left hanging.
+			// Never in two tries in a row, or all three could fail. Counted by time,
+			// because one try for a snapshot is two questions: the next try starts
+			// answerWithin after this one, or later.
+			// A snapshot is refused and not left hanging.
 			fails := func() bool {
-				silent = !silent && random.IntN(20) == 0
-				return silent
+				if time.Since(failed) <= answerWithin || random.IntN(20) != 0 {
+					return false
+				}
+				failed = time.Now()
+				return true
 			}
 			f.silent = func(question string) bool { return question != "snapshot" && fails() }
 			f.refuse = func(question string) bool { return question == "snapshot" && fails() }
