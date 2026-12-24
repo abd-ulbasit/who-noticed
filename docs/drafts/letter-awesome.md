@@ -1,6 +1,6 @@
 # Draft: letter to the authors of awesome-prometheus-alerts
 
-**Owner:** fill in the marked date and attach `.runs/milestone-2/letter-awesome.md`. Send it after writing your predictions, in any way you choose. If only a public way exists, such as an issue, ask there for a private one and show no table.
+**Owner:** fill in the date, compare the commit with `specs/rulesets.tsv`, attach `.runs/milestone-2/letter-awesome.md`. Send after writing your predictions, any way you choose. If only a public way exists, such as an issue, ask there for a private one and show no table.
 
 ---
 
