@@ -114,8 +114,8 @@ func quietRuns(line printLine, bed string, scores []result.Score) {
 	line("Recordings on this test bed: %s", strings.Join(ids, ", "))
 	line("")
 	all := fmt.Sprintf(" (all %d)", len(ids))
-	once(line, scores, scores, all, used)
-	once(line, scores, scores, all, refused)
+	once(line, scores, all, used)
+	once(line, scores, all, refused)
 }
 
 func used(s result.Score) []string {
@@ -139,25 +139,25 @@ func refused(s result.Score) []string {
 	return lines
 }
 
-// unjudgedRules writes the rules of one set that cannot be judged. A recording
-// that is not scored has no list, so it does not count for "every recording".
+// unjudgedRules writes the rules of one set that cannot be judged. Only a scored
+// run has such a list, so the other runs are left out.
 func unjudgedRules(line printLine, set string, scores []result.Score) {
-	if !slices.ContainsFunc(scores, func(s result.Score) bool { return s.Scored || len(s.CannotBeJudged) > 0 }) {
+	scored := slices.DeleteFunc(slices.Clone(scores), func(s result.Score) bool { return !s.Scored })
+	if len(scored) == 0 {
 		return
 	}
-	scored := slices.DeleteFunc(slices.Clone(scores), func(s result.Score) bool { return !s.Scored })
 	ids, _ := grouped(scored, recordingOf)
 	line("")
 	line("### Rules of %s that cannot be judged", set)
 	line("")
 	line("A rule with nothing under it holds for every scored recording of this set: %s", strings.Join(ids, ", "))
 	line("")
-	once(line, scores, scored, "", rules)
+	once(line, scored, "", rules)
 }
 
 func rules(s result.Score) []string {
 	// Said, so that a list without a rule does not read as one that was left out.
-	if s.Scored && len(s.CannotBeJudged) == 0 {
+	if len(s.CannotBeJudged) == 0 {
 		return []string{"none"}
 	}
 	var lines []string
@@ -172,18 +172,18 @@ func rules(s result.Score) []string {
 }
 
 // once writes each line that linesOf gives for the scores one time, in the order
-// of the text. A line that holds for all of everything gets the mark. Any other
-// has the recordings that it holds for under it.
-func once(line printLine, scores, everything []result.Score, mark string, linesOf func(result.Score) []string) {
+// of the text. A line that holds for all of them gets the mark. Any other has the
+// recordings that it holds for under it.
+func once(line printLine, scores []result.Score, mark string, linesOf func(result.Score) []string) {
 	holds := map[string][]result.Score{}
 	for _, s := range scores {
 		for _, text := range linesOf(s) {
 			holds[text] = append(holds[text], s)
 		}
 	}
-	same := func(a, b result.Score) bool { return a.Recording == b.Recording && a.Set == b.Set }
 	for _, text := range slices.Sorted(maps.Keys(holds)) {
-		if slices.EqualFunc(holds[text], everything, same) {
+		// A score has each line once, so as many as there are means all of them.
+		if len(holds[text]) == len(scores) {
 			line("- %s%s", text, mark)
 			continue
 		}

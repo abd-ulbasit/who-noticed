@@ -252,3 +252,24 @@ func TestTheTextBelowTheTableSaysWhatTheScoreFilesSay(t *testing.T) {
 		}
 	}
 }
+
+// Only a scored run has a list of rules that cannot be judged. "noticed score"
+// writes none for any other, and a list that is there all the same is not shown,
+// as "rules not judged" has "-" for that run.
+func TestARunThatIsNotScoredHasNoListOfRules(t *testing.T) {
+	unscored := made("91", "set-a", "91-made-1", "")
+	unscored.Scored = false
+	unscored.CannotBeJudged = []result.Unjudged{unjudged("MadeUpDay", "made-up.yaml/group/1", "looks back 24h")}
+
+	alone, _ := render(t, table.Table{Scores: []result.Score{unscored}})
+	if strings.Contains(alone, "### Rules of") || strings.Contains(alone, "MadeUpDay") {
+		t.Errorf("a set without a scored recording has a list of rules:\n%s", alone)
+	}
+	scored := made("91", "set-a", "91-made-0", "silent")
+	both, _ := render(t, table.Table{Scores: []result.Score{scored, unscored}})
+	_, list, _ := strings.Cut(both, "### Rules of set-a that cannot be judged\n")
+	want := "\nA rule with nothing under it holds for every scored recording of this set: 91-made-0\n\n- none\n"
+	if list != want {
+		t.Errorf("the list of set-a is\n%q\nwant\n%q", list, want)
+	}
+}
