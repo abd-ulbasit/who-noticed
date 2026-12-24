@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/abd-ulbasit/who-noticed/internal/proof"
 	"github.com/abd-ulbasit/who-noticed/internal/recording"
@@ -14,6 +15,9 @@ import (
 	"github.com/abd-ulbasit/who-noticed/internal/spec"
 	"github.com/abd-ulbasit/who-noticed/internal/table"
 )
+
+// repeat_within of specs/limits.yaml.
+const within = 5 * time.Minute
 
 // made is a made-up score with the lists the reader asks for.
 func made(fault, set, run, verdict string) result.Score {
@@ -43,9 +47,10 @@ func unjudged(alert, rule string, why ...string) result.Unjudged {
 	return u
 }
 
-// scores is one row for each verdict, a second recording of one of the faults,
-// one run that is not scored and one trial. The alert name with a | and a line
-// break may not break a row.
+// scores is each verdict, a second recording of one of the faults, which agrees
+// with the first, a recording of an older test bed and two that disagree, one run
+// that is not scored and one trial. The alert name with a | and a line break may
+// not break a row.
 func scores() []result.Score {
 	dayOld := unjudged("MadeUpDayOld", "made-up.yaml/group/1", "looks back 24h5m")
 
@@ -87,6 +92,7 @@ func scores() []result.Score {
 	silent.Compared = 3
 	silent.QuietRefused = []result.Refused{{ID: "quiet-4", Reasons: []result.Reason{
 		{Kind: "bed", Text: "another test bed"}, {Kind: "set", Text: "replayed with another version of the rule set"}}}}
+	silent.LeftOut = []result.LeftOut{leftOut(result.FiredInQuietRun + "quiet-1"), leftOut("severity info")}
 	silent.CannotBeJudged = []result.Unjudged{dayOld,
 		unjudged("MadeUpNoData", "made-up.yaml/group/2", "no metric made_up_total", "looks back 48h0m")}
 
@@ -98,7 +104,13 @@ func scores() []result.Score {
 	trial := made("91", "set-a", "91-trial", "")
 	trial.Scored, trial.Problems = false, []result.Reason{{Kind: "proof", Text: "trial run: never scored"}}
 
-	return []result.Score{named, symptom, again, againOther, misleading, cannot, silent, refused, trial}
+	older := of("94-1", "older-bed", 60)
+	quick := of("94-2", "bed", 100)
+	slow := of("94-3", "bed", 500)
+	older.Fault, quick.Fault, slow.Fault = "94", "94", "94"
+
+	return []result.Score{named, symptom, again, againOther, misleading, cannot, silent, refused, older, quick, slow,
+		trial}
 }
 
 // write puts a score where noticed score would.
@@ -149,9 +161,9 @@ func golden(t *testing.T, name, got string) {
 }
 
 func TestTableOfMadeUpScores(t *testing.T) {
-	got := read(t, scores())
-	golden(t, "table.md", got.Markdown())
-	golden(t, "table.tsv", got.TSV())
+	markdown, tsv := render(t, read(t, scores()))
+	golden(t, "table.md", markdown)
+	golden(t, "table.tsv", tsv)
 }
 
 func TestOrderOfTheScoresDoesNotMatter(t *testing.T) {
@@ -159,10 +171,16 @@ func TestOrderOfTheScoresDoesNotMatter(t *testing.T) {
 	t.Logf("seed %d", seed)
 	random := rand.New(rand.NewPCG(seed, 0))
 	got := read(t, scores())
-	markdown, tsv := got.Markdown(), got.TSV()
+	var rows []string
+	for _, s := range got.Scores {
+		rows = append(rows, s.Fault+",made up,"+s.Set.Name+",silent,,,,yes")
+	}
+	slices.Sort(rows)
+	got.Predictions = predictions(t, slices.Compact(rows)...)
+	markdown, tsv := render(t, got)
 	for range 100 {
 		random.Shuffle(len(got.Scores), func(i, j int) { got.Scores[i], got.Scores[j] = got.Scores[j], got.Scores[i] })
-		if got.Markdown() != markdown || got.TSV() != tsv {
+		if again, againTSV := render(t, got); again != markdown || againTSV != tsv {
 			t.Fatalf("seed %d: the table depends on the order %v", seed, got.Scores)
 		}
 	}
@@ -170,7 +188,7 @@ func TestOrderOfTheScoresDoesNotMatter(t *testing.T) {
 
 func TestATrialIsOnlyMentionedIfThereWasOne(t *testing.T) {
 	all := scores()
-	without := read(t, all[:len(all)-1]).Markdown()
+	without, _ := render(t, read(t, all[:len(all)-1]))
 	if strings.Contains(without, "trial") {
 		t.Errorf("there was no trial, but the text says:\n%s", without)
 	}
@@ -257,7 +275,7 @@ func TestWithoutAScoreTheErrorSaysHowToMakeOne(t *testing.T) {
 // A name comes from a rule file or a fault file and may hold anything. It may
 // not add a column or a line.
 func FuzzNamesDoNotBreakTheTable(f *testing.F) {
-	for _, name := range []string{"a|b", `a\|b`, "a\nb", "a\r\tb", "a\u2028b", `a\`, "*"} {
+	for _, name := range []string{"a|b", `a\|b`, "a\nb", "a\r\tb", "a\u2028b", `a\`, "*", "\r\r\n"} {
 		f.Add(name)
 	}
 	f.Fuzz(func(t *testing.T, name string) {
@@ -266,20 +284,32 @@ func FuzzNamesDoNotBreakTheTable(f *testing.F) {
 		s.New = []result.NewAlert{fresh(name, name, 1)}
 		s.QuietUsed = []string{name}
 		s.CannotBeJudged = []result.Unjudged{unjudged(name, name, name)}
-		got := table.Table{Scores: []result.Score{s}}
-
-		tsv := strings.Split(strings.TrimSuffix(got.TSV(), "\n"), "\n")
-		if len(tsv) != 2 || strings.Count(tsv[1], "\t") != strings.Count(tsv[0], "\t") || strings.ContainsRune(got.TSV(), '\r') {
-			t.Errorf("name %q broke the TSV:\n%q", name, got.TSV())
+		// In a file of predictions a \r\n in quotes is read as \n, so the fault and set
+		// of the score are the name as it is read.
+		quoted := `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+		read := strings.ReplaceAll(name, "\r\n", "\n")
+		if read == "" {
+			return
 		}
-		markdown := strings.Split(got.Markdown(), "\n")
-		if want := 12; len(markdown) != want || strings.ContainsRune(got.Markdown(), '\r') {
-			t.Errorf("name %q: %d lines of Markdown, want %d:\n%q", name, len(markdown), want, got.Markdown())
+		s.Fault, s.Set.Name = read, read
+		// A verdict of only spaces is refused, so this one has a letter before the name.
+		verdict := `"v` + strings.TrimPrefix(quoted, `"`)
+		got := table.Table{Scores: []result.Score{s},
+			Predictions: predictions(t, quoted+",made up,"+quoted+","+verdict+",,,,yes")}
+
+		asMarkdown, asTSV := render(t, got)
+		tsv := strings.Split(strings.TrimSuffix(asTSV, "\n"), "\n")
+		if len(tsv) != 2 || strings.Count(tsv[1], "\t") != strings.Count(tsv[0], "\t") || strings.ContainsRune(asTSV, '\r') {
+			t.Errorf("name %q broke the TSV:\n%q", name, asTSV)
+		}
+		markdown := strings.Split(asMarkdown, "\n")
+		if want := 17; len(markdown) != want || strings.ContainsRune(asMarkdown, '\r') {
+			t.Errorf("name %q: %d lines of Markdown, want %d:\n%q", name, len(markdown), want, asMarkdown)
 		}
 		// A | that ends a cell is one without a \ of its own before it.
 		row := strings.NewReplacer(`\\`, "", `\|`, "").Replace(markdown[2])
-		if bars := strings.Count(row, "|"); bars != 11 {
-			t.Errorf("name %q: the row has %d cell borders, want 11: %q", name, bars, markdown[2])
+		if bars := strings.Count(row, "|"); bars != 14 {
+			t.Errorf("name %q: the row has %d cell borders, want 14: %q", name, bars, markdown[2])
 		}
 	})
 }

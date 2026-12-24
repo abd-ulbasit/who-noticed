@@ -1,8 +1,9 @@
 // Package table puts score files into one table, as Markdown or as
 // tab-separated lines. It exists so that rule sets and outages can be read side
 // by side. It decides nothing: it prints the verdict of the score file, in the
-// words of the PRD. If it were wrong, a reader would take a verdict or a number
-// for something it is not.
+// words of the PRD, and internal/repeat says which recordings agree. If it were
+// wrong, a reader would take a verdict or a number for something it is not, or
+// would not see that the recordings of an outage disagree.
 package table
 
 import (
@@ -24,6 +25,8 @@ const trialProblem = "trial run: never scored"
 type Table struct {
 	Scores    []result.Score // without the trials, which are never listed
 	TrialSeen bool
+	// Predictions adds the column "predicted". Without it, nil, there is none.
+	Predictions Predictions
 }
 
 // Read reads every RUNS/ID/NAME.score.json. One file that cannot be read, or

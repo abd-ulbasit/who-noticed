@@ -42,7 +42,7 @@ score)
   echo "scored against:" $(cd "$7" && ls -d */ | tr -d /) >>"$CALLS"
   echo >"$9/$3/$5.score.json" ;;
 table) ls "$3"/*/*.score.json
-  [[ ${4:-} != -tsv ]] || echo tab-separated ;;
+  [[ ${6:-} != -tsv ]] || echo tab-separated ;;
 esac'
 printf '#!/usr/bin/env bash\necho "${CORES:-1}"\n' >"$tmp/bin/getconf"
 chmod +x "$tmp/bin/getconf"
@@ -97,7 +97,7 @@ for set in one-set other-set; do
   work+=$'\n''scored against: 02-a quiet-1 quiet-2'
   said+=$'\n'"scored 02-a with $set"
 done
-work+=$'\nnoticed table -runs .runs'
+work+=$'\nnoticed table -runs .runs -predictions predictions.csv'
 said+=$'\nthe table is in .runs/table.md'
 new=$'.runs/02-a/one-set.score.json\n.runs/02-a/other-set.score.json'
 
@@ -192,7 +192,8 @@ for id in old-a new-a; do
     said+=$'\n'"scored $id with $set"
   done
 done
-work+=$'\n'"noticed table -runs .runs/milestone-2/runs"$'\n'"noticed table -runs .runs/milestone-2/runs -tsv"
+tables='noticed table -runs .runs/milestone-2/runs -predictions predictions.csv'
+work+=$'\n'"$tables"$'\n'"$tables -tsv"
 said+=$'\nthe table is in .runs/milestone-2/table.md\nthe table is in .runs/milestone-2/table.tsv'
 new=$(printf '.runs/milestone-2/runs/%s.score.json\n' new-a/one-set new-a/other-set old-a/one-set old-a/other-set)
 downloads=$'\nrecordings/get.sh new-a .runs/milestone-2/recordings\nrecordings/get.sh new-quiet .runs/milestone-2/recordings'
