@@ -246,6 +246,28 @@ func TestFailingRule(t *testing.T) {
 	}
 }
 
+// With Strict, a rule that fails ends the replay, a recording rule too. Without it, the rule looks
+// like one that stayed quiet.
+func TestStrict(t *testing.T) {
+	data := recorded(t, samples{`up{job="s", i="1"}`: always(1), `up{job="s", i="2"}`: always(1), `x{job="s"}`: always(1)})
+	const fails = "rule a.yaml/a/1 (x + on (job) up) failed in 60 of 60 evaluations"
+	for rule, want := range map[string]string{
+		"alert: Broken\n    expr: x + on (job) up":  fails,
+		"record: broken\n    expr: x + on (job) up": fails,
+		"alert: Fine\n    expr: up == 0":            "",
+	} {
+		o := options(t, data, map[string]string{"a.yaml": "groups:\n- name: a\n  rules:\n" +
+			"  - alert: Works\n    expr: x == 0\n  - " + rule + "\n"})
+		o.Strict = true
+
+		_, err := Run(context.Background(), o)
+
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%q: error %v, want %q", rule, err, want)
+		}
+	}
+}
+
 // What a group may set for its rules, as Prometheus takes it.
 func TestGroupSettings(t *testing.T) {
 	data := recorded(t, samples{`up{job="s"}`: between(5*minute, 20*minute, 0, 1), `up{job="t"}`: always(1)})

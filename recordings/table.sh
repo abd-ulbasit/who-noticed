@@ -6,9 +6,14 @@
 # recordings/table.sh N, or make table MILESTONE=N, takes the recordings of the test beds of milestones
 # 1 to N alone (recordings/milestones.tsv), and keeps all it makes in .runs/milestone-N/.
 #
+# recordings/table.sh score RULES [FAULTS], or make score, scores the rule files in the folder RULES,
+# as the set "yours", over the recordings of the faults in FAULTS, such as "02 10", or of all of them.
+# It keeps all it makes in .runs/score/. It replays the default rules too, because they ran live, and
+# scores yours alone. Its table has no column "predicted", so it needs no git.
+#
 # It prints no verdict and no name of an alert, because its output can end up in a public log. What
 # noticed says goes into .runs/ID/SET.replay.log and .runs/ID/SET.score.log, or the same in the runs/
-# of a milestone.
+# of a milestone or of "score". What it says about your rules is printed too, if it fails.
 #
 # The table says of each prediction whether it was written before the first recording of its outage,
 # so this needs git, a clone with its whole history, and a predictions.csv as on origin/main.
@@ -20,17 +25,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 noticed=.tools/bin/noticed
-milestone=${1:-}
+milestone=${1:-} score='' rules='' only=''
+[[ $milestone != score ]] || score=yes milestone='' rules=${2:-} only=${3:-}
 # "folder" holds the recordings that noticed reads. noticed score takes every quiet run in it, so it
 # must hold the accepted ones alone, and .recordings may hold others.
-if [[ -z $milestone ]]; then
+# The job that fails leaves the file "stop", so that no further one starts.
+stop=.tools/table-failed
+if [[ -n $score ]]; then
+  out=.runs/score runs=.runs/score/runs index=.runs/score/index.tsv folder=.tools/score-recordings
+  stop=.tools/score-failed
+elif [[ -z $milestone ]]; then
   out=.runs runs=.runs index=recordings/index.tsv folder=.tools/table-recordings
 else
   out=.runs/milestone-$milestone
   runs=$out/runs index=$out/index.tsv folder=$out/recordings
 fi
-# The job that fails leaves this file, so that no further one starts.
-stop=.tools/table-failed
 
 # step <command...>: stop at a command that fails, and name it.
 step() { "$@" || { echo "FAILED: $*" >&2; exit 1; }; }
@@ -41,12 +50,21 @@ one() {
   [[ ! -e $stop ]] || return 0
   local log=$runs/$2/$3.$1.log done=replayed
   local args=("$noticed" "$1" -recording "$2" -set "$3" -recordings "$folder" -runs "$runs")
-  if [[ $1 == replay ]]; then
+  if [[ $1 == replay && $3 == yours ]]; then
+    # -strict: a query that fails would look like a rule that stayed quiet.
+    args+=(-rules "$rules" -strict)
+  elif [[ $1 == replay ]]; then
     args+=(-rules ".tools/rulesets/$3")
   else
     args+=(-index "$index") done=scored
   fi
-  "${args[@]}" >"$log" 2>&1 || { : >"$stop"; echo "FAILED: ${args[*]} (what it said is in $log)" >&2; return 1; }
+  "${args[@]}" >"$log" 2>&1 || {
+    : >"$stop"
+    # About your rules it is for you to read. About the other sets it can name an alert.
+    [[ $3 != yours ]] || cat "$log" >&2
+    echo "FAILED: ${args[*]} (what it said is in $log)" >&2
+    return 1
+  }
   echo "$done $2 with $3"
 }
 
@@ -60,7 +78,7 @@ all() {
   done | xargs -n 3 -P "$(getconf _NPROCESSORS_ONLN)" bash -c 'one "$@"' one || exit 1
 }
 export -f one
-export noticed folder runs index stop
+export noticed folder runs index stop rules
 
 # accepted <1 for the quiet runs, 0 for the runs of a fault>: their ids.
 accepted() {
@@ -87,6 +105,40 @@ cut_index() {
   awk -F'\t' -v m="$milestone" 'NR == FNR {of[$2] = $1; next}
     FNR > 1 && $3 == "yes" && $2 != "quiet" && of[$8] == m {found = 1} END {exit !found}' "$beds" "$index" ||
     fail "recordings/index.tsv has no accepted recording of a fault of milestone $milestone, so there is nothing to score"
+}
+
+# check_rules: the mistakes in RULES that need no download to be seen. noticed names the others.
+check_rules() {
+  [[ -n $rules ]] || fail "say which rules: make score RULES=folder"
+  [[ -d $rules ]] || fail "RULES is not a folder: $rules"
+  local dir
+  dir=$(cd "$rules" && pwd -P)
+  # -ef also sees through a link.
+  while [[ $dir != / ]]; do
+    [[ ! $dir -ef .runs && ! $dir -ef .tools ]] ||
+      fail "RULES may not be inside .runs or .tools, where this command writes and deletes: $rules"
+    dir=$(dirname "$dir")
+  done
+  [[ -z $(find "$rules/" -maxdepth 1 -name '*.yml') ]] ||
+    fail "rename each .yml file in $rules to .yaml: only *.yaml files are read"
+  [[ -n $(find "$rules/" -maxdepth 1 -name '*.yaml') ]] || fail "no *.yaml file in $rules"
+}
+
+# choose_index: write to $index the header of recordings/index.tsv, its accepted runs of the faults in
+# FAULTS, or of all faults, and the accepted quiet runs of the test beds of those runs.
+choose_index() {
+  local all=recordings/index.tsv recorded fault
+  recorded=$(awk -F'\t' 'NR > 1 && $3 == "yes" && $2 != "quiet" {print $2}' "$all" | sort -u | tr '\n' ' ')
+  set -f # an id such as * is not a pattern for file names
+  for fault in $only; do
+    [[ " $recorded" == *" $fault "* ]] || fail "there is no recording of fault \"$fault\". FAULTS takes: ${recorded% }"
+  done
+  set +f
+  mkdir -p "$out"
+  # The index is read twice: first for the test beds of the chosen runs, then for the lines.
+  awk -F'\t' -v chosen=" ${only:-$recorded} " '
+    NR == FNR { if ($3 == "yes" && index(chosen, " " $2 " ")) bed[$8] = 1; next }
+    FNR == 1 || ($3 == "yes" && (index(chosen, " " $2 " ") || ($2 == "quiet" && $8 in bed)))' "$all" "$all" >"$index"
 }
 
 # written_times: print when each line of predictions.csv came to main, for noticed, which asks git
@@ -125,14 +177,21 @@ put() {
 
 rm -f "$out/table.md" "$out/table.tsv" "$out/written.tsv" "$runs"/*/*.score.json "$stop"
 [[ -z $milestone ]] || cut_index
+[[ -z $score ]] || { check_rules; choose_index; }
 mkdir -p "$out"
-written_times >"$out/written.tsv"
+[[ -n $score ]] || written_times >"$out/written.tsv"
 faults=$(accepted 0)
 quiets=$(accepted 1)
 [[ -n $faults ]] || fail "$index has no accepted recording of a fault, so there is nothing to score"
-sets=$(awk -F'\t' '!/^#/ {print $1}' specs/rulesets.tsv | sort -u)
+# For "score", the set that ran live is the only other one that is needed.
+if [[ -n $score ]]; then
+  sets=stack-defaults
+else
+  sets=$(awk -F'\t' '!/^#/ {print $1}' specs/rulesets.tsv | sort -u)
+fi
 
 for set in $sets; do step rulesets/get.sh "$set"; done
+[[ -z $score ]] || sets+=' yours'
 step go build -o "$noticed" ./cmd/noticed
 # All ids on one line, with a space between them.
 # shellcheck disable=SC2086 # the ids have no spaces, and each is one word
@@ -155,6 +214,8 @@ for id in $ids; do
     put "$id"
   fi
   mkdir -p "$runs/$id"
+  # A mistake in your rules shows on one recording, so they are tried before the next download.
+  [[ -z $score || $id != "${ids%% *}" ]] || one replay "$id" yours >/dev/null || exit 1
 done
 # shellcheck disable=SC2086
 echo "accepted in $index: recordings of faults: $(printf '%s\n' $faults | grep -c .)," \
@@ -162,12 +223,15 @@ echo "accepted in $index: recordings of faults: $(printf '%s\n' $faults | grep -
 
 # shellcheck disable=SC2086
 all replay $faults $quiets
+[[ -z $score ]] || sets=yours
 # shellcheck disable=SC2086
 all score $faults
 # write_table <name> [-tsv]: into .tools first, so that a table that fails leaves no half file.
 write_table() {
-  local args=(table -runs "$runs" -predictions predictions.csv -first recordings/first.tsv
-    -written "$out/written.tsv" -beds recordings/milestones.tsv "${@:2}")
+  local args=(table -runs "$runs")
+  [[ -n $score ]] ||
+    args+=(-predictions predictions.csv -first recordings/first.tsv -written "$out/written.tsv")
+  args+=(-beds recordings/milestones.tsv "${@:2}")
   "$noticed" "${args[@]}" >".tools/$1" 2>"$out/table.log" ||
     { echo "FAILED: $noticed ${args[*]} (what it said is in $out/table.log)" >&2; exit 1; }
 }

@@ -33,6 +33,7 @@ blindspot: ## Try the check of the list of BlindSpot's files, then download them
 
 recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/table_test.sh
+	recordings/score_test.sh
 	recordings/test.sh
 
 closing: ## Try the scripts that close milestones 1 and 2 on made-up runs
@@ -73,6 +74,10 @@ record: ## One run on a fresh cluster, then delete it: make record FAULT=02 (or 
 
 down: ## Delete the test bed cluster
 	bed/down.sh
+
+.PHONY: score
+score: ## Score your own rules over the recorded outages: make score RULES=folder FAULTS="02 10"
+	@recordings/table.sh score "$(RULES)" "$(FAULTS)"
 
 .PHONY: table
 table: ## From the released recordings to the table, in .runs/table.md. MILESTONE=2 for one milestone

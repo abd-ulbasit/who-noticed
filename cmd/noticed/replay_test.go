@@ -123,7 +123,14 @@ func TestReplayWrites(t *testing.T) {
 func TestReplayRefuses(t *testing.T) {
 	recordings, runs := smallRecording(t), t.TempDir()
 	given := "-recordings " + recordings + " -runs " + runs + " -limits ../../specs/limits.yaml -rules " + smallSet(t)
+	// Its query fails when it is evaluated, and not before.
+	broken := t.TempDir()
+	rule := "groups:\n- name: a\n  rules:\n  - alert: Broken\n    expr: label_replace(up, \"a\", \"\", \"job\", \"(\")\n"
+	if err := os.WriteFile(filepath.Join(broken, "a.yaml"), []byte(rule), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for args, says := range map[string]string{
+		"-recording run-1 -set a -strict -rules " + broken: "rule a.yaml/a/0",
 		"-set a":                             "-recording is missing",
 		"-recording run-1":                   "-set is missing",
 		"-recording run-1 -set a -rules=":    "-rules is missing",
