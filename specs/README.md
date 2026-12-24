@@ -299,13 +299,15 @@ first full run of any of the six there is no trial any more.
   kind `outage`, and it has no accepted full recording yet.
 - **An outage with an accepted full recording is never withdrawn.** The second recordings, and the quiet runs that count,
   start only when each outage that is left has one.
+- **Some runs decide nothing:** a run whose injection was skipped, and a run started from a branch other than `main`.
+  Whatever their other reasons are, they neither withdraw an outage nor count as one of its runs. They are listed all the
+  same.
 - Only the recorder decides. No alert is looked at, nothing of the outage is repaired, and no other one takes its place.
 - The page says how many were withdrawn, and why.
 
 ### Another run
 
-The rule "No quiet repeats" of the [PRD](../docs/PRD.md#how-we-know-it-is-right) holds. An outage that is not withdrawn has
-two full recordings. For each of these reasons it gets one more, and for no other. A program finds the reasons. Nobody
+An outage that is not withdrawn has two full recordings. For each of these reasons it gets one more, and for no other. A program finds the reasons. Nobody
 may add one or leave one out.
 
 1. **Nothing was recorded.** GitHub's public list of jobs says that the job failed or was cancelled, and that it kept no
@@ -313,7 +315,13 @@ may add one or leave one out.
 2. **The recorder refused the run for reasons of the kind `other` alone.** If that is anything but a slow etcd, the
    cause is found first. The page names it, and links the pull request if something had to be mended.
 3. **The machine was overloaded.** At most two more for each outage.
-4. **A third recording is missing.**
+4. **A third recording is missing,** and no third one was made yet that the recorder refused for `outage` or whose live
+   and replayed alerts differ. After such a one the outage could not be scored.
+
+The [PRD](../docs/PRD.md#how-we-know-it-is-right)'s rule "No quiet repeats" names the overload alone, which is reason 3.
+Reasons 1 and 2 go beyond its words: they are for runs that gave no accepted recording, and are found without looking at
+alerts. Reason 4 is the third recording that the PRD asks for in [milestone 2](../docs/PRD.md#milestones), when two
+recordings disagree.
 
 The first two hold for trials too. A full recording that is refused for a reason of the kind `outage` after another one was
 accepted is listed, not scored, and not made again.

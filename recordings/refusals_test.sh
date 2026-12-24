@@ -15,6 +15,17 @@ jq=$root/.tools/bin/jq
 die() { echo "FAIL: $*" >&2; exit 1; }
 # A Go string on one line. The first group is what stands between the quotes.
 string='"(([^"\\]|\\.)*)"'
+# The kind of some reasons, written by hand. A line of the table has the kind outage, or -, exactly if
+# it fits one of these texts of that kind. So a line with the wrong kind fails, whichever way it went.
+known='outage	the after check of fault "02" says works, want broken
+outage	faults/02.yaml has no check
+outage	no check after the injection says broken
+outage	the first broken answer came 16m0s after inject_end, more than the 15m0s of fault "02"
+outage	the injection took 4m0s, more than the 3m0s of fault "02"
+outage	the run stopped early: the injection ended with status 1: x
+outage	the run stopped early: the fault did not take effect: no answer was broken
+-	trial run: never scored'
+
 # code <folder>: what is in its Go files, without the tests.
 code() { find "$1" -name '*.go' ! -name '*_test.go' -exec cat {} +; }
 
@@ -24,8 +35,19 @@ added() {
   source=$(code "$1/internal/proof")
   texts=$(grep -oE "\.add\(${string}[,)]" <<<"$source" | sed -E 's/^\.add\("//; s/"[,)]$//')
   (($(wc -l <<<"$texts") == $(grep -oE '\.add\(' <<<"$source" | wc -l))) || die "a call of add has a text that cannot be read"
-  (($(grep -c 'found = append' <<<"$source") == 1)) || die "a reason is added without add"
+  (($(grep -oE 'append\((p\.)?found,' <<<"$source" | wc -l) == 1)) || die "a reason is added without add"
   echo "$texts"
+}
+
+# handed_on <tree>: internal/record writes the reasons into ID.json as proof.Problems gave them.
+handed_on() {
+  local source
+  source=$(code "$1/internal/record")
+  grep -qE '[[:space:]]problems := proof\.Problems\(read, r\.Limits\)$' <<<"$source" ||
+    die "internal/record no longer takes its reasons from proof.Problems"
+  grep -qF 'Problems: problems,' <<<"$source" || die "internal/record no longer writes those reasons"
+  ! grep -qE 'append\([^,()]*[Pp]roblems\b|[Pp]roblems(\[[^]]*\])? *=[^=]' <<<"$source" ||
+    die "internal/record changes the reasons of proof.Problems"
 }
 
 # stopped <tree>: every text that internal/record gives for stopping a run early. It is written in
@@ -60,6 +82,7 @@ check() {
   local passed_on='the run stopped early: %s'
   proof=$(added "$1") || exit 1
   record=$(stopped "$1") || exit 1
+  (handed_on "$1") || exit 1
   grep -qxF "$passed_on" <<<"$proof" || die "internal/proof no longer says \"$passed_on\""
   # Something is put in for each %, as the recorder would.
   { grep -vxF "$passed_on" <<<"$proof"
@@ -68,8 +91,9 @@ check() {
   # jq's test is what reads the patterns. In it, ^ must be the start of the whole text: a later line
   # of a text, such as the output of an injection, may not decide the kind.
   # shellcheck disable=SC2016 # in single quotes, $ is read by jq, not by the shell
-  wrong=$("$jq" -rn --rawfile table "$1/specs/refusals.tsv" --rawfile reasons "$tmp/reasons" '
+  wrong=$("$jq" -rn --rawfile table "$1/specs/refusals.tsv" --rawfile reasons "$tmp/reasons" --arg known "$known" '
     def lines: rtrimstr("\n") / "\n";
+    ($known | lines | map(. / "\t")) as $known |
     ($table | lines) as $table | ($reasons | lines) as $reasons
     | ($table[1:] | map(. / "\t")) as $all | ($all | map(select(length == 2))) as $rows
     | (select($table[0] != "kind\treason") | "the header is not kind, tab, reason"),
@@ -78,8 +102,10 @@ check() {
         | select(length != 1) | "\(length) lines for the reason: \($r)"),
       ($rows[] | .[1] as $p | select(any($reasons[]; test($p)) | not) | "no reason for the line: \($p)"),
       ($rows[] | .[1] as $p | select(any($reasons[]; "x\n" + . | test($p))) | "not tied to the start of the text: \($p)"),
-      ($rows[] | select(.[0] == "-") | .[1] as $p | select("trial run: never scored" | test($p) | not)
-        | "the kind - is for the line of a trial alone: \($p)")') || die "jq could not read specs/refusals.tsv"
+      ($known[] as [$kind, $text] | [$rows[] | select(.[1] as $p | $text | test($p)) | .[0]]
+        | select(. != [$kind]) | "want the kind \($kind), got \(.), for: \($text)"),
+      ($rows[] | select(.[0] != "other") | . as [$kind, $p] | select(any($known[]; .[0] == $kind and (.[1] | test($p))) | not)
+        | "no known text of the kind \($kind) fits the line: \($p)")') || die "jq could not read specs/refusals.tsv"
   [[ -z $wrong ]] || die "specs/refusals.tsv:"$'\n'"$wrong"
 }
 
@@ -105,6 +131,12 @@ proof=internal/proof/proof.go run=internal/record/run.go start=internal/record/s
 planted '0 lines for the reason: a new reason' $proof also 'p.add("a new reason")'
 planted 'a call of add has a text' $proof also 'p.add(why)'
 planted 'added without add' $proof also 'p.found = append(p.found, why)'
+planted 'added without add' $proof sed 's/return p\.found$/return append(p.found, "the disk was full")/'
+planted 'no longer says' $proof sed 's/the run stopped early: %s/the run was cut short: %s/'
+save=internal/record/save.go
+planted 'no longer takes its reasons' $save sed 's/problems := proof\.Problems(read, r\.Limits)$/problems := mine(read)/'
+planted 'no longer writes those reasons' $save sed 's/Problems: problems,/Problems: mine,/'
+planted 'changes the reasons' $save also 'problems = append(problems, "the archive is too large")'
 planted '0 lines for the reason: the run stopped early: x is full' $run also 'r.manifest.StoppedEarly = fmt.Sprintf("%s is full", disk)'
 planted 'StoppedEarly is set to a text' $run also 'r.manifest.StoppedEarly = err.Error()'
 planted '0 lines for the reason: the run stopped early: a third one' $start also 'reason = "a third one"'
@@ -114,7 +146,11 @@ planted '2 lines for the reason: the injection was skipped' $table also 'other\t
 planted 'no reason for the line: ^the moon' $table also 'other\t^the moon'
 planted 'not tied to the start of the text: healthy' $table sed 's/\^healthy/healthy/'
 planted 'not a kind and a reason' $table sed 's/^outage/outrage/'
-planted 'the kind - is for the line of a trial' $table sed 's/^other\(.\^healthy\)/-\1/'
+planted 'not a kind and a reason' $table also 'other'
+planted 'want the kind outage' $table sed 's/^outage\(.\^the injection took\)/other\1/'
+planted 'want the kind -' $table sed 's/^-/other/'
+planted 'no known text of the kind outage' $table sed 's/^other\(.\^the run stopped early: etcd was slow\)/outage\1/'
+planted 'no known text of the kind -' $table sed 's/^other\(.\^healthy\)/-\1/'
 planted 'the header is not kind' $table sed 's/^kind/sort/'
 
 ok=1
