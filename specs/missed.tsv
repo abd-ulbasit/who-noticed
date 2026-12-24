@@ -1,0 +1,19 @@
+stack-defaults	awesome	stack-defaults is	awesome is	both missed it
+silent	silent	missed	missed	yes
+silent,silent,silent	misleading,silent,silent	missed	missed	yes
+misleading	misleading	missed	missed	yes
+symptom	silent	not missed	missed	no
+named	silent	not missed	missed	no
+silent,symptom,silent	silent,silent,silent	not missed	missed	no
+silent,silent,named	silent,silent,silent	not missed	missed	no
+unjudged	silent	not known	missed	no
+silent,unjudged,silent	silent,silent,silent	not known	missed	no
+unjudged,symptom,unjudged	unjudged,named,unjudged	not missed	not missed	no
+unjudged,unjudged	unjudged,unjudged	not known	not known	no
+-	-	not known	not known	no
+-,silent	-,silent	missed	missed	yes
+-,named	-,misleading	not missed	missed	no
+silent	named	missed	not missed	no
+silent	unjudged	missed	not known	no
+named,silent,silent	silent,silent,silent	not missed	missed	no
+unjudged,silent,silent	misleading,silent,silent	not known	missed	no
