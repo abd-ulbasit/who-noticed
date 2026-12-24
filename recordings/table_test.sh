@@ -32,12 +32,13 @@ stand_in "$tmp/noticed" noticed '[[ $1 == table ]] || echo "MadeUpAlert: mislead
 echo "MadeUpAlert: silent" >&2
 case $1 in
 replay)
+  echo >".runs/$3/$5.json"
   [[ -n ${TOGETHER:-} ]] || exit 0
   touch "$TOGETHER/$$"
   for _ in {1..100}; do (($(ls "$TOGETHER" | wc -l) >= 2)) && exit 0; sleep 0.1; done
   exit 2 ;;
 score)
-  echo "scored against:" $(ls "$7") >>"$CALLS"
+  echo "scored against:" $(cd "$7" && ls -d */ | tr -d /) >>"$CALLS"
   echo >".runs/$3/$5.score.json" ;;
 table) ls .runs/*/*.score.json ;;
 esac'
