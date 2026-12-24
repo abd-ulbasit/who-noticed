@@ -14,4 +14,8 @@ overload:
   cpu_waiting_5m: 0.11
   etcd_commit_5m: 12ms
   etcd_commit_before: 11ms
+blindspot:
+  window: 14m
+  median_within: 17s
+  fired_more_than: 0.22
 on_failure_metrics: [{name: errors_total, source: "https://example.com/errors.go"}]

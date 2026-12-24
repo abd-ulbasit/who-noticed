@@ -26,6 +26,13 @@ type Limits struct {
 		EtcdCommit5m      time.Duration `yaml:"etcd_commit_5m"`
 		EtcdCommitBefore  time.Duration `yaml:"etcd_commit_before"`
 	} `yaml:"overload"`
+	// The numbers of "Do we agree with BlindSpot?" in specs/README.md. The
+	// comparison with BlindSpot (issue #94) reads them. Nothing else does.
+	BlindSpot struct {
+		Window        time.Duration `yaml:"window"`
+		MedianWithin  time.Duration `yaml:"median_within"`
+		FiredMoreThan float64       `yaml:"fired_more_than"`
+	} `yaml:"blindspot"`
 	// Metrics that are only shown after a failure, so that their absence proves nothing.
 	OnFailureMetrics []struct {
 		Name   string `yaml:"name"`
@@ -42,8 +49,9 @@ const EtcdCommitQuery = `max(histogram_quantile(0.99, rate(etcd_disk_backend_com
 // ReadLimits reads the limits. Every field has to be there.
 func ReadLimits(path string) (Limits, error) {
 	var l Limits
-	// 0 is a real limit here, so a missing one needs another value to show.
+	// 0 is a real number for these two, so a missing one needs another value to show.
 	l.Overload.MissedEvaluations = -1
+	l.BlindSpot.FiredMoreThan = -1
 	err := ReadStrict(path, &l, "format", "quiet_runs")
 	if err == nil {
 		err = l.problem()
@@ -57,7 +65,7 @@ func ReadLimits(path string) (Limits, error) {
 // problem says what is wrong with the first field that is. A field that was
 // left out is zero, or nil, and is refused like a wrong one.
 func (l Limits) problem() error {
-	o := l.Overload
+	o, b := l.Overload, l.BlindSpot
 	// A limit that nothing can be over switches its check off. So the questions
 	// are asked this way round, which .nan fails, and .inf is refused.
 	for _, field := range []struct {
@@ -82,6 +90,11 @@ func (l Limits) problem() error {
 		{"overload.etcd_commit_5m", o.EtcdCommit5m > 0},
 		// A higher one would never stop a run that is not discarded anyway.
 		{"overload.etcd_commit_before", o.EtcdCommitBefore > 0 && o.EtcdCommitBefore <= o.EtcdCommit5m},
+		// Nothing of ours is recorded after the window.
+		{"blindspot.window", b.Window > 0 && b.Window <= l.Window},
+		{"blindspot.median_within", b.MedianWithin > 0},
+		// It has to be exceeded, and no share is more than 1.
+		{"blindspot.fired_more_than", b.FiredMoreThan >= 0 && b.FiredMoreThan < 1},
 	} {
 		if !field.ok {
 			return fmt.Errorf("%s is missing or out of range", field.name)

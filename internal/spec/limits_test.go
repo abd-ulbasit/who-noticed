@@ -25,6 +25,10 @@ func TestReadLimits(t *testing.T) {
 		o.EtcdCommitBefore != 11*time.Millisecond {
 		t.Errorf("wrong overload limits: %+v", o)
 	}
+	b := l.BlindSpot
+	if b.Window != 14*time.Minute || b.MedianWithin != 17*time.Second || b.FiredMoreThan != 0.22 {
+		t.Errorf("wrong numbers for BlindSpot: %+v", b)
+	}
 	if len(l.OnFailureMetrics) != 1 || l.OnFailureMetrics[0].Name != "errors_total" || l.OnFailureMetrics[0].Source == "" {
 		t.Errorf("wrong metrics: %+v", l.OnFailureMetrics)
 	}
@@ -47,6 +51,22 @@ func TestReadLimitsAllowsNoMissedEvaluation(t *testing.T) {
 // The limit before the injection may be as high as the limit of the whole run.
 func TestReadLimitsAllowsTheSameEtcdLimitBefore(t *testing.T) {
 	path := write(t, "limits.yaml", change(t, testLimits, "etcd_commit_before: 11ms", "etcd_commit_before: 12ms"))
+	if _, err := ReadLimits(path); err != nil {
+		t.Error(err)
+	}
+}
+
+// The comparison with BlindSpot may look as long as the run does.
+func TestReadLimitsAllowsTheWholeWindowForBlindSpot(t *testing.T) {
+	path := write(t, "limits.yaml", change(t, testLimits, "window: 14m", "window: 1h"))
+	if _, err := ReadLimits(path); err != nil {
+		t.Error(err)
+	}
+}
+
+// More than none of their trials: one that fired is then enough.
+func TestReadLimitsAllowsAShareOfNone(t *testing.T) {
+	path := write(t, "limits.yaml", change(t, testLimits, "fired_more_than: 0.22", "fired_more_than: 0"))
 	if _, err := ReadLimits(path); err != nil {
 		t.Error(err)
 	}
@@ -97,6 +117,14 @@ func TestReadLimitsRefuses(t *testing.T) {
 		{"etcd_commit_before: 11ms", "etcd_commit_before: 0s", "overload.etcd_commit_before"},
 		// Higher than etcd_commit_5m, it would stop no run that is not discarded anyway.
 		{"etcd_commit_before: 11ms", "etcd_commit_before: 13ms", "overload.etcd_commit_before"},
+		{"window: 14m", "window: 0s", "blindspot.window"},
+		// Nothing of ours is recorded after the window.
+		{"window: 14m", "window: 1h1s", "blindspot.window"},
+		{"median_within: 17s", "median_within: 0s", "blindspot.median_within"},
+		{"fired_more_than: 0.22", "fired_more_than: -0.1", "blindspot.fired_more_than"},
+		// No share is more than all, so it would never fire there.
+		{"fired_more_than: 0.22", "fired_more_than: 1", "blindspot.fired_more_than"},
+		{"fired_more_than: 0.22", "fired_more_than: .nan", "blindspot.fired_more_than"},
 		{"name: errors_total, ", "", "on_failure_metrics[0]"},
 		{`, source: "https://example.com/errors.go"`, "", "on_failure_metrics[0]"},
 		{"[{name", "[~, {name", "on_failure_metrics[0] is empty"},
