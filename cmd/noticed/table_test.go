@@ -17,8 +17,19 @@ const limitsFile = "../../specs/limits.yaml"
 func scoreFolder(t *testing.T) string {
 	t.Helper()
 	runs := t.TempDir()
-	writeScore(t, runs, result.Score{Recording: "made-up-run"})
+	writeScore(t, runs, result.Score{Recording: "made-up-run", Fault: "91"})
 	return runs
+}
+
+// predictionsFile holds a made-up prediction for the score of scoreFolder.
+func predictionsFile(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "predictions.csv")
+	text := "fault,name,rule_set,verdict,severity,minutes_to_firing,why,counts\n91,x,made-up,made up,,,,no\n"
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 // writeScore puts a score of the made-up rule set where noticed score would.
@@ -49,6 +60,11 @@ func TestTablePrintsTheScoresOfTheFolderGiven(t *testing.T) {
 	}{
 		{[]string{"table", "-limits", limitsFile, "-runs", runs}, "| made-up | made-up-run | not scored |"},
 		{[]string{"table", "-limits", limitsFile, "-runs", runs, "-tsv"}, "made-up\tmade-up-run\tnot scored\t"},
+		{[]string{"table", "-limits", limitsFile, "-runs", runs, "-predictions", predictionsFile(t)},
+			"| made up (had seen an early result) |"},
+		// What recordings/table.sh asks for the table.tsv of a milestone.
+		{[]string{"table", "-limits", limitsFile, "-runs", runs, "-tsv", "-predictions", predictionsFile(t)},
+			"\tmade up (had seen an early result)\t"},
 	} {
 		var stdout, stderr strings.Builder
 		status := run(test.args, &stdout, &stderr)
@@ -71,6 +87,8 @@ func TestTableThatDidNothingSaysWhy(t *testing.T) {
 	}{
 		{[]string{"-runs", runs, "extra"}, `unknown argument "extra"`},
 		{[]string{"-runs", runs, "-limits", "not-there.yaml"}, "reading limits not-there.yaml"},
+		{[]string{"-runs", runs, "-limits", limitsFile, "-predictions", "not-there.csv"}, "not-there.csv"},
+		{[]string{"-runs", runs, "-limits", limitsFile, "-predictions", limitsFile}, "predictions " + limitsFile},
 		{[]string{"-nothing"}, "flag provided but not defined"},
 	} {
 		var stdout, stderr strings.Builder

@@ -24,7 +24,7 @@ const columnMeanings = `- any critical: minutes until the first new critical ale
 // Markdown is the table, and below it what a row alone does not say.
 // within is repeat_within of the limits: see package repeat.
 func (t Table) Markdown(within time.Duration) (string, error) {
-	rows, err := group(t.Scores, within)
+	columns, rows, err := t.rows(within)
 	if err != nil {
 		return "", err
 	}
@@ -38,10 +38,10 @@ func (t Table) Markdown(within time.Duration) (string, error) {
 	}
 	line := func(format string, args ...any) { out.WriteString(oneLine(fmt.Sprintf(format, args...)) + "\n") }
 
-	row(slices.Clone(header))
-	line("%s|", strings.Repeat("|---", len(header)))
+	row(slices.Clone(columns))
+	line("%s|", strings.Repeat("|---", len(columns)))
 	for _, r := range rows {
-		row(merge(header, r, cells))
+		row(merge(columns, r, cells))
 	}
 	line("")
 	line("Minutes are counted from the injection, whole and rounded down: read them as within about a minute.")
@@ -67,7 +67,7 @@ func (t Table) Markdown(within time.Duration) (string, error) {
 // and of its fault and rule set on that bed, how many recordings are scored and
 // whether a third one is missing.
 func (t Table) TSV(within time.Duration) (string, error) {
-	rows, err := group(t.Scores, within)
+	columns, rows, err := t.rows(within)
 	if err != nil {
 		return "", err
 	}
@@ -79,13 +79,13 @@ func (t Table) TSV(within time.Duration) (string, error) {
 		out.WriteString(strings.Join(cells, "\t") + "\n")
 	}
 	marks := []string{"if pending counted", "match that cannot be judged"}
-	row(slices.Concat(header, marks, []string{"bed_sha256", "scored recordings", "third missing"}))
+	row(slices.Concat(columns, marks, []string{"bed_sha256", "scored recordings", "third missing"}))
 	for _, r := range rows {
 		third := "no"
 		if r.thirdMissing {
 			third = "yes"
 		}
-		row(append(append(merge(header, r, cells), merge(marks, r, markCells)...),
+		row(append(append(merge(columns, r, cells), merge(marks, r, markCells)...),
 			r.scores[0].BedSHA256, strconv.Itoa(r.scored), third))
 	}
 	return out.String(), nil
