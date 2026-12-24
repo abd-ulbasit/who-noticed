@@ -44,7 +44,8 @@ func (t Table) Markdown(within time.Duration) (string, error) {
 		row(merge(columns, r, cells))
 	}
 	line("")
-	line("Minutes are counted from the injection, whole and rounded down: read them as within about a minute.")
+	line("Minutes are the replay's, also for the rule set that ran live. " +
+		"They are counted from the injection, whole and rounded down: read them as within about a minute.")
 	if t.TrialSeen {
 		line("A trial is never listed.")
 	}

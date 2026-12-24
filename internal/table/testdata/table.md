@@ -10,7 +10,7 @@
 | 94 | set-a | 94-2 | named it | MadeUpGone | warning | 1 | none | 4 | 0 | 0 | the recordings disagree: alert_time |
 | 94 | set-a | 94-3 | named it | MadeUpGone | warning | 8 | none | 4 | 0 | 0 | the recordings disagree: alert_time |
 
-Minutes are counted from the injection, whole and rounded down: read them as within about a minute.
+Minutes are the replay's, also for the rule set that ran live. They are counted from the injection, whole and rounded down: read them as within about a minute.
 A trial is never listed.
 A cell with several values has them in the order of the recordings.
 
