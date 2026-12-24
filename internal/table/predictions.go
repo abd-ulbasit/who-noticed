@@ -54,16 +54,17 @@ func ReadPredictions(r io.Reader) (Predictions, error) {
 	return read, nil
 }
 
-// predicted is the cell of one row. Without a verdict there is no prediction. One
-// that does not count is shown too, and marked.
+// predicted is the cell of one row. Without a verdict there is no prediction.
+// Spaces alone are nothing written, here as in ReadPredictions. A prediction that
+// does not count is shown too, and marked.
 func predicted(verdict, severity, minutes string, counts bool) string {
 	text := "not written"
 	if verdict != "" {
 		text = verdict
-		if severity != "" {
+		if strings.TrimSpace(severity) != "" {
 			text += ", severity " + severity
 		}
-		if minutes != "" {
+		if strings.TrimSpace(minutes) != "" {
 			text += ", minutes " + minutes
 		}
 	}

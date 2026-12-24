@@ -30,6 +30,7 @@ func TestThePredictionIsTheLastColumn(t *testing.T) {
 		{"had seen", "91,made up,set-a,symptom,,5,,no", "symptom, minutes 5 (had seen an early result)"},
 		{"had seen, nothing written", "91,made up,set-a,,,,,no", "not written (had seen an early result)"},
 		{"spaces beside no verdict are no text", "91,made up,set-a,, , , ,yes", "not written"},
+		{"nor beside a verdict", "91,made up,set-a,silent, , ,,yes", "silent"},
 	} {
 		// A row for a fault without scores is ignored.
 		all := table.Table{Scores: []result.Score{of("91-1", "bed", 600), of("91-2", "bed", 660)},
@@ -46,12 +47,14 @@ func TestThePredictionIsTheLastColumn(t *testing.T) {
 	}
 }
 
-// Two faults, two rule sets, and one pair whose recordings disagree and so has two
-// rows. Each pair has its own prediction, so that none can stand beside another.
+// Two faults, two rule sets, one pair whose recordings disagree and so has two
+// rows, and one recording of another test bed. Each pair has its own prediction,
+// so that none can stand beside another.
 func TestEachRowHasThePredictionOfItsFaultAndSet(t *testing.T) {
 	second := func(fault, set, run string) result.Score { return made(fault, set, run, "silent") }
 	all := table.Table{
 		Scores: []result.Score{
+			of("91-0", "another-bed", 600),
 			second("91", "set-a", "91-1"), made("91", "set-a", "91-2", "symptom"),
 			second("91", "set-b", "91-1"), second("91", "set-b", "91-2"),
 			second("92", "set-a", "92-1"), second("92", "set-b", "92-1"),
@@ -60,6 +63,7 @@ func TestEachRowHasThePredictionOfItsFaultAndSet(t *testing.T) {
 			"91,made up,set-b,silent,,,,yes", "91,made up,set-a,named it,,,,yes"),
 	}
 	want := []string{
+		"91 / set-a / 91-0 / named it",
 		"91 / set-a / 91-1 / named it",
 		"91 / set-b / 91-1, 91-2 / silent",
 		"91 / set-a / 91-2 / named it",
