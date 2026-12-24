@@ -49,6 +49,7 @@ func TestRunDoesNothingAndSaysWhy(t *testing.T) {
 		{[]string{"score"}, "-recording is missing"},
 		{[]string{"table", "-runs", "no-such-folder"}, "no score file"},
 		{[]string{"table", "-tsv", "-runs", "no-such-folder"}, "no score file"},
+		{[]string{"compare"}, "-files is missing"},
 	}
 	for _, test := range tests {
 		var stdout, stderr strings.Builder
@@ -67,7 +68,7 @@ func TestRunDoesNothingAndSaysWhy(t *testing.T) {
 func TestUsageListsEveryCommand(t *testing.T) {
 	var stdout, stderr strings.Builder
 	run(nil, &stdout, &stderr)
-	for _, command := range []string{"record", "replay", "score", "table"} {
+	for _, command := range []string{"record", "replay", "score", "table", "compare"} {
 		if !strings.Contains(stderr.String(), "\n  "+command+" ") {
 			t.Errorf("usage does not list %q:\n%s", command, stderr.String())
 		}

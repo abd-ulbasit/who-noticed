@@ -54,7 +54,7 @@ fuzz: ## Every fuzz target for 5 seconds
 	scripts/fuzz.sh
 
 # The packages that decide a verdict. Add a new one here and in scripts/affected_test.sh.
-DECIDING := internal/proof internal/judgeable internal/agree internal/score internal/repeat
+DECIDING := internal/proof internal/judgeable internal/agree internal/score internal/repeat internal/blindspot
 
 mutate: ## Change one thing at a time in the deciding packages: a test must fail
 	go run ./scripts/mutate $(DECIDING)
