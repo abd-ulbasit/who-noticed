@@ -71,7 +71,7 @@ An alert is **new** if it passes all of these. The first one it fails is the rea
 - **Missing metric:** nothing in the cluster offered a metric the rule needs, neither as data nor in the list of metrics that each target announces. With `or`, one side is enough.
   If the rule fired anyway, it is judged like any other (C): it did not need that metric to fire.
   Some programs show a metric only once something has happened, mostly a failure. Those listed under `on_failure_metrics` in limits.yaml are not missing.
-  For them, absent means that nothing of the kind has happened. It does not mean that a healthy cluster never has it.
+  For them, absent means that nothing the metric counts has happened (limits.yaml says what that is). It does not mean that a healthy cluster never has it.
 - **Looks back a day or more:** the cluster is too young for it. Its alerts never count as new.
 - Both follow the rule set's own recording rules.
 - "Silent" is always shown with the number of rules that could not be judged.

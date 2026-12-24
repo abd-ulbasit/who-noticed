@@ -2,6 +2,7 @@ package replay
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -29,12 +30,21 @@ const onFailure = `groups:
 `
 
 // The recording has none of these metrics, so only the list of the real
-// specs/limits.yaml can make one count as there.
+// specs/limits.yaml can make one count as there. That list must hold these three
+// and no more: a rule that reads a listed name is never excused.
 func TestRecordingWithTheJudgesOnFailureMetrics(t *testing.T) {
 	job := madeUp(t, nil)
 	limits, err := spec.ReadLimits("../../specs/limits.yaml")
 	if err != nil {
 		t.Fatal(err)
+	}
+	var listed []string
+	for _, metric := range limits.OnFailureMetrics {
+		listed = append(listed, metric.Name)
+	}
+	names := []string{"apiserver_admission_webhook_rejection_count", "kubelet_evictions", "apiserver_request_terminations_total"}
+	if !slices.Equal(listed, names) {
+		t.Errorf("specs/limits.yaml lists\n%q\nwant\n%q", listed, names)
 	}
 	job.Limits, job.RulesDir = limits, writeSet(t, map[string]string{"a.yaml": onFailure})
 
