@@ -163,12 +163,13 @@ with one rule set, and the answer: the reasons, in the order of the table above,
 
 For milestone 4, which writes rules for outages that both sets missed. When this was written, the six outages of
 milestones 1 and 2 had been scored, and its author knew those results. The first recordings of the other twelve were
-released, but none was scored. Its author had notes on what some rules can say, and had seen how many alerts fired in
-short trials of these twelve, but not which.
+released, but none was scored. Its author had notes on what some rules can say, had seen how many alerts fired in
+short trials of these twelve, but not which, and knew BlindSpot's results for 7 and 17.
 
 Each rule set, in one version, gets one answer for each outage. It comes from all scored recordings of that outage, on
-every test bed, third ones too. *Why every bed: a rule that spoke up on one of them is there, so nobody has to write it.*
-As long as a third recording is missing, there is no answer yet.
+every test bed, third ones too. *Why every bed: if a rule pointed at the outage, or at what suffers from it, on one of
+them, the set has such a rule.* If a third recording is missing for either rule set, on any bed, the outage has no answer
+yet: none of the three below, and not "both missed it".
 
 | Answer | When |
 |---|---|
@@ -178,7 +179,7 @@ As long as a third recording is missing, there is no answer yet.
 
 - **A symptom is not a miss.** *Why: an alert fired on something that suffers from it, though not on what broke.*
 - **"Misleading" is a miss.** *Why: the new alerts point neither at what broke nor at what suffers from it.* This also
-  holds if a rule that looks back a day or more fired on the target: beside new alerts, the verdict does not count it.
+  holds if a rule that looks back a day or more fired on the target or a consequence: beside new alerts, the verdict does not count it.
 - **"Cannot be judged" is neither.** *Why: a rule on the target or a consequence fired, but the cluster was too young to
   trust it.*
 - **Both missed it** if the answer is "missed" for each of the two rule sets. "Not known" for one of them is not enough.
@@ -188,7 +189,7 @@ As long as a third recording is missing, there is no answer yet.
 
 The cases in [missed.tsv](missed.tsv) are written by hand from this section. Each line is one outage. The first two
 columns have the verdicts of its recordings, with commas between them, in the words of a score file: `named` is "named
-it", and `unjudged` is "cannot be judged". A `-` is a recording that is not scored.
+it", and `unjudged` is "cannot be judged". A `-` is a recording that is not scored. No third recording is missing there.
 
 ## Do we agree with BlindSpot?
 
