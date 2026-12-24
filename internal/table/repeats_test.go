@@ -71,6 +71,8 @@ func rows(t *testing.T, columns []string, scores ...result.Score) []string {
 func TestWhichRecordingsShareARow(t *testing.T) {
 	// The first two agree: their times are a minute apart.
 	one, two := of("91-1", "bed", 600), of("91-2", "bed", 660)
+	second := of("92-1", "new", 60)
+	second.Fault = "92"
 	columns := []string{"recordings", "minutes", "note", "bed_sha256", "scored recordings", "third missing"}
 	shared := []string{"91-1, 91-2 / 10, 11 / - / bed / 2 / no"}
 	for _, test := range []struct {
@@ -106,6 +108,9 @@ func TestWhichRecordingsShareARow(t *testing.T) {
 			"91-1, 91-2 / 10, 11 / - / bed / 2 / no",
 			"91-3 / - / - / bed / 2 / no"}},
 		{"none scored", []result.Score{notScored("91-1", "bed")}, []string{"91-1 / - / - / bed / 0 / no"}},
+		{"a later test bed of another fault", []result.Score{one, two, second}, []string{
+			"91-1, 91-2 / 10, 11 / - / bed / 2 / no",
+			"92-1 / 1 / - / new / 1 / no"}},
 		// Every run counts for which bed is the newest, scored or not.
 		{"the newest one is not scored", []result.Score{one, notScored("91-2", "new")}, []string{
 			"91-1 / 10 / another bed / bed / 1 / no",
