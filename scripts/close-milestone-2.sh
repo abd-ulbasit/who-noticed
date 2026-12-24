@@ -114,7 +114,8 @@ each_outage() {
   done
 }
 # internal/table counted them and said whether a third is missing: nothing is compared again here.
-two_scored() { [[ -n $3 ]] && awk -F'\t' '$1 + 0 < 2 {exit 1}' <<<"$3"; }
+# Without a row awk reads one empty line, and that is fewer than two.
+two_scored() { awk -F'\t' '$1 + 0 < 2 {exit 1}' <<<"$3"; }
 none_missing() { awk -F'\t' '$0 != "" && $2 != "no" {exit 1}' <<<"$3"; }
 # A table made from other score files than these would answer for other recordings.
 same_count() {
