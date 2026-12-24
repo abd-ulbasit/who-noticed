@@ -68,7 +68,8 @@ accepted() {
 # 1 to $milestone. A run belongs to a milestone by its bed, so every bed needs exactly one.
 cut_index() {
   local beds=recordings/milestones.tsv twice none
-  awk -F'\t' -v m="$milestone" 'NR > 1 && $1 == m {found = 1} END {exit !found}' "$beds" ||
+  # As text: as numbers, 02 would be 2, and its table would go into a second folder, .runs/milestone-02/.
+  awk -F'\t' -v m="$milestone" 'NR > 1 && $1 "" == m "" {found = 1} END {exit !found}' "$beds" ||
     fail "$beds has no milestone $milestone"
   twice=$(awk -F'\t' 'NR > 1 { if ($2 in of && of[$2] != $1) print $2; of[$2] = $1 }' "$beds")
   [[ -z $twice ]] || fail "in $beds, a bed is under two milestones: $twice"

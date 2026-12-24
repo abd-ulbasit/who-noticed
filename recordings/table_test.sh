@@ -12,6 +12,7 @@ trap 'rm -rf "$tmp"; [[ -n $ok ]] || exit 1' EXIT
 repo=$tmp/repo
 mkdir -p "$repo/recordings" "$repo/rulesets" "$repo/specs" "$tmp/bin"
 cp "$root/recordings/table.sh" "$repo/recordings/"
+cp "$root/Makefile" "$repo/"
 printf '# set, file\none-set\ta\nother-set\tb\nother-set\tc\n' >"$repo/specs/rulesets.tsv"
 
 # stand_in <path> <name> <more lines>: it notes its call, and fails if the call holds the words in FAIL.
@@ -58,11 +59,13 @@ index() {
 usual=("02-a 02 yes" "02-rejected 02 no" "quiet-1 quiet yes" "quiet-2 quiet yes" "quiet-rejected quiet no")
 index "${usual[@]}"
 
-# table [milestone]: run the script, as a stranger would. It sets status, out (stdout and stderr) and calls.
+# table [milestone]: run "run", the script, as a stranger would. It sets status, out (stdout and stderr)
+# and calls.
+run=("$repo/recordings/table.sh")
 table() {
   rm -f "$tmp/calls"
   status=0
-  out=$(CALLS=$tmp/calls STAND_IN=$tmp/noticed PATH=$tmp/bin:$PATH "$repo/recordings/table.sh" "$@" 2>&1) || status=$?
+  out=$(CALLS=$tmp/calls STAND_IN=$tmp/noticed PATH=$tmp/bin:$PATH "${run[@]}" "$@" 2>&1) || status=$?
   calls=$(cat "$tmp/calls" 2>/dev/null) || calls=
 }
 failed=0
@@ -194,7 +197,11 @@ said+=$'\nthe table is in .runs/milestone-2/table.md\nthe table is in .runs/mile
 new=$(printf '.runs/milestone-2/runs/%s.score.json\n' new-a/one-set new-a/other-set old-a/one-set old-a/other-set)
 downloads=$'\nrecordings/get.sh new-a .runs/milestone-2/recordings\nrecordings/get.sh new-quiet .runs/milestone-2/recordings'
 
-table 2
+# This run goes through the Makefile, so that "make table" has to pass the milestone on. "make check"
+# runs this test, so the flags of the make above are taken away.
+run=(env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make --no-print-directory -C "$repo" table)
+table MILESTONE=2
+run=("$repo/recordings/table.sh")
 same "milestone 2: status" "$status" 0
 same "milestone 2: calls" "$calls" "$rulesets$downloads$work"
 same "milestone 2: output" "$out" "$said"
@@ -231,6 +238,8 @@ refused() {
     { printf 'FAIL: %s: status %s, output:\n%s\ncalls:\n%s\n' "$1" "$status" "$out" "$calls" >&2; failed=1; }
 }
 refused "an unknown milestone" 7 "recordings/milestones.tsv has no milestone 7"
+# As a number, 02 is 2, and its table would go into a second folder, .runs/milestone-02/.
+refused "a milestone with a leading zero" 02 "recordings/milestones.tsv has no milestone 02"
 index "${runs_of_three[@]}" "odd-a 02 no bed-9"
 refused "a bed in no milestone" 2 "no milestone in recordings/milestones.tsv has the bed bed-9 of odd-a"
 index "${runs_of_three[@]}"
