@@ -282,7 +282,8 @@ No sentence says that a result is good. The cases in [new-rules.yaml](new-rules.
 One of our rules is offered only if all of this holds:
 
 - It names the outage it was written for in every scored recording.
-- It raised no false alarm in any quiet run of any milestone, and no alert about something else in any recording.
+- It raised no false alarm, neither in any quiet run of any milestone nor before the injection of any recording, and no
+  alert about something else in any recording.
 - It is quiet where the same state is meant, such as an app that somebody scaled to zero.
 - A reviewer found no rule that does the same in either project at its newest version, or in BlindSpot. That includes a
   rule that needs a metric our test bed does not have.

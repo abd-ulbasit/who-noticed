@@ -129,3 +129,28 @@ cases:
     withdrawn: 0
     false_alarms: [0, 0]
     want: {N: 5, X: 2, M: 2, K: 2, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhilm}
+  - asks: Three could be scored, and we missed the one that both sets missed. Too few to call it bad by share.
+    six: [*gap, *seen, *seen, *lost, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 3, X: 0, M: 1, K: 0, U: 0, F: 0, O: 0, at_once: abcehilm, all: abcfhilm}
+  - asks: Three could be scored, and one set named each. Too few to say anything about "needed".
+    six: [*seen, *seen, *seen, *lost, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 3, X: 0, M: 0, K: 0, U: 0, F: 0, O: 0, at_once: abcehilm, all: abcfhilm}
+  - asks: The same with four. That is enough.
+    six: [*seen, *seen, *seen, *seen, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 4, X: 0, M: 0, K: 0, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhiklm}
+  - asks: One run of three is not scored, and we named the outage in the other two. Is that "named"?
+    six: [[[silent, "-", silent], [silent, "-", silent], [named, "-", named], 0], *seen, *seen, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 1, M: 1, K: 1, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhilm}
+  - asks: We named half of what both missed, and one more is not known. The one that is not known does not count against us.
+    six: [*hit, *gap, *unknown, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 1, M: 2, K: 1, U: 1, F: 0, O: 0, at_once: acdhilm, all: acfghilm}
