@@ -133,9 +133,10 @@ this project alone, and are a guess.
 | **4. The missing alerts** (optional) | Rules for outages that **both** sets missed, offered to both projects | See below | week 6 |
 
 **How milestone 4 avoids fooling us.** Rules written after seeing an outage will always catch it. So before any rule is
-written, a separate session picks and records six new outages, and publishes only a checksum of its list. The rules are
-finished and tagged. Then the list is opened and everything is scored, including false alarms on new quiet runs. The
-result is published even if it is bad. It is still a home-made test, and the README says so.
+written, a separate session picks six new outages, tries them, and publishes only a checksum of its list. The rules are
+finished and tagged. Then the list is opened, the six are recorded in public, and everything is scored, including false
+alarms on new quiet runs. A program decides whether a run is repeated, by reasons fixed before the checksum. The result
+is published even if it is bad. It is still a home-made test, and the README says so.
 
 ## How we know it is right
 
@@ -154,7 +155,7 @@ Claude writes all the code. You own what it measures and whether to believe it.
 | You | Claude |
 |---|---|
 | Write a prediction for each fault and rule set before its first run | Builds the recorder, the replay and the scorer |
-| Approve each fault file: is the target right, are the consequences fair? | Writes fault files and the proofs |
+| Approve each fault file: is the target right, are the consequences fair? Not for the six of milestone 4: you see them when the list is opened, and they do not change any more | Writes fault files and the proofs |
 | Explain each surprise in your own words in [the notebook](NOTEBOOK.md) | Shows the query, the raw data and the rule behind each verdict |
 | Find the planted mistake: once per milestone, a separate session hides one error | Reveals it after your answer |
 
@@ -184,6 +185,16 @@ Taken by the owner on 2026-12-23.
 1. **The narrower project goes ahead,** although BlindSpot already did much of the first plan. The stop rules above still apply.
 2. **The repository is public from the start,** so that outages can be recorded side by side on GitHub's free runners.
 3. **The 18 faults stay as listed.** One can still be swapped before its first scored run.
+
+Taken by the owner on 2026-12-25.
+
+4. **In milestone 4 the six new outages are recorded after the rules are finished.** Before, this page had them recorded
+   before any rule was written. They are still picked, and sealed with a checksum, before any rule is written.
+   - *Why:* while the rules are written there is no recording that anybody could look at. Nothing in this public
+     repository has to be hidden.
+   - *Drawbacks:* our rules are known when the six are recorded, so a recording that looks bad for them could be thrown
+     away and made again. Against that, a program decides on repeats, by reasons fixed beforehand, and every run is
+     listed. Also, the owner cannot approve the targets of the six beforehand. The owner can still predict them.
 
 ## Evidence
 
