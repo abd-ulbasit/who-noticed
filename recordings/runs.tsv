@@ -1,0 +1,3 @@
+run	attempt	kind	why
+11	1	trial	planted to try the guard: it broke nothing on purpose, so that it was rejected
+11	2	trial	planted to try the guard: the failed jobs repeated, and the job record ended in its first step

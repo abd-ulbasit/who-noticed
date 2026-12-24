@@ -120,6 +120,36 @@ hidden=$("$root/recordings/hide-alerts.sh" <"$tmp/log")
 want="12:00:00 not healthy yet: alert pending: (name hidden); alert firing: (name hidden); pod not ready: a/b"
 [[ $hidden == "$want" ]] || { printf 'FAIL: names of alerts are not hidden:\n%s\n' "$hidden" >&2; failed=1; }
 
+# The list of runs: the real one, then made-up ones with one mistake each, between two good lines.
+runs=$root/recordings/check-runs.sh
+expect "recordings/runs.tsv" 0 "" "$runs" "$root/recordings/runs.tsv"
+# listed <case> <status> <message> <line>...: a list with the header and LINE between two good lines.
+listed() {
+  local name=$1 status=$2 message=$3
+  shift 3
+  { printf 'run\tattempt\tkind\twhy\n11\t1\tplanted\ta guard\n'
+    printf '%b\n' "$@"
+    printf '12\t1\treleased\tfirst wave\n'; } >"$tmp/runs.tsv"
+  expect "a list of runs: $name" "$status" "$message" "$runs" "$tmp/runs.tsv"
+}
+listed "a trial, and a second attempt" 0 "" '13\t1\ttrial\tthe bed' '13\t2\tnot released\trepeated in place'
+listed "spaces for a tab" 1 "line 3: not 4 columns" '13\t1 trial\tthe bed'
+listed "a column too many" 1 "line 3: not 4 columns" '13\t1\ttrial\tthe bed\tmore'
+listed "an empty line" 1 "line 3: not 4 columns" ''
+listed "a letter in the run number" 1 "line 3: the run is not a number" '13a\t1\ttrial\tthe bed'
+listed "attempt 0" 1 "line 3: the attempt is not a number" '13\t0\ttrial\tthe bed'
+listed "a zero before the run number" 1 "line 3: the run is not a number" '013\t1\ttrial\tthe bed'
+listed "a letter before the attempt" 1 "line 3: the attempt is not a number" '13\tx1\ttrial\tthe bed'
+listed "a letter after the attempt" 1 "line 3: the attempt is not a number" '13\t1x\ttrial\tthe bed'
+listed "more before a kind" 1 "line 3: the kind is not" '13\t1\tunreleased\tthe bed'
+listed "more after a kind" 1 "line 3: the kind is not" '13\t1\ttrials\tthe bed'
+listed "no reason" 1 "line 3: no reason" '13\t1\ttrial\t '
+listed "an attempt twice" 1 "line 3: this attempt of this run is listed already" '11\t1\ttrial\tagain'
+printf 'run\tattempt\tkind\n' >"$tmp/runs.tsv"
+expect "a list of runs: another header" 1 "line 1: the header" "$runs" "$tmp/runs.tsv"
+: >"$tmp/runs.tsv"
+expect "a list of runs: an empty file" 1 "is empty" "$runs" "$tmp/runs.tsv"
+
 # Asking to publish what the release step would skip must fail, or the job ends green without one.
 may=$root/recordings/may-publish.sh
 for publish in true false; do
@@ -143,6 +173,33 @@ has() {
   printf 'FAIL: record.yml does not have these lines:\n%s\n' "$lines" >&2
   failed=1
 }
+# A recording is never repeated in place: in the job "record", the guard is the step before the
+# checkout. The line of its matrix says which job this is. The steps that run after a failure stay
+# away from a second attempt, so that the job ends with its message.
+has '      - uses: actions/checkout@' <<'END'
+        fault: ${{ fromJSON(inputs.faults) }}
+    steps:
+      # A recording is never repeated in place. "publish" has no such step, so it alone may be repeated.
+      - run: |
+          [[ $GITHUB_RUN_ATTEMPT == 1 ]] || { echo "FAIL: a recording is never repeated in place. Start a new run." >&2; exit 1; }
+END
+has <<'END'
+        if: always() && github.run_attempt == 1
+        with:
+          name: recording-${{ strategy.job-index }} # the same fault can be in the list twice
+END
+has <<'END'
+      - run: make down
+        if: always() && github.run_attempt == 1
+END
+# "publish", the last job, may be repeated. So nothing in it asks which attempt this is.
+publish_job=${workflow#*$'\n  publish:\n'}
+[[ $publish_job != *run_attempt* && $publish_job != *RUN_ATTEMPT* ]] ||
+  { echo "FAIL: the job publish of record.yml asks for the attempt, but it alone may be repeated" >&2; failed=1; }
+# GitHub's answer about a run has no inputs: its name says what it was.
+has <<'END'
+run-name: record, ${{ inputs.trial && 'trial' || 'full' }}, publish ${{ inputs.publish }}, ${{ inputs.faults }}
+END
 # The guard with the values it gets. The next step follows at once, so nothing can switch it off.
 has '      - uses: actions/setup-go@' <<'END'
       - run: recordings/may-publish.sh "$PUBLISH" "$TRIAL" "$GITHUB_REF"

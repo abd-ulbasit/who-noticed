@@ -101,6 +101,8 @@ With `-f trial=false -f publish=true`, on `main`, it makes full runs and release
 from another branch, fails at once. The last job prints a line for each run for
 [recordings/index.tsv](recordings/index.tsv), and `recordings/get.sh ID` downloads a run listed there, checks its sha256
 and unpacks it into `.recordings/ID`, or into another folder that you name after the id.
+No recording is repeated in place: the job that records refuses a second attempt, so start a new run. From milestone 3
+on, [recordings/runs.tsv](recordings/runs.tsv) lists each attempt of each run, trials too.
 
 The kubeconfig is written to `.kube/config` inside this folder. A failed or interrupted `make up` deletes the cluster.
 What the deletion printed is in `.tools/down.log`.
