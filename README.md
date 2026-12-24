@@ -125,6 +125,8 @@ its own.
 `noticed`, the one program, has five commands: `record`, `replay`, `score`, `table` and `compare`. All five are built.
 `noticed compare` writes to a file whether [we agree with BlindSpot](specs/README.md#do-we-agree-with-blindspot) on
 faults 7 and 17, and shows no result on the screen. Do not open that file before you have predicted 7 and 17.
+`make compare`, after `make table MILESTONE=3`, replays and scores what that needs, writes the file to
+`.runs/milestone-3/blindspot/answer.json` and keeps BlindSpot's files, which show its results, in `.tools/blindspot/`.
 
 `noticed replay -recording ID -set NAME -rules DIR` runs the `*.yaml` rule files of `DIR` over the recording unpacked
 in `.recordings/ID`. It writes `.runs/ID/NAME.json`: the alerts, the rules that cannot be judged, how busy the machine
