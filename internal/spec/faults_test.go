@@ -43,6 +43,7 @@ var allFaults = slices.Concat(
 	// 11, 13, 14 and 16
 	faults11to16,
 	// 12 and 17
+	faults12and17,
 )
 
 // What a check must make of an output: works, broken or, as neither, unclear.
