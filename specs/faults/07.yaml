@@ -1,0 +1,44 @@
+# Fault 7 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault07. A change to either needs a new run.
+format: 1
+id: "07"
+name: admission webhook down
+breaks: >-
+  Every new Pod outside kube-system and the webhook's own namespace has to be allowed by a small server in the
+  cluster. That server stops at every start, because it gets a flag it does not know, and without its answer the
+  API server allows none of them. Pods that already run go on.
+inject:
+  within: 1m
+  # Recreate, or Kubernetes would keep the old Pod until a new one is ready. The number of Pods it wants stays 1.
+  run: |
+    kubectl --namespace hooks patch deployment admission --type=json --patch='[
+      {"op": "replace", "path": "/spec/strategy", "value": {"type": "Recreate"}},
+      {"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--no-such-flag"}]'
+check:
+  asks: Can a new Pod be made?
+  within: 3m
+  run: |
+    pod=proof-$(date +%s)$RANDOM
+    kubectl --namespace shop run "$pod" --image="$AGNHOST" --restart=Never --command -- true
+    kubectl --namespace shop delete pod "$pod" --now --wait=false --ignore-not-found
+  works: '^pod/proof-\d+ created\npod "proof-\d+" deleted'
+  broken: 'failed calling webhook "pods\.hooks\.example\.com"'
+target:
+  - '{namespace="hooks", deployment="admission"}'
+  - '{namespace="hooks", replicaset=~"admission-.*"}'
+  - '{namespace="hooks", pod=~"admission-.*"}'
+  # What the API server calls the webhook in its own numbers.
+  - '{name="pods.hooks.example.com"}'
+consequences:
+  # By name: these rules are about errors of the API server as a whole.
+  # KubeClientErrors reads the API server's own client alone, so that client counts in the other set too.
+  - because: The API server answers every request for a new Pod outside kube-system and hooks with an error.
+    match:
+      - '{alertname="KubeAPIErrorBudgetBurn"}'
+      - '{alertname="KubernetesApiServerErrors"}'
+      - '{alertname="KubeClientErrors"}'
+      - '{alertname="KubernetesApiClientErrors", job=~"apiserver|kube-controller-manager"}'
+  - because: The CronJob makes a new Job, and the Job never gets its Pod.
+    match:
+      - '{namespace="shop", cronjob="report"}'
+      - '{namespace="shop", job_name=~"report-.*"}'

@@ -1,0 +1,37 @@
+# Fault 15 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault15. A change to either needs a new run.
+format: 1
+id: "15"
+name: volume claim that never binds
+breaks: >-
+  An app is moved to a faster kind of disk that this cluster does not have. Its new claim waits for a disk for ever,
+  and the app waits for the claim.
+inject:
+  within: 1m
+  run: |
+    kubectl apply --filename=- <<'END'
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata: {name: stock-fast, namespace: stock}
+    spec: {storageClassName: fast, accessModes: [ReadWriteOnce], resources: {requests: {storage: 16Mi}}}
+    END
+    kubectl --namespace stock patch deployment stock --type=json --patch='[
+      {"op": "replace", "path": "/spec/template/spec/volumes/0/persistentVolumeClaim/claimName", "value": "stock-fast"}]'
+check:
+  asks: Can the app save something on its disk?
+  within: 3m
+  # If it cannot, the second line is what Kubernetes says about why its Pod does not start. "broken" needs both: a
+  # Pod that waits is no harm while the app still saves.
+  run: |
+    kubectl --namespace stock exec deployment/stock -- sh -c 'echo saved >/data/note && cat /data/note'
+    kubectl --namespace stock get pods --selector=app=stock --output=jsonpath='{.items[*].status.conditions[?(@.type=="PodScheduled")].message}'
+  works: '^saved$'
+  broken: '^error: .*\n.*pod has unbound immediate PersistentVolumeClaims'
+target:
+  - '{namespace="stock", persistentvolumeclaim="stock-fast"}'
+consequences:
+  - because: The app's Pod waits for the disk and never starts.
+    match:
+      - '{namespace="stock", pod=~"stock-.*"}'
+      - '{namespace="stock", deployment="stock"}'
+      - '{namespace="stock", replicaset=~"stock-.*"}'

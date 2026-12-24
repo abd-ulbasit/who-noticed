@@ -1,0 +1,3 @@
+for query in 'count(kube_pod_info)' 'count(up == 1)'; do
+  prom query --data-urlencode "query=$query" | jq -r --arg query "$query" '"\($query): \(.data.result[0].value[1] // "nothing")"'
+done
