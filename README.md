@@ -41,6 +41,12 @@ On an Apple M1 Pro (8 cores, busy with other work), with empty Go caches, `make 
 43.9 MB of recordings (106 MB unpacked). It needs about 1.8 GB of disk in all, with Go's modules, toolchain and build
 cache.
 
+Each row of the table names its test bed, and each written prediction says whether it was written before the first
+recording of its outage. The date of a prediction is when its line of [predictions.csv](predictions.csv) came to
+`origin/main`, by the committer's time. [recordings/first.tsv](recordings/first.tsv) has the start of the earliest
+recording of each outage that anybody could download, trials too, and the workflow and number of its run. So
+`make table` needs a git clone with its whole history, and stops if `predictions.csv` is not the one on `origin/main`.
+
 `make table MILESTONE=N` does the same for one milestone.
 [recordings/milestones.tsv](recordings/milestones.tsv) says which test bed, by the sha256 of its files, belongs to
 which milestone. It takes the runs of the beds of milestones 1 to N, so a later bed does not change the table. It
@@ -71,7 +77,9 @@ file and no row in the table. A released one is listed with its reason in
 `noticed table` puts every score file, `.runs/ID/NAME.score.json`, into one Markdown table with notes below it, or
 with `-tsv` into tab-separated lines. `-runs DIR` reads another folder. The recordings of a fault on one test bed share
 a row if they agree, and get a row each if they [disagree](specs/README.md#when-two-recordings-disagree). With
-`-predictions predictions.csv`, the last column has the owner's predictions. `make table` adds it.
+`-beds recordings/milestones.tsv`, a column names the test bed of each row. With `-predictions predictions.csv`, the
+last column has the owner's predictions. It works only together with `-first recordings/first.tsv` and `-written FILE`,
+the times that `recordings/table.sh` asks git for. `make table` adds both columns.
 
 For a rule file of your own, run `make table` once. It leaves the program in `.tools/bin/noticed`. Put your file into
 a folder, run `noticed replay` with it over the run of a fault and over each quiet run, then
