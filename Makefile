@@ -1,11 +1,11 @@
 SHELL := bash
 .DEFAULT_GOAL := help
-.PHONY: help check lint text affected healthy facts rulesets recordings fmt vet test fuzz mutate up facts-live down record
+.PHONY: help check lint text affected healthy facts rulesets recordings closing fmt vet test fuzz mutate up facts-live down record
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /\t/' | expand -t 14
 
-check: lint text affected healthy facts rulesets recordings fmt vet test fuzz mutate ## Every cheap check, no cluster needed (CI runs this)
+check: lint text affected healthy facts rulesets recordings closing fmt vet test fuzz mutate ## Every cheap check, no cluster needed (CI runs this)
 
 lint: ## shellcheck all shell scripts
 	@scripts/get-tools.sh shellcheck
@@ -30,6 +30,9 @@ rulesets: ## Get both rule sets and check their checksums and rule counts
 recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/table_test.sh
 	recordings/test.sh
+
+closing: ## Try the script that closes milestone 1 on a made-up run
+	scripts/close-milestone-1_test.sh
 
 fmt: ## Fail if gofmt would change a Go file
 	@found=$$(gofmt -l $$(git ls-files --cached --others --exclude-standard "*.go")) || exit 1; \
