@@ -1,0 +1,3 @@
+kubectl --namespace hooks patch deployment converter --type=json --patch='[
+  {"op": "replace", "path": "/spec/strategy", "value": {"type": "Recreate"}},
+  {"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--no-such-flag"}]'

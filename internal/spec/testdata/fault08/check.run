@@ -1,0 +1,2 @@
+kubectl --namespace shop get backends.v2.stable.example.com payment --output=jsonpath='new version: {.host}{"\n"}'
+kubectl --namespace shop get backends.v1.stable.example.com payment --output=jsonpath='old version: {.hostPort}{"\n"}'

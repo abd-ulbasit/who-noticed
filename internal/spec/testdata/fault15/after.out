@@ -1,0 +1,2 @@
+error: unable to upgrade connection: pod stock-7bc6d88d87-v8zfr does not have a host assigned
+0/3 nodes are available: pod has unbound immediate PersistentVolumeClaims. not found

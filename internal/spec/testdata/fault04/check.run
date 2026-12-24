@@ -1,0 +1,3 @@
+name=proof-$(date +%s)$RANDOM
+kubectl --namespace shop create configmap "$name"
+kubectl --namespace shop delete configmap "$name" --ignore-not-found

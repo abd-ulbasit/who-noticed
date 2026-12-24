@@ -1,0 +1,1 @@
+Error from server (InternalError): Internal error occurred: failed calling webhook "pods.hooks.example.com": failed to call webhook: Post "https://admission.hooks.svc:443/pods?timeout=10s": dial tcp ADDRESS:443: connect: connection refused
