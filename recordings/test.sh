@@ -138,6 +138,9 @@ listed "a column too many" 1 "line 3: not 4 columns" '13\t1\ttrial\tthe bed\tmor
 listed "an empty line" 1 "line 3: not 4 columns" ''
 listed "a letter in the run number" 1 "line 3: the run is not a number" '13a\t1\ttrial\tthe bed'
 listed "attempt 0" 1 "line 3: the attempt is not a number" '13\t0\ttrial\tthe bed'
+listed "a zero before the run number" 1 "line 3: the run is not a number" '013\t1\ttrial\tthe bed'
+listed "a letter before the attempt" 1 "line 3: the attempt is not a number" '13\tx1\ttrial\tthe bed'
+listed "a letter after the attempt" 1 "line 3: the attempt is not a number" '13\t1x\ttrial\tthe bed'
 listed "more before a kind" 1 "line 3: the kind is not" '13\t1\tunreleased\tthe bed'
 listed "more after a kind" 1 "line 3: the kind is not" '13\t1\ttrials\tthe bed'
 listed "no reason" 1 "line 3: no reason" '13\t1\ttrial\t '
@@ -170,9 +173,11 @@ has() {
   printf 'FAIL: record.yml does not have these lines:\n%s\n' "$lines" >&2
   failed=1
 }
-# A recording is never repeated in place: the guard is the step before the checkout. The steps that
-# run after a failure stay away from a second attempt, so that the job ends with its message.
+# A recording is never repeated in place: in the job "record", the guard is the step before the
+# checkout. The line of its matrix says which job this is. The steps that run after a failure stay
+# away from a second attempt, so that the job ends with its message.
 has '      - uses: actions/checkout@' <<'END'
+        fault: ${{ fromJSON(inputs.faults) }}
     steps:
       # A recording is never repeated in place. "publish" has no such step, so it alone may be repeated.
       - run: |
@@ -187,6 +192,10 @@ has <<'END'
       - run: make down
         if: always() && github.run_attempt == 1
 END
+# "publish", the last job, may be repeated. So nothing in it asks which attempt this is.
+publish_job=${workflow#*$'\n  publish:\n'}
+[[ $publish_job != *run_attempt* && $publish_job != *RUN_ATTEMPT* ]] ||
+  { echo "FAIL: the job publish of record.yml asks for the attempt, but it alone may be repeated" >&2; failed=1; }
 # GitHub's answer about a run has no inputs: its name says what it was.
 has <<'END'
 run-name: record, ${{ inputs.trial && 'trial' || 'full' }}, publish ${{ inputs.publish }}, ${{ inputs.faults }}
