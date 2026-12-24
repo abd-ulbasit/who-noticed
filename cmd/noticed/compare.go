@@ -37,6 +37,7 @@ func compare(args []string, stdout, stderr io.Writer) int {
 	}
 	if err := compareInto(flags.Args(), files); err != nil {
 		fmt.Fprintf(stderr, "noticed compare: %v\n", err)
+		warnOld(stderr, "compare", files.out, "answer")
 		return exitNotDone
 	}
 	fmt.Fprintf(stdout, "wrote %s\n", files.out)

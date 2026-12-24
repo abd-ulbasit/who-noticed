@@ -108,8 +108,11 @@ func TestReadRefuses(t *testing.T) {
 		{"a fault file without an id", "a.yaml", ofFault("relevant: [{alertname: x}]")},
 		{"a fault file without a list", "a.yaml", ofFault("id: made-up")},
 		{"an entry with another key", "a.yaml", ofFault("id: made-up\nrelevant: [{label: {a: b}}]")},
-		{"a name that is no pattern", "a.yaml", ofFault("id: made-up\nrelevant: [{alertname: '('}]")},
-		{"a label that is no pattern", "a.yaml", ofFault("id: made-up\nrelevant: [{labels: {a: '('}}]")},
+		{"a name that is no pattern", "a.yaml", ofFault("id: made-up\nrelevant: [{alertname: 'MadeUp('}]")},
+		{"a label that is no pattern", "a.yaml", ofFault("id: made-up\nrelevant: [{labels: {a: 'MadeUp('}}]")},
+		// A pattern alone, and none in brackets: \Q takes the closing ones as text.
+		{"a pattern that does not fit in brackets", "a.yaml",
+			ofFault("id: made-up\nrelevant: [{alertname: 'MadeUp\\Q'}]")},
 		{"a result without a fault file", "no fault file", [][4]string{trial(resultFile("", ""))}},
 		{"a fault file without results", "no result file", [][4]string{fault}},
 		{"no line of a fault", "names no fault", [][4]string{{"-", "first-set", "rules/x.yml", "x"}}},
@@ -118,7 +121,15 @@ func TestReadRefuses(t *testing.T) {
 			dir, list := folder(t, test.files...)
 			_, err := Read(dir, list)
 			if err == nil || !strings.Contains(err.Error(), test.words) {
-				t.Errorf("got %v, want an error with %q", err, test.words)
+				t.Fatalf("got %v, want an error with %q", err, test.words)
+			}
+			// No error may hold a value of their files, because it could show a
+			// result. The folder is taken out first: its name has random digits.
+			said := strings.ReplaceAll(err.Error(), dir, "")
+			for _, value := range []string{"MadeUp", "made-up", "caught", "seen", "good", "93", "86401"} {
+				if strings.Contains(said, value) {
+					t.Errorf("the error holds %q, which is a value of their files: %s", value, said)
+				}
 			}
 		})
 	}

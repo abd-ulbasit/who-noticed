@@ -88,6 +88,10 @@ func TestCompare(t *testing.T) {
 			fired("MadeUpDown", 1500), fired("MadeUpDown", 401)}, score(alert(871.5, "MadeUpDown")), ""},
 		{"median of an even number, over it", []Trial{fired("MadeUpDown", 742), fired("MadeUpDown", 100),
 			fired("MadeUpDown", 1500), fired("MadeUpDown", 401)}, score(alert(871.501, "MadeUpDown")), tooFarApart},
+		// The median of all four is 500. That of the two with the common name is 100.
+		{"their time is of all that fired, whatever the name", []Trial{fired("MadeUpDown", 100),
+			fired("MadeUpDown", 100), fired("MadeUpSlow", 900), fired("Other", 1000)},
+			score(alert(800, "MadeUpDown")), ""},
 		{"a trial that is not valid is left out", []Trial{invalid, invalid, fired("MadeUpDown", 742)}, at600, ""},
 		{"2 of 4 is not more than half", []Trial{fired("MadeUpDown", 742), fired("MadeUpDown", 742), quiet, quiet},
 			score(), ""},
@@ -122,6 +126,20 @@ func TestCompare(t *testing.T) {
 				t.Errorf("got %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+// Other keys of limits.yaml have the same number as blindspot.median_within, so
+// the real file cannot tell which one is read.
+func TestCompareTakesTheTimeFromMedianWithin(t *testing.T) {
+	l := limits(t)
+	l.BlindSpot.MedianWithin = 2 * time.Minute
+	l.RepeatWithin = time.Hour
+	for seconds, want := range map[float64]string{862: "", 862.001: tooFarApart} {
+		got := Compare([]Trial{fired("MadeUpDown", 742)}, relevant(t), score(alert(seconds, "MadeUpDown")), l)
+		if got != want {
+			t.Errorf("ours at %v s: got %q, want %q", seconds, got, want)
+		}
 	}
 }
 

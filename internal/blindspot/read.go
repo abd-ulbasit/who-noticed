@@ -179,13 +179,16 @@ func parseFault(text []byte) (string, Relevant, error) {
 	return file.ID, relevant, nil
 }
 
-// whole makes a pattern that must fit all of a value.
+// whole makes a pattern that must fit all of a value. The library quotes the
+// pattern in its errors, so they are not passed on.
 func whole(pattern string) (*regexp.Regexp, error) {
 	// Compiled alone first: "a)|(b" is no pattern, but would be one in brackets.
-	if _, err := regexp.Compile(pattern); err != nil {
+	_, alone := regexp.Compile(pattern)
+	all, inBrackets := regexp.Compile("^(?:" + pattern + ")$")
+	if alone != nil || inBrackets != nil {
 		return nil, errors.New("a pattern of relevant cannot be read")
 	}
-	return regexp.Compile("^(?:" + pattern + ")$")
+	return all, nil
 }
 
 // The words that their program writes. Another one is a form that we do not know.
@@ -217,7 +220,7 @@ func parseResult(text []byte, id string) (Trial, error) {
 		return Trial{}, errors.New("it is not JSON")
 	}
 	if file.Fault != id {
-		return Trial{}, fmt.Errorf("its fault is not %s, the one of the line", id)
+		return Trial{}, errors.New("its fault is not the one of the line")
 	}
 	valid, known := validStatus[file.Status]
 	switch {

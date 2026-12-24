@@ -94,3 +94,22 @@ func TestCompareWritesNothingWhenItCannotAnswer(t *testing.T) {
 		}
 	}
 }
+
+// An answer of an earlier run stays where it is, and must not pass for this one.
+func TestCompareWarnsOfAnAnswerFromBefore(t *testing.T) {
+	args, out := compareArgs(t, "caught")
+	if err := os.WriteFile(out, []byte("from before"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr strings.Builder
+	if status := run(append(args, "-runs", "no-such-folder"), &stdout, &stderr); status != 2 {
+		t.Fatalf("status %d, want 2", status)
+	}
+	says := out + " is still there, unchanged, from before. It is not the answer asked for now"
+	if !strings.Contains(stderr.String(), says) || stdout.Len() != 0 {
+		t.Errorf("printed %q and %q, want %q", stdout.String(), stderr.String(), says)
+	}
+	if text, err := os.ReadFile(out); err != nil || string(text) != "from before" {
+		t.Errorf("the old file is now %q, %v", text, err)
+	}
+}
