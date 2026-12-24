@@ -131,6 +131,29 @@ func TestNumbersOfTheRangeOnly(t *testing.T) {
 	}
 }
 
+// Real scrapes do not fall on the start of the range, as the made-up ones of the
+// other tests do. There, a reach of one step back takes in no earlier sample.
+func TestNumbersOfARangeThatStartsBetweenScrapes(t *testing.T) {
+	const from = 10*minute + 15*time.Second
+	const first = from + 15*time.Second // the first scrape in the range
+	data := recorded(t, merged(samples{
+		// No scrape for a while after minute 10.
+		prometheusUp: func(at time.Duration) (float64, bool) { return 1, at <= 10*minute || at >= from+75*time.Second },
+		// All three rise between the scrape before the range and the first one in it.
+		"prometheus_rule_group_iterations_missed_total": steps(map[time.Duration]float64{0: 0, first: 1}),
+		"node_pressure_cpu_waiting_seconds_total":       counter(rateBetween(0, first, 0.9, 0.1)),
+	}, etcd(10, 0, first, 10)))
+
+	// Not a whole number of steps long, so that a reach of a part of one shows too.
+	load := numbers(t, data, from, from+19*minute+40*time.Second)
+
+	if load.MissedEvaluations != 0 || load.SelfScrapeGapSeconds != 75 ||
+		!close6(load.CPUWaiting5m, 0.1) || !close6(load.EtcdCommit5mSeconds, 0.2475) {
+		t.Errorf("missed %v, gap %v, waiting %v, commit %v; want 0, 75, 0.1, 0.2475", load.MissedEvaluations,
+			load.SelfScrapeGapSeconds, load.CPUWaiting5m, load.EtcdCommit5mSeconds)
+	}
+}
+
 // A Prometheus that is not scraped at one end of the range has a gap there.
 func TestGapAtTheEnds(t *testing.T) {
 	data := recorded(t, samples{prometheusUp: during(12*minute, 27*minute), "other": always(1),

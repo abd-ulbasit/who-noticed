@@ -22,6 +22,7 @@ Examples use minutes after the injection: "+12" is 12 minutes after it.
 
   So a clock that is wrong by more than 15 seconds is caught. A smaller error is not, and several small ones can add up. The table shows whole minutes.
 - **Minutes:** from the injection time to firing, in whole minutes, rounded down from the exact time. *11 minutes 59 seconds is 11.*
+  Firing is as the replay has it, for every rule set, also the one that ran live, so that all sets are measured the same way. "Any critical" too.
 
 ## Did the fault take effect?
 
@@ -99,6 +100,7 @@ A trial that is given as a quiet run is refused like any other that does not fit
 - **The injection was skipped,** or the fault did not take effect.
 - **Its times or files do not fit together.**
 - **The machine was overloaded** at some time from 10 minutes before the injection to the end of the window. Worked out from the recording, without looking at alerts. A number with no data counts as over the limit.
+  All four numbers use only the samples of that time: no 5-minute window reaches back before it.
 - **Live and replay differ.** Checked with the rule set that ran live, and it holds for the whole run, whichever set is scored.
   Each time an alert turns to firing in the window, live or in the replay, the other side must have a firing with the same labels. The starts are at most 60 seconds apart, and so are the ends.
   A firing still open when the data ends counts as ending there. Several firings of one alert are matched one to one. No exception for short ones.
