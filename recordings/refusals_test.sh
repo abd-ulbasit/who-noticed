@@ -32,6 +32,9 @@ machine	the run stopped early: etcd'\''s commit time before the injection is not
 # code <folder>: what is in its Go files, without the tests.
 code() { find "$1" -name '*.go' ! -name '*_test.go' -exec cat {} +; }
 
+# listed <name>: the pattern of an assignment to a list of variables with name in it, as in "a, b = x, y".
+listed() { printf '%s' "(\b$1(\[.*\])? *,|, *([A-Za-z0-9_]+\.)*$1\b)[^()\"=!<>]*=([^=]|\$)"; }
+
 # added <tree>: the text of every call of add in internal/proof. All reasons of a run go through it:
 # found starts empty, add alone puts into it, and Problems returns nothing else.
 added() {
@@ -40,7 +43,8 @@ added() {
   texts=$(grep -oE "\.add\(${string}[,)]" <<<"$source" | sed -E 's/^\.add\("//; s/"[,)]$//')
   (($(wc -l <<<"$texts") == $(grep -oE '\.add\(' <<<"$source" | wc -l))) || die "a call of add has a text that cannot be read"
   (($(grep -oE 'append\((p\.)?found,' <<<"$source" | wc -l) == 1)) || die "a reason is added without add"
-  (($(grep -cE 'found(\[.*\])? *(:|\+?=[^=])' <<<"$source") == 2)) || die "found is not set by add alone"
+  (($(grep -cE 'found(\[.*\])? *(:|\+?=([^=]|$))' <<<"$source") == 2)) || die "found is not set by add alone"
+  ! grep -qE "$(listed found)" <<<"$source" || die "found is not set by add alone: it is set in a list"
   grep -qF '&problems{found: []string{}}' <<<"$source" || die "found is not set by add alone: it does not start empty"
   grep -qF 'p.found = append(p.found, fmt.Sprintf(format, args...))' <<<"$source" ||
     die "found is not set by add alone: add changes its text"
@@ -58,7 +62,9 @@ handed_on() {
   grep -qE '[[:space:]]problems := proof\.Problems\(read, r\.Limits\)$' <<<"$source" ||
     die "internal/record no longer takes its reasons from proof.Problems"
   grep -qF 'Problems: problems,' <<<"$source" || die "internal/record no longer writes those reasons"
-  ! grep -qE 'append\([^,()]*[Pp]roblems\b|[Pp]roblems(\[.*\])? *\+?=[^=]' <<<"$source" ||
+  # The "problems" of waitHealthy are those of the bed, not of the run. That one line is left out.
+  ! grep -vE '^[[:space:]]*problems, err := r\.bed\.Healthy\(ctx\)$' <<<"$source" |
+    grep -E "append\([^,()]*[Pp]roblems\b|[Pp]roblems(\[.*\])? *\+?=([^=]|$)|$(listed '[Pp]roblems')" >/dev/null ||
     die "internal/record changes the reasons of proof.Problems"
   (($(grep -oF 'Problems:' <<<"$source" | wc -l) == 1)) || die "internal/record writes Problems in more than one place"
 }
@@ -70,7 +76,7 @@ stopped() {
   source=$(code "$1/internal/record")
   in_place=$(grep -oE "StoppedEarly = fmt\.Sprintf\($string," <<<"$source" | sed -E 's/^[^"]*"//; s/",$//')
   from_reason=$(grep -cE 'StoppedEarly = reason$' <<<"$source")
-  (($(grep -cE 'StoppedEarly *(=[^=]|:)' <<<"$source") == $(wc -l <<<"$in_place") + from_reason)) ||
+  (($(grep -cE "StoppedEarly *(\+?=([^=]|$)|:)|$(listed StoppedEarly)" <<<"$source") == $(wc -l <<<"$in_place") + from_reason)) ||
     die "StoppedEarly is set to a text that cannot be read"
   echo "$in_place"
   found=$(grep -E "found := $string$" <<<"$source" | sed -E 's/^[^"]*"//; s/"$//')
@@ -85,7 +91,7 @@ stopped() {
     else
       die "a reason has a text that cannot be read: $line"
     fi
-  done < <(grep -E '^[[:space:]]*reason [:+]?= ' <<<"$source")
+  done < <(grep -E "\breason *([:+]?=([^=]|$))|$(listed reason)" <<<"$source")
 }
 
 # check <tree>: does its specs/refusals.tsv fit the reasons of its source?
@@ -155,6 +161,8 @@ planted 'not set by add alone' $proof sed 's/found: \[\]string{}/found: []string
 planted 'not set by add alone' $proof sed 's/append(p\.found, fmt/append(p.found, "x: "+fmt/'
 planted 'not set by add alone' $proof also 'p.found[0] = why'
 planted 'not set by add alone' $proof also 'p.found[0] += why'
+planted 'not set by add alone' $proof also 'p.found, err = []string{why}, nil'
+planted 'not set by add alone' $proof also 'p.found =\n[]string{why}'
 planted 'exactly once' $proof sed 's/the run stopped early: %s/the run was cut short: %s/'
 planted 'exactly once' $proof also 'p.add("the run stopped early: %s", why)'
 planted '2 reasons for the line: ^the injection took ' $proof also 'p.add("the injection took place on another cluster")'
@@ -163,9 +171,19 @@ planted 'no longer takes its reasons' $save sed 's/problems := proof\.Problems(r
 planted 'no longer writes those reasons' $save sed 's/Problems: problems,/Problems: mine,/'
 planted 'changes the reasons' $save also 'problems = append(problems, "the archive is too large")'
 planted 'changes the reasons' $save also 'problems[0] += " and the archive is too large"'
+planted 'changes the reasons' $save also 'problems, err = mine, nil'
+planted 'changes the reasons' $save also 'problems =\nmine'
+planted 'changes the reasons' $save also 'problems, err := mine(read)'
 planted 'in more than one place' $save also 'r.summary = Summary{Problems: []string{"the archive is too large"}}'
 planted '0 lines for the reason: the run stopped early: x is full' $run also 'r.manifest.StoppedEarly = fmt.Sprintf("%s is full", disk)'
 planted 'StoppedEarly is set to a text' $run also 'r.manifest.StoppedEarly = err.Error()'
+planted 'StoppedEarly is set to a text' $run also 'r.manifest.StoppedEarly += "the disk was full"'
+planted 'StoppedEarly is set to a text' $run also 'r.manifest.StoppedEarly, err = "the disk was full", nil'
+planted 'StoppedEarly is set to a text' $run also 'err, r.manifest.StoppedEarly = nil, "the disk was full"'
+planted 'StoppedEarly is set to a text' $run also 'r.manifest.StoppedEarly =\n"the disk was full"'
+planted 'a reason has a text' $start also 'reason, err = "the disk was full", nil'
+planted 'a reason has a text' $start also 'err, reason = nil, "the disk was full"'
+planted 'a reason has a text' $start also 'reason =\n"the disk was full"'
 planted '0 lines for the reason: the run stopped early: a third one' $start also 'reason = "a third one"'
 planted 'a reason has a text' $start also 'reason = why()'
 planted '0 lines for the reason: the injection was skipped' $table sed '/the injection was skipped/d'

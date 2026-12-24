@@ -304,6 +304,9 @@ first full run of any of the six there is no trial any more.
   Whatever their other reasons are, they neither withdraw an outage nor count as one of its runs. They are listed all the
   same.
 - Only the recorder decides. No alert is looked at, nothing of the outage is repaired, and no other one takes its place.
+- **The quiet runs that count have no check of an outage without an accepted full recording.** Before they start, the
+  copy of each such outage in `specs/faults` is taken out, withdrawn or not. The sealed file stays as it is. *Why: such a
+  check could get every quiet run refused, or keep it from leaving a file.*
 - The page says how many were withdrawn, and why.
 
 ### Another run
@@ -313,8 +316,8 @@ gets two full recordings, and one more for each of these reasons, and for no oth
 may add one or leave one out.
 
 1. **The machine was overloaded.** That is a run that the recorder refused for reasons of the kind `machine` alone. Or it
-   is an accepted recording that is [not scored](#when-a-run-is-not-scored) for an overload. The second case gives at most
-   two more runs for each outage.
+   is an accepted recording that is [not scored](#when-a-run-is-not-scored) for an overload, also if its live and replayed
+   alerts differ. The second case gives at most two more runs for each outage.
 2. **A third recording is missing,** and no third one was made yet. This is the third one that the PRD asks for when two
    recordings disagree. After it was made, only reason 1 gives another run.
 
@@ -327,11 +330,13 @@ scored recordings, or without its third. Then it could not be scored, and gets n
   another one.* The page names each.
 - **A run that was refused for a reason of the kind `other`,** or for one of the kind `outage` after another recording was
   accepted. For `other` the cause is found. The page names it, and links the pull request if something had to be mended.
-- **A run whose live and replayed alerts differ.** The mistake can be in the replay. If it is, the replay is mended in a
-  pull request that the page links, and the same recording is replayed again.
+- **A run whose live and replayed alerts differ, and that was not overloaded.** The mistake can be in the replay. If it
+  is, the replay is mended in a pull request that the page links, and the same recording is replayed again.
 
-**Trials are not under this rule,** as a trial is never scored. One that left nothing, or was refused without a reason of
-the kind `outage`, says nothing about the outage. It is made again before the first full run.
+**Trials are not under this rule,** as a trial is never scored. Each outage gets one trial, and there is one quiet trial.
+One that left nothing, or has reasons but none of the kind `outage`, says nothing about an outage. Only then is it made
+again, before the first full run, and there are at most three of each. After a third that says nothing, the full runs
+start all the same: such a trial withdraws no outage. Any other trial decides nothing. It is still listed.
 
 ## Do we agree with BlindSpot?
 
