@@ -2,8 +2,10 @@
 # May milestone 2 be closed, and does the stop rule of docs/PRD.md apply?
 # Usage: close-milestone-2.sh [-published PAGE]
 # It reads what "make table MILESTONE=2" left in .runs/milestone-2, recordings/index.tsv and
-# recordings/milestones.tsv, and asks GitHub which files are released. It replays and scores nothing.
-# PAGE is the page with the published table, a path from the repository root or absolute.
+# recordings/milestones.tsv, and asks GitHub which files are released. It downloads each released
+# ID.json, and the archive of an accepted run that is not unpacked. It replays and scores nothing.
+# PAGE is the page with the published table, under the heading "## The table", a path from the
+# repository root or absolute.
 # One line for each point, OK or FAIL, with its file. Then STOP or GO ON, only when every point on the
 # recordings holds. Never a fault or a verdict, so that the output can be passed on.
 # Exit status: 0 every point holds, 1 a point fails, 2 wrong arguments, 3 every point holds and STOP.
@@ -39,26 +41,36 @@ point() {
 # point runs its command under "if", where bash does not stop at an error. So the commands below check
 # each step themselves.
 
-# Nothing is left out: every ID.json in a release of this repository has a line in the index. The
-# releases come from the public API, with no token, page after page until an empty one.
+# Nothing is left out: every ID.json in a release of this repository has a line in the index, with the
+# id, fault, accepted and sha256 that it was released with. A run cannot be left out by a "no" in the
+# index. The releases come from the public API, with no token, page after page until an empty one.
 released_are_listed() {
-  local number=1 answer count ids='' unlisted
-  local url='https://api.github.com/repos/abd-ulbasit/who-noticed/releases?per_page=100&page='
+  local number=1 answer count urls='' url report line released='' different
+  local api='https://api.github.com/repos/abd-ulbasit/who-noticed/releases?per_page=100&page='
   while :; do
-    answer=$(curl -fsSL --retry 3 "$url$number") ||
+    answer=$(curl -fsSL --retry 3 "$api$number") ||
       { echo "the GitHub API did not give page $number of the releases (a rate limit, or no network?)" >&2; return 1; }
     # An answer that is empty or not a list must not pass for the last page.
     count=$("$jq" 'if type == "array" then length else error("not a list") end' <<<"$answer" 2>/dev/null) || count=
     [[ -n $count ]] || { echo "page $number of the releases is not a list" >&2; return 1; }
     [[ $count != 0 ]] || break
-    ids+=$("$jq" -r '.[].assets[].name | select(endswith(".json")) | rtrimstr(".json")' <<<"$answer")$'\n' ||
+    urls+=$("$jq" -r '.[].assets[] | select(.name | endswith(".json")) | .browser_download_url' <<<"$answer")$'\n' ||
       return 1
     number=$((number + 1))
   done
-  [[ -n ${ids//$'\n'/} ]] || { echo "the releases hold no ID.json" >&2; return 1; }
-  unlisted=$(awk -F'\t' 'NR == FNR {listed[$1] = 1; next} $0 != "" && !($0 in listed)' "$index" - <<<"$ids") ||
-    return 1
-  [[ -z $unlisted ]]
+  [[ -n ${urls//$'\n'/} ]] || { echo "the releases hold no ID.json" >&2; return 1; }
+  for url in $urls; do
+    report=$(curl -fsSL --retry 3 "$url") || { echo "a released ID.json could not be downloaded" >&2; return 1; }
+    url=${url##*/}
+    line=$("$jq" -rs --arg id "${url%.json}" 'if length == 1 and (.[0] | .id == $id and (.accepted | type) == "boolean")
+      then .[0] | [.id, .fault, (if .accepted then "yes" else "no" end), .sha256] | @tsv
+      else error("another file") end' <<<"$report" 2>/dev/null) ||
+      { echo "a released ID.json does not say what its name says, or whether the run was accepted" >&2; return 1; }
+    released+=$line$'\n'
+  done
+  different=$(awk -F'\t' 'NR == FNR {listed[$1 FS $2 FS $3 FS $6] = 1; next} $0 != "" && !($0 in listed)' \
+    "$index" - <<<"$released") || return 1
+  [[ -z $different ]]
 }
 # Nothing is moved: a run belongs to a milestone by its test bed, the last column of the index.
 beds_are_listed() {
@@ -67,7 +79,7 @@ beds_are_listed() {
 one_milestone_each() {
   awk -F'\t' 'NR > 1 { if ($2 in of && of[$2] != $1) bad = 1; of[$2] = $1 } END {exit bad}' "$beds"
 }
-point "every released recording has a line in the index" "$index" released_are_listed
+point "every released recording stands in the index as it was released" "$index" released_are_listed
 point "every test bed of the index is under a milestone" "$beds" beds_are_listed
 point "no test bed is under two milestones" "$beds" one_milestone_each
 # Empty unless milestones.tsv has exactly one line for milestone 2.
@@ -185,6 +197,24 @@ same_bed() {
     done
   done
 }
+# same_bed sees only what is unpacked here. make table leaves out the runs of later milestones, and a
+# release does not name the bed. So for every other accepted run, the manifest is read from the archive
+# that has the sha256 of the index, which is the released one.
+archives_have_their_beds() {
+  local id sha url listed others file=.tools/released-archive
+  others=$(awk -F'\t' -v bed="$bed" 'NR > 1 && $3 == "yes" && $8 != bed {print $1, $6, $7, $8}' "$index") ||
+    return 1
+  while read -r id sha url listed; do
+    [[ -n $id && ! -f $out/recordings/$id/manifest.json ]] || continue
+    curl -fsSL --retry 3 "$url" >"$file" || { echo "an archive could not be downloaded" >&2; return 1; }
+    [[ $(shasum -a 256 "$file" | awk '{print $1}') == "$sha" ]] ||
+      { echo "an archive does not have the sha256 of the index" >&2; return 1; }
+    tar -xzOf "$file" manifest.json >"$file.manifest" && holds "$file.manifest" '.bed_sha256 == $listed' ||
+      return 1
+    rm "$file" "$file.manifest"
+  done <<<"$others"
+}
+point "an accepted run that is not unpacked has the test bed of its archive" "$index" archives_have_their_beds
 point "every accepted recording has a score with each rule set" "$runs" all_scored
 point "there is no score of a third rule set" "$runs" no_third_set
 point "a recording is scored with both rule sets or with neither" "$runs" both_or_neither
@@ -213,10 +243,19 @@ if ((failed == 0)); then
   done
 fi
 
-# The sentences that the page with the table must hold. A line break in the page counts as a space.
+# The page holds the table, and beside it the sentences that go with it: both under the heading
+# "## The table", up to the next heading of that level or above. Words elsewhere on the page, such as a
+# design that says what will stand there, do not count. A line break counts as a space.
 if [[ -n $page ]]; then
-  text=
-  if [[ -f $page ]]; then text=$(tr -s '[:space:]' ' ' <"$page"); else echo "no such file: $page" >&2; fi
+  part=
+  if [[ -f $page ]]; then
+    part=$(awk '/^##? / {inside = $0 == "## The table"} inside' "$page")
+  else
+    echo "no such file: $page" >&2
+  fi
+  has_table() { grep -q '^| fault | rule set |' <<<"$part"; }
+  point "the page has the table under the heading \"## The table\"" "$page" has_table
+  text=$(tr -s '[:space:]' ' ' <<<"$part")
   # says <sentence> [<another that will do>]
   says() { [[ $text == *"$1"* || (-n ${2-} && $text == *"${2-}"*) ]]; }
   for sentence in "kind is not a real cluster" "could not be judged" "Each outage was recorded" \

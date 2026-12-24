@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Try scripts/close-milestone-2.sh on made-up folders: one that passes, then one plant for each point.
 # A copy of the script runs in a made-up repository. curl is a stand-in that answers from files, so the
-# script reaches no network here. jq is the pinned one.
+# script reaches no network here. jq is the pinned one, and the archives are real, small ones.
 # shellcheck disable=SC2016 # in single quotes, $ is read by awk or jq, not by the shell
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,15 +14,21 @@ repo=$tmp/repo
 jq=$root/.tools/bin/jq
 
 mkdir "$tmp/bin"
-# Page N of the releases is the file releases/N.json. A page without a file is refused, as curl -f does
-# at a rate limit. The arguments are all of them, so that no token can be among them.
+# Page N of the releases is the file releases/N.json, and a released file NAME is assets/NAME. What has
+# no file is refused, as curl -f does at a rate limit. The arguments are all of them, so that no token
+# can be among them.
 cat >"$tmp/bin/curl" <<'END'
 #!/usr/bin/env bash
 url='https://api.github.com/repos/abd-ulbasit/who-noticed/releases?per_page=100&page='
-page=${4#"$url"}
-[[ $# == 4 && "$1 $2 $3" == "-fsSL --retry 3" && $4 == "$url$page" ]] || { echo "stand-in: $*" >&2; exit 2; }
-[[ -f releases/$page.json ]] || { echo "curl: (22) The requested URL returned error: 403" >&2; exit 22; }
-cat "releases/$page.json"
+download='https://github.com/abd-ulbasit/who-noticed/releases/download/made-up/'
+[[ $# == 4 && "$1 $2 $3" == "-fsSL --retry 3" ]] || { echo "stand-in: $*" >&2; exit 2; }
+case $4 in
+  "$url"*) file=releases/${4#"$url"}.json ;;
+  "$download"*) file=assets/${4#"$download"} ;;
+  *) echo "stand-in: $*" >&2; exit 2 ;;
+esac
+[[ -f $file ]] || { echo "curl: (22) The requested URL returned error: 403" >&2; exit 22; }
+cat "$file"
 END
 # The jq on PATH always fails: the script has to take the pinned one.
 printf '#!/bin/sh\nexit 127\n' >"$tmp/bin/jq"
@@ -33,13 +39,20 @@ sets='stack-defaults awesome'
 out_dir=.runs/milestone-2
 table=$out_dir/table.tsv
 index=recordings/index.tsv
+download=https://github.com/abd-ulbasit/who-noticed/releases/download/made-up
 
 # The functions from here to madeup write into the made-up repository, which is the working folder.
-# line <id> <fault> <accepted> <bed>: a line of the index, and the manifest of the recording.
+# line <id> <fault> <accepted> <bed>: a run. Its manifest as unpacked, its two released files (ID.tar.gz
+# and ID.json) and its line of the index.
 line() {
-  printf '%s\t%s\t%s\t\t1\tsha\turl\t%s\n' "$1" "$2" "$3" "$4" >>"$index"
-  mkdir -p "$out_dir/recordings/$1"
+  local sha accepted=false
+  [[ $3 != yes ]] || accepted=true
+  mkdir -p "$out_dir/recordings/$1" assets
   printf '{"id":"%s","bed_sha256":"%s"}\n' "$1" "$4" >"$out_dir/recordings/$1/manifest.json"
+  tar -czf "assets/$1.tar.gz" -C "$out_dir/recordings/$1" manifest.json
+  sha=$(shasum -a 256 "assets/$1.tar.gz" | awk '{print $1}')
+  printf '{"id":"%s","fault":"%s","accepted":%s,"sha256":"%s"}\n' "$1" "$2" "$accepted" "$sha" >"assets/$1.json"
+  printf '%s\t%s\t%s\t\t1\t%s\t%s\t%s\n' "$1" "$2" "$3" "$sha" "$download/$1.tar.gz" "$4" >>"$index"
 }
 # score <id> <fault> <bed> <verdict of stack-defaults> <verdict of awesome>
 score() {
@@ -59,8 +72,9 @@ row() {
 }
 # release <page> <id...>: the releases of one page, each recording with its two files.
 release() {
-  printf '%s\n' "${@:2}" | "$jq" -R . |
-    "$jq" -s '[{assets: [.[] | {name: (. + ".json")}, {name: (. + ".tar.gz")}]}]' >"releases/$1.json"
+  printf '%s\n' "${@:2}" | "$jq" -R . | "$jq" -s --arg download "$download" \
+    '[{assets: [.[] | (. + ".json", . + ".tar.gz") | {name: ., browser_download_url: "\($download)/\(.)"}]}]' \
+    >"releases/$1.json"
 }
 # Every point holds, and the sets differ for one outage, so the answer is GO ON. 02-old is of the bed of
 # milestone 1, where the two sets differ too: that must not count.
@@ -93,13 +107,13 @@ fill() {
   release 2 "${ids[@]:5}"
   echo '[]' >releases/3.json
 }
-madeup() {
-  rm -rf "$repo"
-  mkdir -p "$repo"/{scripts,recordings,releases,.tools/bin,"$out_dir"/{runs,recordings}}
-  cp "$root"/scripts/{close-milestone-2.sh,get-tools.sh,tools.txt} "$repo/scripts/"
-  ln -s "$jq" "$jq.sha256" "$repo/.tools/bin/"
-  (cd "$repo" && fill)
-}
+# Filled once, then copied for each case: making the archives takes time.
+made=$tmp/made
+mkdir -p "$made"/{scripts,recordings,releases,.tools/bin,"$out_dir"/{runs,recordings}}
+cp "$root"/scripts/{close-milestone-2.sh,get-tools.sh,tools.txt} "$made/scripts/"
+ln -s "$jq" "$jq.sha256" "$made/.tools/bin/"
+(cd "$made" && fill)
+madeup() { rm -rf "$repo" && cp -R "$made" "$repo"; }
 
 failed=0
 report() {
@@ -132,7 +146,7 @@ passes() {
   madeup
   (cd "$repo" && "$@")
   closing
-  [[ $status == "$want" && $(grep -c '^OK: ' <<<"$out") == 13 && $(tail -1 <<<"$out") == "$last" ]] ||
+  [[ $status == "$want" && $(grep -c '^OK: ' <<<"$out") == 14 && $(tail -1 <<<"$out") == "$last" ]] ||
     report "$name"
 }
 # change <file> <jq expression>
@@ -160,11 +174,22 @@ disagree_equal() {
   for set in $sets; do change "$(file 10-b "$set")" '.verdict = "silent"'; done
 }
 passes "equal in every recording, though the recordings differ" 3 "$stop" disagree_equal
-# One recording of one outage in which the sets differ is enough to go on.
-one_differs() { equal && change "$(file 10-b awesome)" '.verdict = "silent"'; }
-passes "five equal outages, one recording of the sixth differs" 0 "$go_on" one_differs
+# One recording of one outage in which the sets differ is enough to go on, whichever outage it is.
+one_differs() { equal && change "$(file "$fault-b" awesome)" '.verdict = "silent"'; }
+for fault in $faults; do
+  passes "five equal outages, one recording of fault $fault differs" 0 "$go_on" one_differs
+done
+# Each of the five verdicts of internal/score is one that a scored recording can have.
+all_verdicts() {
+  local pair set
+  for pair in 01:named 02:symptom 03:misleading 06:unjudged 09:silent; do
+    for set in $sets; do change "$(file "${pair%:*}-a" "$set")" ".verdict = \"${pair#*:}\""; done
+  done
+}
+passes "each of the five verdicts" 0 "$go_on" all_verdicts
 
-listed="FAIL: every released recording has a line in the index: $index"
+listed="FAIL: every released recording stands in the index as it was released: $index"
+archive="FAIL: an accepted run that is not unpacked has the test bed of its archive: $index"
 under="FAIL: every test bed of the index is under a milestone: recordings/milestones.tsv"
 twice="FAIL: no test bed is under two milestones: recordings/milestones.tsv"
 onebed="FAIL: milestone 2 has one test bed: recordings/milestones.tsv"
@@ -193,6 +218,30 @@ says "page 2 of the releases is not a list"
 plant "a release without a list of files" "$listed" write releases/2.json '[{"name":"v1"}]'
 plant "the releases hold no recording" "$listed" write releases/1.json '[]'
 says "the releases hold no ID.json"
+
+# The released ID.json and the line of the index say the same about a run. Here a third recording of
+# fault 10 was released, then taken out of the table by its "no" in the index, as make table would.
+third_run() { line 10-c 10 yes bed2 && release 3 10-c && echo '[]' >releases/4.json; }
+left_out() {
+  third_run
+  columns "$index" '$1 == "10-c" {$3 = "no"} {print}'
+  rm -r "$out_dir/recordings/10-c"
+}
+plant "an accepted run that the index says was not" "$listed" left_out
+rejected() { columns "$index" '$1 == "01-rejected" {$3 = "yes"} {print}'; }
+plant "a rejected run that the index says was accepted" "$listed"$'\n'"$each" rejected
+other_fault() { columns "$index" '$1 == "01-rejected" {$2 = "02"} {print}'; }
+plant "another fault in the index" "$listed" other_fault
+other_sha() { columns "$index" '$1 == "01-rejected" {$6 = "0"} {print}'; }
+plant "another sha256 in the index" "$listed" other_sha
+plant "a released ID.json that is refused" "$listed" rm assets/01-rejected.json
+says "could not be downloaded"
+for wrong in 'del(.accepted)' '.accepted = "false"'; do
+  plant "a released ID.json with $wrong" "$listed" change assets/01-rejected.json "$wrong"
+  says "does not say what its name says"
+done
+plant "a released ID.json that is that of another run" "$listed" cp assets/01-a.json assets/01-rejected.json
+says "does not say what its name says"
 
 another_bed() {
   line 07-a 07 no bed9
@@ -296,6 +345,30 @@ plant "a quiet manifest of another bed" "$bed" \
 plant "no manifest" "$bed" rm "$out_dir/recordings/01-a/manifest.json"
 moved() { columns "$index" '$1 == "06-a" {$8 = "bed1"} {print}'; }
 plant "a run moved to another bed in the index" "$count"$'\n'"$bed" moved
+# Moved to the bed of a later milestone, a run is not unpacked for milestone 2: its archive tells.
+later() { printf '3\tbed3\n' >>recordings/milestones.tsv; }
+moved_later() {
+  later && third_run
+  columns "$index" '$1 == "10-c" {$8 = "bed3"} {print}'
+  rm -r "$out_dir/recordings/10-c"
+}
+plant "a run moved to the bed of a later milestone" "$archive" moved_later
+# A run that really is of milestone 3 passes.
+of_later() { later && line 07-a 07 yes bed3 && release 3 07-a && echo '[]' >releases/4.json && rm -r "$out_dir/recordings/07-a"; }
+passes "a run of a later milestone" 0 "$go_on" of_later
+refused_archive() { of_later && rm assets/07-a.tar.gz; }
+plant "an archive that is refused" "$archive" refused_archive
+says "an archive could not be downloaded"
+changed_archive() { of_later && echo more >>assets/07-a.tar.gz; }
+plant "an archive with another sha256" "$archive" changed_archive
+says "an archive does not have the sha256 of the index"
+
+# A table made before a third recording was scored counts fewer than the score files hold.
+old_count() {
+  line 01-c 01 yes bed2 && release 3 01-c && echo '[]' >releases/4.json
+  score 01-c 01 bed2 named named
+}
+plant "a table that counts fewer than the score files hold" "$count" old_count
 
 # -published: the page holds each sentence.
 sentences=(
@@ -309,6 +382,9 @@ sentences=(
 )
 dated="The prediction for fault 3 was written on"
 none="The owner wrote no prediction for fault 3"
+heading='## The table'
+header='| fault | rule set | recordings | verdict |'
+no_table="FAIL: the page has the table under the heading \"$heading\": page.md"
 # published <status> <the FAIL lines> <text of the page>
 published() {
   madeup
@@ -317,19 +393,31 @@ published() {
   [[ $status == "$1" && $(grep '^FAIL' <<<"$out" || true) == "$2" && $(tail -1 <<<"$out") == "$go_on" ]] ||
     report "published: ${2:-all sentences}"
 }
-page=$(printf '%s 1.\n' "${sentences[@]}" "$dated")
+words=$(printf '%s 1.\n' "${sentences[@]}" "$dated")
+page=$(printf '# Page\n\n%s\n\n%s\n\n### Fault 1\n\n%s\n\n## After\n' "$heading" "$header" "$words")
 published 0 "" "$page"
-[[ $(grep -c '^OK: the page says' <<<"$out") == 8 ]] || report "eight sentences"
+[[ $(grep -c '^OK: the page' <<<"$out") == 9 ]] || report "the table and eight sentences"
 published 0 "" "${page//$dated/$none}"
-published 0 "" "${page// /$'\n'  }" # a sentence may be broken over lines
+published 0 "" "$heading"$'\n'"$header"$'\n'"${words// /$'\n'  }" # a sentence may be broken over lines
 for sentence in "${sentences[@]}"; do
   published 1 "FAIL: the page says \"$sentence\": page.md" "${page//$sentence/MadeUp}"
 done
 published 1 "FAIL: the page says when the prediction for fault 3 was written, or that there is none: page.md" \
   "${page//$dated/MadeUp}"
+published 1 "$no_table" "${page//$header/no table yet}"
+# all_fail <case> <text of the page>: neither the table nor a sentence is found.
+all_fail() {
+  madeup
+  printf '%s\n' "$2" >"$repo/page.md"
+  closing -published page.md
+  [[ $status == 1 && $(grep -c '^FAIL: the page' <<<"$out") == 9 ]] || report "$1"
+}
+all_fail "a design that says what will stand beside the table" "## What stands beside the table"$'\n'"$words"
+all_fail "the words before the heading of the table" "$words"$'\n'"$heading"
+all_fail "the words after the next heading" "$heading"$'\n'"## After"$'\n'"$header"$'\n'"$words"
 madeup
 closing -published none.md
-[[ $status == 1 && $(grep -c '^FAIL: the page says' <<<"$out") == 8 ]] || report "no page"
+[[ $status == 1 && $(grep -c '^FAIL: the page' <<<"$out") == 9 ]] || report "no page"
 says "no such file: none.md"
 madeup
 (cd "$repo" && equal && printf '%s\n' "$page" >page.md)
