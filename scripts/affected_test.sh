@@ -48,7 +48,7 @@ deciding_packages=$(sed -n 's/^DECIDING := //p' Makefile)
 [[ -n $deciding_packages ]] || fail "no DECIDING in the Makefile"
 # A package that decides and is left out of DECIDING loses its mutation tests without a word. So
 # taking one out needs a change here too.
-for package in internal/proof internal/judgeable internal/agree internal/score; do
+for package in internal/proof internal/judgeable internal/agree internal/score internal/repeat; do
   has "$deciding_packages" "$package" || fail "$package decides, but DECIDING does not list it"
 done
 module=$(go list -m)
