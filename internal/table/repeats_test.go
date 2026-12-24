@@ -73,6 +73,8 @@ func TestWhichRecordingsShareARow(t *testing.T) {
 	one, two := of("91-1", "bed", 600), of("91-2", "bed", 660)
 	second := of("92-1", "new", 60)
 	second.Fault = "92"
+	otherSet := of("91-1", "old", 600)
+	otherSet.Set.Name = "set-b"
 	columns := []string{"recordings", "minutes", "note", "bed_sha256", "scored recordings", "third missing"}
 	shared := []string{"91-1, 91-2 / 10, 11 / - / bed / 2 / no"}
 	for _, test := range []struct {
@@ -107,6 +109,19 @@ func TestWhichRecordingsShareARow(t *testing.T) {
 		{"one that is not scored", []result.Score{one, notScored("91-3", "bed"), two}, []string{
 			"91-1, 91-2 / 10, 11 / - / bed / 2 / no",
 			"91-3 / - / - / bed / 2 / no"}},
+		// It is never compared, so it does not take the note of the two that disagree.
+		{"one that is not scored beside two that disagree",
+			[]result.Score{one, of("91-2", "bed", 901), notScored("91-3", "bed")}, []string{
+				"91-1 / 10 / the recordings disagree: alert_time / bed / 2 / yes",
+				"91-2 / 15 / the recordings disagree: alert_time / bed / 2 / yes",
+				"91-3 / - / - / bed / 2 / yes"}},
+		{"one of an older bed that is not scored", []result.Score{notScored("91-0", "old"), one}, []string{
+			"91-0 / - / another bed / old / 0 / no",
+			"91-1 / 10 / - / bed / 1 / no"}},
+		// The newest bed is that of the fault, also for a set that has no score on it.
+		{"a rule set with a score on the older bed only", []result.Score{otherSet, two}, []string{
+			"91-1 / 10 / another bed / old / 1 / no",
+			"91-2 / 11 / - / bed / 1 / no"}},
 		{"none scored", []result.Score{notScored("91-1", "bed")}, []string{"91-1 / - / - / bed / 0 / no"}},
 		{"a later test bed of another fault", []result.Score{one, two, second}, []string{
 			"91-1, 91-2 / 10, 11 / - / bed / 2 / no",
@@ -160,19 +175,25 @@ func TestOnlyWhatAQuietRunTookOutIsCounted(t *testing.T) {
 	}
 }
 
-// Scores of two versions of a rule set may not be compared, so there is no table.
+// Scores of two versions of a rule set may not be compared, so there is no table,
+// also when the other one is of another test bed or is not scored.
 func TestAnotherVersionOfTheSetIsAnError(t *testing.T) {
-	other := of("91-2", "bed", 600)
-	other.Set.SHA256 = "v2"
-	both := table.Table{Scores: []result.Score{of("91-1", "bed", 600), other}}
-	markdown, err := both.Markdown(within)
-	tsv, errTSV := both.TSV(within)
-	for _, err := range []error{err, errTSV} {
-		if err == nil || !strings.Contains(err.Error(), `"91-1" and "91-2"`) {
-			t.Errorf("error %v, want one that names both recordings", err)
+	for name, other := range map[string]result.Score{
+		"the same test bed": of("91-2", "bed", 600),
+		"another test bed":  of("91-2", "old", 600),
+		"not scored":        notScored("91-2", "bed"),
+	} {
+		other.Set.SHA256 = "v2"
+		both := table.Table{Scores: []result.Score{of("91-1", "bed", 600), other}}
+		markdown, err := both.Markdown(within)
+		tsv, errTSV := both.TSV(within)
+		for _, err := range []error{err, errTSV} {
+			if err == nil || !strings.Contains(err.Error(), `"91-1" and "91-2"`) {
+				t.Errorf("%s: error %v, want one that names both recordings", name, err)
+			}
 		}
-	}
-	if markdown != "" || tsv != "" {
-		t.Errorf("gave a table with the error: %q %q", markdown, tsv)
+		if markdown != "" || tsv != "" {
+			t.Errorf("%s: gave a table with the error: %q %q", name, markdown, tsv)
+		}
 	}
 }
