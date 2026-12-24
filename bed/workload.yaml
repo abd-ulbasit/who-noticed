@@ -82,8 +82,9 @@ kind: ConfigMap
 metadata: {name: held, namespace: parked, finalizers: [example.com/hold]}
 ---
 # An object of the resource in hooks-in-use.yaml, stored in the old version, and a program that reads it in the new
-# one all the time, as the program behind such a resource would. Without it, our own check would be all that reads
-# the object. It asks every 15 seconds. That was fixed before the first trial and is never changed.
+# one all the time, as the program behind such a resource would. Without it, no program that uses the object would
+# ask for it regularly: besides our own check, only Kubernetes itself lists such objects. It asks every 15 seconds.
+# That was fixed before the first trial and is never changed.
 apiVersion: stable.example.com/v1
 kind: Backend
 metadata: {name: payment, namespace: shop}
@@ -118,16 +119,15 @@ spec:
       containers:
         - name: router
           image: registry.k8s.io/e2e-test-images/agnhost:2.68.0@sha256:bca0907778bb7505ffc553c3cc7ff58d0d532ba5529797546e080e931b25d062
-          # By address, as the client library of Kubernetes does, so that it does not depend on DNS.
-          command:
-            - sh
-            - -c
-            - |
-              own=/var/run/secrets/kubernetes.io/serviceaccount
-              while sleep 15; do
-                curl -s -m 10 -o /dev/null --cacert $own/ca.crt -H "Authorization: Bearer $(cat $own/token)" \
-                  "https://$KUBERNETES_SERVICE_HOST/apis/stable.example.com/v2/namespaces/shop/backends/payment"
-              done
+          env:
+            # The read. The loop below makes it, and up.sh makes it once with --fail added, to see that it works.
+            # By address, as the client library of Kubernetes does, so that it does not depend on DNS.
+            - name: READ
+              value: >-
+                curl -s -m 10 -o /dev/null --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+                -H "Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)"
+                "https://$KUBERNETES_SERVICE_HOST/apis/stable.example.com/v2/namespaces/shop/backends/payment"
+          command: [sh, -c, 'while sleep 15; do sh -c "$READ"; done']
           resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 200m, memory: 64Mi}}
 ---
 # A team with a namespace of its own, in which at most two Pods may run, and an app that saves something on a disk.
