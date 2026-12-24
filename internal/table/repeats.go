@@ -19,8 +19,8 @@ var eachListed = []string{"recordings", "minutes", "any critical"}
 type row struct {
 	scores []result.Score // oldest first. More than one only if they agree
 	note   string
-	// The cell "predicted", when there are predictions.
-	predicted string
+	// The cells "test bed" and "predicted", when the table has them.
+	bed, predicted string
 	// Of the fault and rule set of the row, on its test bed.
 	scored       int
 	thirdMissing bool
@@ -73,29 +73,45 @@ func group(scores []result.Score, within time.Duration) ([]row, error) {
 	return rows, nil
 }
 
-// rows is what both forms of the table print: its columns, and its rows. A fault
-// and rule set of a row without a prediction is an error, and not an empty cell.
+// rows is what both forms of the table print: its columns, and its rows. A test
+// bed without a milestone, and a fault and rule set of a row without a
+// prediction, are errors and not empty cells.
 func (t Table) rows(within time.Duration) ([]string, []row, error) {
 	rows, err := group(t.Scores, within)
-	if err != nil || t.Predictions == nil {
-		return header, rows, err
+	if err != nil {
+		return nil, nil, err
 	}
-	for i, r := range rows {
-		key := FaultAndSet{r.scores[0].Fault, r.scores[0].Set.Name}
-		text, ok := t.Predictions[key]
-		if !ok {
-			return nil, nil, fmt.Errorf("the predictions have no row for fault %q and rule set %q: each in the table "+
-				"needs one, with an empty verdict if nothing is written", key.Fault, key.Set)
+	columns := slices.Clone(header)
+	if t.Beds != nil {
+		columns = append(columns, "test bed")
+		for i, r := range rows {
+			bed := r.scores[0].BedSHA256 // the recordings of a row share it
+			milestone, ok := t.Beds[bed]
+			if !ok {
+				return nil, nil, fmt.Errorf("test bed %s is in no milestone: recordings/milestones.tsv needs "+
+					"a line for it", bed)
+			}
+			rows[i].bed = "bed of milestone " + milestone
 		}
-		rows[i].predicted = text
 	}
-	return append(slices.Clone(header), "predicted"), rows, nil
+	if t.Predictions != nil {
+		columns = append(columns, "predicted")
+		if err := t.checkFirst(); err != nil {
+			return nil, nil, err
+		}
+		for i, r := range rows {
+			if rows[i].predicted, err = t.predicted(FaultAndSet{r.scores[0].Fault, r.scores[0].Set.Name}); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	return columns, rows, nil
 }
 
 // merge makes the cells of a row from those of its recordings, which cellsOf
 // gives under columns. A column of eachListed lists them all. Any other has one
-// value if all are the same, and lists them all if not. "note" and "predicted"
-// come from the row.
+// value if all are the same, and lists them all if not. "note", "test bed" and
+// "predicted" come from the row.
 func merge(columns []string, r row, cellsOf func(result.Score) []string) []string {
 	var of [][]string
 	for _, s := range r.scores {
@@ -106,6 +122,9 @@ func merge(columns []string, r row, cellsOf func(result.Score) []string) []strin
 		switch column {
 		case "note":
 			merged[i] = cmp.Or(r.note, "-")
+			continue
+		case "test bed":
+			merged[i] = r.bed
 			continue
 		case "predicted":
 			merged[i] = r.predicted

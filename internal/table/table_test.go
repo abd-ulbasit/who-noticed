@@ -177,6 +177,15 @@ func TestOrderOfTheScoresDoesNotMatter(t *testing.T) {
 	}
 	slices.Sort(rows)
 	got.Predictions = predictions(t, slices.Compact(rows)...)
+	// The dates of the predictions need ids that hold a time, and first recordings.
+	got.First, got.Written = map[string]time.Time{}, map[int]time.Time{}
+	for i, s := range got.Scores {
+		got.Scores[i].Recording = s.Fault + "-20260102T100000Z-" + s.Recording
+		got.First[s.Fault] = firstStart
+	}
+	for line := range len(rows) + 2 {
+		got.Written[line] = firstStart
+	}
 	markdown, tsv := render(t, got)
 	for range 100 {
 		random.Shuffle(len(got.Scores), func(i, j int) { got.Scores[i], got.Scores[j] = got.Scores[j], got.Scores[i] })
@@ -291,11 +300,15 @@ func FuzzNamesDoNotBreakTheTable(f *testing.F) {
 		if read == "" {
 			return
 		}
-		s.Fault, s.Set.Name = read, read
+		s.Fault, s.Set.Name, s.Recording = read, read, earlier
 		// A verdict of only spaces is refused, so this one has a letter before the name.
 		verdict := `"v` + strings.TrimPrefix(quoted, `"`)
 		got := table.Table{Scores: []result.Score{s},
-			Predictions: predictions(t, quoted+",made up,"+quoted+","+verdict+",,,,yes")}
+			Predictions: predictions(t, quoted+",made up,"+quoted+","+verdict+",,,,yes"),
+			Written:     map[int]time.Time{}, First: map[string]time.Time{read: firstStart}}
+		for line := range 3 + 3*strings.Count(name, "\n") {
+			got.Written[line] = firstStart
+		}
 
 		asMarkdown, asTSV := render(t, got)
 		tsv := strings.Split(strings.TrimSuffix(asTSV, "\n"), "\n")

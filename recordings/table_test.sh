@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Try recordings/table.sh, which "make table" runs, on made-up indexes, with stand-ins for noticed,
-# for go, for both downloads and for the number of cores. No network, no build and no recording.
+# for go, for both downloads and for the number of cores. The repository that it asks for the dates of
+# predictions.csv is made up too. No network, no build and no recording.
 # shellcheck disable=SC2016 # what the stand-ins hold is for them to expand
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
+# The made-up repository must see no setting and no repository of whoever runs this.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 # Only the last line sets "ok": see bed/healthy_test.sh.
 ok=
 trap 'rm -rf "$tmp"; [[ -n $ok ]] || exit 1' EXIT
@@ -42,7 +46,7 @@ score)
   echo "scored against:" $(cd "$7" && ls -d */ | tr -d /) >>"$CALLS"
   echo >"$9/$3/$5.score.json" ;;
 table) ls "$3"/*/*.score.json
-  [[ ${6:-} != -tsv ]] || echo tab-separated ;;
+  [[ $call != *-tsv ]] || echo tab-separated ;;
 esac'
 printf '#!/usr/bin/env bash\necho "${CORES:-1}"\n' >"$tmp/bin/getconf"
 chmod +x "$tmp/bin/getconf"
@@ -58,6 +62,34 @@ index() {
 }
 usual=("02-a 02 yes" "02-rejected 02 no" "quiet-1 quiet yes" "quiet-2 quiet yes" "quiet-rejected quiet no")
 index "${usual[@]}"
+
+# predictions <verdict of the second line>
+predictions() {
+  printf 'fault,name,rule_set,verdict,severity,minutes_to_firing,why,counts\n02,x,one-set,%s,,,,yes\n02,x,other-set,,,,,yes\n' \
+    "$1" >"$repo/predictions.csv"
+}
+in_repo() { git -C "$repo" -c user.name=made-up -c user.email=made-up -c commit.gpgsign=false "$@"; }
+# commit <committer's time> [author's time]: all that stands there.
+commit() {
+  in_repo add -A
+  GIT_COMMITTER_DATE=$1 GIT_AUTHOR_DATE=${2:-$1} in_repo commit -q -m made-up
+}
+# on_main: what is committed is now on origin/main, as after a merge and a fetch.
+on_main() { in_repo update-ref refs/remotes/origin/main HEAD; }
+# What the runs of the script leave is not part of a commit, or a reset would take it away.
+printf '.runs/\n.tools/\n.recordings/\n' >"$repo/.gitignore"
+in_repo init -q -b main
+predictions ""
+commit '2026-01-01T00:00:00+0000'
+# The second line gets its verdict later. The author wrote it more than a day before it was committed,
+# and both times are in another zone than UTC.
+predictions silent
+commit '2026-01-03T04:00:00+0500' '2026-01-02T00:00:00+0500'
+on_main
+# The same moments in seconds since 1970: 2026-01-01 00:00 and 2026-01-02 23:00, both UTC.
+first_commit=1767225600 second_commit=1767394800
+# times <second of line 2>: the file that noticed gets.
+times() { printf 'line\tseconds\n1\t%s\n2\t%s\n3\t%s' "$first_commit" "$1" "$first_commit"; }
 
 # table [milestone]: run "run", the script, as a stranger would. It sets status, out (stdout and stderr)
 # and calls.
@@ -97,7 +129,9 @@ for set in one-set other-set; do
   work+=$'\n''scored against: 02-a quiet-1 quiet-2'
   said+=$'\n'"scored 02-a with $set"
 done
-work+=$'\nnoticed table -runs .runs -predictions predictions.csv'
+dates='-first recordings/first.tsv -written'
+beds='-beds recordings/milestones.tsv'
+work+=$'\n'"noticed table -runs .runs -predictions predictions.csv $dates .runs/written.tsv $beds"
 said+=$'\nthe table is in .runs/table.md'
 new=$'.runs/02-a/one-set.score.json\n.runs/02-a/other-set.score.json'
 
@@ -106,6 +140,7 @@ same "first run: status" "$status" 0
 same "first run: calls" "$calls" "$rulesets"$'\nrecordings/get.sh 02-a\nrecordings/get.sh quiet-1'"$work"
 same "first run: output, without what noticed says" "$out" "$said"
 same "first run: the table has no old score" "$(cat "$repo/.runs/table.md")" "$new"
+same "the committer's time of each line, in UTC" "$(cat "$repo/.runs/written.tsv")" "$(times "$second_commit")"
 
 table
 same "second run: status" "$status" 0
@@ -192,7 +227,8 @@ for id in old-a new-a; do
     said+=$'\n'"scored $id with $set"
   done
 done
-tables='noticed table -runs .runs/milestone-2/runs -predictions predictions.csv'
+two_written=.runs/milestone-2/written.tsv
+tables="noticed table -runs .runs/milestone-2/runs -predictions predictions.csv $dates $two_written $beds"
 work+=$'\n'"$tables"$'\n'"$tables -tsv"
 said+=$'\nthe table is in .runs/milestone-2/table.md\nthe table is in .runs/milestone-2/table.tsv'
 new=$(printf '.runs/milestone-2/runs/%s.score.json\n' new-a/one-set new-a/other-set old-a/one-set old-a/other-set)
@@ -249,6 +285,58 @@ refused "a bed in two milestones" 2 "in recordings/milestones.tsv, a bed is unde
 beds 1 bed-1 2 bed-2 3 bed-3
 index "old-a 02 yes bed-1" "old-quiet quiet yes bed-1" "new-a 02 no bed-2" "new-quiet quiet yes bed-2"
 refused "no accepted fault run of its own" 2 "recordings/index.tsv has no accepted recording of a fault of milestone 2"
+
+# When was a line written? A list in the git configuration of commits to pass over would give the
+# second line the date of the commit before.
+index "${usual[@]}"
+in_repo rev-parse HEAD >"$tmp/passed-over"
+in_repo config blame.ignoreRevsFile "$tmp/passed-over"
+table
+same "a list of commits to pass over" "$(cat "$repo/.runs/written.tsv")" "$(times "$second_commit")"
+in_repo config --unset blame.ignoreRevsFile
+
+# no_date <case> <words of the error> [folder of the repository]: an error before anything is called,
+# and no table is left.
+no_date() {
+  local of=${3:-$repo}
+  mkdir -p "$of/.runs"
+  echo old >"$of/.runs/table.md"
+  table
+  [[ $status == 1 && $out == *"$2"* && -z $calls && ! -e $of/.runs/table.md ]] ||
+    { printf 'FAIL: %s: status %s, output:\n%s\ncalls:\n%s\n' "$1" "$status" "$out" "$calls" >&2; failed=1; }
+}
+not_main="predictions.csv is not the one on origin/main"
+predictions misleading
+no_date "a line that is not committed" "$not_main"
+commit '2026-01-04T00:00:00+0000'
+no_date "a line that is committed and not on main" "$not_main"
+in_repo reset -q --hard origin/main
+
+# A branch with an older commit comes to main by a merge: the line is as new as the merge.
+in_repo checkout -q -b side
+predictions symptom
+commit '2026-01-05T00:00:00+0000'
+in_repo checkout -q main
+GIT_COMMITTER_DATE='2026-01-07T00:00:00+0000' in_repo merge -q --no-ff -m made-up side
+on_main
+table
+same "a line that a merge brought" "$(cat "$repo/.runs/written.tsv")" "$(times 1767744000)"
+
+# A shallow clone, a copy without its history, and a git that does not run.
+git clone -q --depth 1 "file://$repo" "$tmp/shallow"
+run=("$tmp/shallow/recordings/table.sh")
+no_date "a shallow clone" "needs git and a clone with its whole history" "$tmp/shallow"
+git clone -q "file://$repo" "$tmp/copy"
+rm -rf "$tmp/copy/.git"
+run=("$tmp/copy/recordings/table.sh")
+no_date "no repository" "needs git and a clone with its whole history" "$tmp/copy"
+run=("$repo/recordings/table.sh")
+mkdir "$tmp/nogit"
+printf '#!/usr/bin/env bash\nexit 127\n' >"$tmp/nogit/git"
+chmod +x "$tmp/nogit/git"
+run=(env "PATH=$tmp/nogit:$tmp/bin:$PATH" "$repo/recordings/table.sh")
+no_date "no git" "needs git and a clone with its whole history"
+run=("$repo/recordings/table.sh")
 
 # The files of this repository: milestone 1 has its five recordings.
 cp "$root"/recordings/{index.tsv,milestones.tsv} "$repo/recordings/"

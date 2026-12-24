@@ -10,6 +10,9 @@
 # noticed says goes into .runs/ID/SET.replay.log and .runs/ID/SET.score.log, or the same in the runs/
 # of a milestone.
 #
+# The table says of each prediction whether it was written before the first recording of its outage,
+# so this needs git, a clone with its whole history, and a predictions.csv as on origin/main.
+#
 # Old files: a recording that is unpacked already is not downloaded again, and everything else is made
 # again. noticed table reads every score file of its folder, so all of them are deleted first, also
 # those of other rule sets and of recordings that the index no longer lists. A run that fails leaves no
@@ -86,6 +89,27 @@ cut_index() {
     fail "recordings/index.tsv has no accepted recording of a fault of milestone $milestone, so there is nothing to score"
 }
 
+# written_times: print when each line of predictions.csv came to main, for noticed, which asks git
+# nothing. It is the committer's time, not the author's, which can be days before the merge. git gives
+# it in seconds since 1970, so no time zone comes into it. --first-parent gives a line that a merge
+# brought the time of the merge.
+written_times() {
+  local shallow blame
+  # Also empty, and so not "false", when there is no git or no repository.
+  shallow=$(git rev-parse --is-shallow-repository) || shallow=
+  [[ $shallow == false ]] ||
+    fail "when a prediction was written is in git: this needs git and a clone with its whole history"
+  git show origin/main:predictions.csv | cmp -s - predictions.csv ||
+    fail "predictions.csv is not the one on origin/main. A line that is not there has no date: merge it, or git fetch"
+  # The empty --ignore-revs-file: a list of commits in the git configuration would give lines older dates.
+  blame=$(git blame --line-porcelain --first-parent --ignore-revs-file= origin/main -- predictions.csv) ||
+    fail "git blame of predictions.csv failed"
+  # Each line of the file follows what git says about it, and starts with a tab.
+  awk 'BEGIN {print "line\tseconds"}
+    /^\t/ {print ++line "\t" seconds; next}
+    $1 == "committer-time" {seconds = $2}' <<<"$blame"
+}
+
 # put <id>: have the recording in $folder of a milestone. One that is unpacked for another table is
 # linked, or else it is downloaded into $folder. get.sh never leaves half of one under its id.
 put() {
@@ -99,8 +123,10 @@ put() {
   step recordings/get.sh "$1" "$folder"
 }
 
-rm -f "$out/table.md" "$out/table.tsv" "$runs"/*/*.score.json "$stop"
+rm -f "$out/table.md" "$out/table.tsv" "$out/written.tsv" "$runs"/*/*.score.json "$stop"
 [[ -z $milestone ]] || cut_index
+mkdir -p "$out"
+written_times >"$out/written.tsv"
 faults=$(accepted 0)
 quiets=$(accepted 1)
 [[ -n $faults ]] || fail "$index has no accepted recording of a fault, so there is nothing to score"
@@ -140,7 +166,8 @@ all replay $faults $quiets
 all score $faults
 # write_table <name> [-tsv]: into .tools first, so that a table that fails leaves no half file.
 write_table() {
-  local args=(table -runs "$runs" -predictions predictions.csv "${@:2}")
+  local args=(table -runs "$runs" -predictions predictions.csv -first recordings/first.tsv
+    -written "$out/written.tsv" -beds recordings/milestones.tsv "${@:2}")
   "$noticed" "${args[@]}" >".tools/$1" 2>"$out/table.log" ||
     { echo "FAILED: $noticed ${args[*]} (what it said is in $out/table.log)" >&2; exit 1; }
 }

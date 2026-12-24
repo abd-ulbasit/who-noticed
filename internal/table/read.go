@@ -1,9 +1,11 @@
 // Package table puts score files into one table, as Markdown or as
 // tab-separated lines. It exists so that rule sets and outages can be read side
-// by side. It decides nothing: it prints the verdict of the score file, in the
-// words of the PRD, and internal/repeat says which recordings agree. If it were
-// wrong, a reader would take a verdict or a number for something it is not, or
-// would not see that the recordings of an outage disagree.
+// by side. It prints the verdict of the score file, in the words of the PRD, and
+// internal/repeat says which recordings agree. It decides one thing itself:
+// whether a prediction was written before the first recording of its outage. If
+// it were wrong, a reader would take a verdict or a number for something it is
+// not, would not see that the recordings of an outage disagree, or would think
+// that the owner knew less than he did when he predicted.
 package table
 
 import (
@@ -14,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/abd-ulbasit/who-noticed/internal/result"
 )
@@ -27,6 +30,13 @@ type Table struct {
 	TrialSeen bool
 	// Predictions adds the column "predicted". Without it, nil, there is none.
 	Predictions Predictions
+	// Predictions need both: when each line of predictions.csv came to main, and
+	// when the first recording of each fault started.
+	Written map[int]time.Time
+	First   map[string]time.Time
+	// Beds is the milestone of each test bed, and adds the column "test bed".
+	// Without it, nil, there is none.
+	Beds map[string]string
 }
 
 // Read reads every RUNS/ID/NAME.score.json. One file that cannot be read, or
