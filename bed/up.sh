@@ -49,6 +49,14 @@ kubectl apply -f "$root/bed/hooks.yaml"
 rollout() { kubectl --namespace hooks rollout status "deployment/$1" --timeout=5m; }
 rollout admission
 rollout converter
+# A new Service is reached a moment after its Pod is ready, when kube-proxy has written its rules. The API server
+# runs on the control plane, so wait until the admission webhook answers there. A call of the API server that fails
+# would stay counted in its metrics, and such a count is what fault 7 makes. -k: this asks only whether there is an
+# answer. Whether the API server accepts the certificate is what the dry run below shows.
+address=$(kubectl --namespace hooks get service admission -o 'jsonpath={.spec.clusterIP}')
+docker exec "$CONTROL_PLANE" curl -ksSf -o /dev/null -m 2 --retry 30 --retry-delay 1 --retry-connrefused \
+  --retry-max-time 30 "https://$address/readyz" ||
+  { echo "the Service of the admission webhook of bed/hooks.yaml does not answer on the control plane" >&2; exit 1; }
 # Only now, when both are ready, is the API server told to ask them.
 sed "s|CA_BUNDLE|$(base64 <"$tls/crt" | tr -d '\n')|" "$root/bed/hooks-in-use.yaml" | kubectl apply -f -
 kubectl wait crd/backends.stable.example.com --for=condition=Established --timeout=1m
