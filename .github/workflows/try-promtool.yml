@@ -1,0 +1,26 @@
+# For this pull request alone, and removed before the merge: nothing in make check calls promtool yet.
+name: try promtool
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  promtool:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get it and run it
+        run: |
+          TIMEFORMAT='get-tools.sh promtool took %R seconds'
+          time scripts/get-tools.sh promtool
+          .tools/bin/promtool --version
+          stat -c '%s bytes %n' .tools/bin/promtool
+      - name: A wrong checksum is refused
+        run: |
+          sed -i 's/9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427/0a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427/' scripts/tools.txt
+          rm -rf .tools
+          if scripts/get-tools.sh promtool; then echo "FAIL: not refused" >&2; exit 1; fi
+          [[ ! -e .tools/bin/promtool ]]
+          echo "refused, and no promtool was installed"
