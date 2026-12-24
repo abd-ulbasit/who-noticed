@@ -189,6 +189,19 @@ one_outage() {
   quiet 10 3600
 }
 
+# A set named the outage 19 and so did we: it is in X and not in K. No case of specs/new-rules.yaml has one.
+empty_folder
+outage 19 "done" no named,named silent,silent named,named
+outage 20 "done" no silent,silent silent,silent named,named
+outage 21 "done" no silent,silent silent,silent silent,silent
+outage 22 "done" no silent,silent silent,silent silent,silent
+quiet 10 3600
+new_rules 9 19 20 21 22
+same "an outage that we and a set named" "$(grep -E 'named|bad' "$new/later.md" 2>/dev/null)" \
+  "Our rules named 2 of them.
+Both other rule sets missed 3 of them. Our rules named 1 of those.
+This is a bad result."
+
 # H is the sum of both kinds, rounded down to one decimal.
 # hours <seconds of each of ten quiet runs> <of one of the recordings> <H>
 hours() {
