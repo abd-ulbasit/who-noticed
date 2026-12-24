@@ -50,9 +50,11 @@ the action now fails, waits, and saves what Prometheus recorded as an archive in
 the run may be scored, or that a trial (`-trial`, short, never scored) has nothing else against it. Status 1 means
 that there is a recording that may not be scored, with the reasons beside it. Status 2 means that there is none.
 
-The test bed: a three-node kind cluster with `kube-prometheus-stack` at a pinned version, and a CronJob that
-starts a short Pod every 2 minutes. One node is only for the monitoring, and Prometheus is read through a port
-on it, `127.0.0.1:30090`. Its admin API is on, so that a snapshot of its data can be made.
+The test bed is a three-node kind cluster. It runs `kube-prometheus-stack` and
+[metrics-server](https://github.com/kubernetes-sigs/metrics-server), both at pinned versions. A CronJob starts a
+short Pod every 2 minutes. There is also a small web app with a client, a second Service to the same Pod, and a
+namespace that cannot be deleted. One node is only for the monitoring, and Prometheus is read through a port on it,
+`127.0.0.1:30090`. Its admin API is on, so that a snapshot of its data can be made.
 
 You need macOS on Apple silicon or Linux on x86-64, `make`, `curl`, `tar`, `diff` and `shasum`, and for the test bed a
 running Docker. `make table` needs no Docker. It needs [Go](https://go.dev/dl/), and so does `make check`, which also
@@ -69,7 +71,7 @@ otherwise. Other tools are downloaded into `.tools/` at pinned versions and chec
 | `make facts` | Compares the rule counts and a digest of the rules in the chart with [bed/facts.txt](bed/facts.txt) |
 | `make rulesets` | Gets both rule sets into `.tools/rulesets/`, and checks them against [specs/rulesets.tsv](specs/rulesets.tsv) |
 | `make table` | Goes from the released recordings to the table in `.runs/table.md`. No cluster |
-| `make up` | Creates the cluster and waits until [bed/healthy.sh](bed/healthy.sh) finds nothing wrong: nodes and Pods ready, targets up, the CronJob has succeeded, and no alert but `Watchdog` is pending or firing |
+| `make up` | Creates the cluster and waits until [bed/healthy.sh](bed/healthy.sh) finds nothing wrong: nodes and Pods ready, targets up, API extensions available, the CronJob has succeeded, and no alert but `Watchdog` is pending or firing |
 | `make facts-live` | The same, and compares each rule in the running Prometheus with the chart's |
 | `make record FAULT=02` | Creates the cluster, records fault 2 (or `quiet`) in a full run of about an hour and a half, and deletes the cluster |
 | `make down` | Deletes the cluster |

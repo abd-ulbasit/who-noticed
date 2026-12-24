@@ -12,7 +12,7 @@ if ! targets=$(prom 'targets?state=active' 2>&1) || ! alerts=$(prom alerts 2>&1)
   exit 2
 fi
 if ! monitors=$(kubectl --namespace "$NAMESPACE" get servicemonitors -o json) ||
-  ! cluster=$(kubectl get nodes,pods,deployments,statefulsets,daemonsets,cronjobs --all-namespaces -o json); then
+  ! cluster=$(kubectl get nodes,pods,deployments,statefulsets,daemonsets,cronjobs,apiservices --all-namespaces -o json); then
   echo "the Kubernetes API does not answer"
   exit 2
 fi
@@ -37,6 +37,9 @@ if ! problems=$(printf '%s\n' "$targets" "$alerts" "$monitors" "$cluster" | jq -
     ($c.items[] | select(.kind == "Deployment" or .kind == "StatefulSet")
       | select((.status.readyReplicas // 0) != .spec.replicas)
       | "\(.kind) not ready: \(.metadata.namespace)/\(.metadata.name)"),
+    ($c.items[] | select(.kind == "APIService")
+      | select(any(.status.conditions[]?; .type == "Available" and .status == "True") | not)
+      | "API not available: \(.metadata.name)"),
     # Every DaemonSet here belongs on every node. Its own "desired" number shrinks
     # when it is limited to some nodes, so compare with the number of nodes.
     ($c.items[] | select(.kind == "DaemonSet" and (.status.numberReady // 0) != ($nodes | length))

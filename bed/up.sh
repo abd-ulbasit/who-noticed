@@ -30,6 +30,10 @@ trap 'exit 130' HUP INT TERM PIPE
 kind create cluster --name "$CLUSTER" --config "$root/bed/kind.yaml" --wait 3m
 # Nothing but the monitoring may run on its node. Done before the chart, so nothing lands there first.
 kubectl taint nodes --selector who-noticed/role=monitoring who-noticed/role=monitoring:NoSchedule
+# Before the chart, so that Prometheus never sees its API down while the cluster starts.
+kubectl apply -f "$root/bed/metrics-server.yaml"
+kubectl --namespace kube-system rollout status deployment/metrics-server --timeout=5m
+kubectl wait apiservice/v1beta1.metrics.k8s.io --for=condition=Available --timeout=2m
 helm install "$RELEASE" "$chart_file" --namespace "$NAMESPACE" --create-namespace \
   --values "$root/bed/values.yaml" --timeout 10m
 kubectl apply -f "$root/bed/workload.yaml"
