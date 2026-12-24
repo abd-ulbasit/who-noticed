@@ -14,7 +14,7 @@ Examples use minutes after the injection: "+12" is 12 minutes after it.
 - **Window:** from the injection time to 75 minutes later. An alert that fires exactly at the end counts. One exactly at the start does not.
 - **Clock:** every time comes from Prometheus, because its times are the ones in the data.
 - **Exactness (C):** these pairs may be at most 15 seconds apart:
-  - the end of the last check that said "works", and the injection
+  - the end of the last check that said "works", and the injection. In a quiet run, which runs the checks of many faults, that is the last of them all
   - the end of the window and the start of the check after it
   - the snapshot, and the moment it was due: 90 seconds after the window, or the end of the last check if that is later
   - the last sample in the recording and the snapshot
@@ -41,14 +41,15 @@ Alerts of rules that look back a day or more are put aside first and compared on
 An alert is **new** if it passes all of these. The first one it fails is the reason shown.
 
 1. **It fires in the window:** it turns to firing after the injection time, and no later than the end of the window.
-   An alert that does not is not listed, not even as left out.
+   An alert that does not is not listed, not even as left out. That includes one that was firing before the injection and never stopped.
 2. **Its severity is not `info` or `none`.** An alert without a severity counts, and is shown as "unset".
 3. **It is not about something the check made (C).** Those objects have names that start with `proof-`, so no label value may start with that.
 4. **It was not active at the injection,** which means at the last evaluation of its rule up to that time. An evaluation exactly at that time is included. If several rules make the same alert, one that had it active is enough. Then it is left out for the whole window.
    *Pending at -1, cleared at +2, fires at +20: left out, and the reason says that it cleared.*
 5. **It fired in no quiet run (C):** no alert with the same name, namespace and job was firing in a quiet run at any time from the moment the bed was healthy, before the warm-up, to the end of the window.
    It does not matter when that alert started or which rule made it, even a rule that cannot be judged. A missing label counts as empty.
-   *Firing there from -30 to -5: left out. Only pending there: still new. It is marked, and the table marks a verdict that would change if pending counted.*
+   One that stops exactly at the moment the bed was healthy was not firing then. One that turns to firing exactly at the end of the window was.
+   *Firing there from -30 to -5: left out. Only pending there: still new. It is marked, and the table marks a verdict that would change if an alert that was only pending in a quiet run were left out too.*
 6. **Its rule can be judged,** see below.
 
 ## Target and consequence
@@ -75,7 +76,7 @@ This says what a file may list.
 | **Silent** | Nothing of all this |
 
 - **Matches:** all labels of one selector fit. A pattern must fit the whole value.
-- **Which alert earns it:** the earliest that matches. For "misleading", the earliest new one. At the same moment, to the millisecond: critical, then warning, then the rest, then by name, then by labels.
+- **Which alert earns it:** the earliest that matches. For "misleading", the earliest new one. At the same moment, to the millisecond: critical, then warning, then the rest, then by name, then by labels. For that, the labels of each alert are sorted by their names and compared one by one as text, the name before the value.
   For "cannot be judged", the same among the alerts of the rules that look back: the target first, then a consequence.
   *A consequence at +6 and the target at +12: "named it", 12 minutes.*
 - **Any critical alert:** the earliest new one with severity `critical`, whether it matches or not.
@@ -89,7 +90,7 @@ This says what a file may list.
   For them, absent means that nothing the metric counts has happened (limits.yaml says what that is). It does not mean that a healthy cluster never has it.
 - **Looks back a day or more:** the cluster is too young for it. Its alerts never count as new.
 - Both follow the rule set's own recording rules.
-- "Silent" is always shown with the number of rules that could not be judged.
+- "Silent" is always shown with the number of rules that could not be judged. Both kinds count, and a rule with several reasons counts once. A rule that fired without its metric is judged, so it does not count.
 
 ## When a run is not scored
 
