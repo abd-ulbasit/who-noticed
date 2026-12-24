@@ -172,9 +172,9 @@ func (r *recorder) warmUp(ctx context.Context) error {
 
 // askEtcd asks how long etcd's commits took just before the injection. If they
 // took too long, or Prometheus cannot say, the run stops early with nothing
-// broken: a slow disk stays slow, so the run would be discarded as overloaded
-// after the whole window. A trial only says what it got and goes on: it has no
-// warm-up, so its last 5 minutes are the busy start of the bed.
+// broken: a slow disk mostly stays slow, so such a run would mostly be discarded
+// as overloaded after the whole window. A trial only says what it got and goes
+// on: it has no warm-up, so its last 5 minutes are the busy start of the bed.
 func (r *recorder) askEtcd(ctx context.Context) error {
 	var seconds float64
 	err := r.ask(ctx, answerWithin, func(ctx context.Context) (err error) {
@@ -186,7 +186,7 @@ func (r *recorder) askEtcd(ctx context.Context) error {
 	reason := found + ", so nothing was broken"
 	if err == nil {
 		// In steps of 0.1 ms, rounded up, so that a time over the limit never reads
-		// as the limit. Whole nanoseconds first, or 5.1 ms would round up to 5.2.
+		// as the limit. Whole nanoseconds first, or 7.9 ms would round up to 8.
 		tenths := math.Ceil(math.Round(seconds*1e9) / 1e5)
 		limit := r.Limits.Overload.EtcdCommitBefore
 		found = fmt.Sprintf("99%% of its commits took up to %v in the last 5 minutes, limit %v",

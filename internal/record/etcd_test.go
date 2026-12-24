@@ -34,14 +34,20 @@ func bothKinds(t *testing.T, test func(t *testing.T, o Options)) {
 }
 
 // wantStopped records a run that must stop for this reason before the injection:
-// nothing is broken or checked, and there is a recording all the same.
+// nothing is broken or checked, the log says why at once, and there is a recording
+// all the same.
 func wantStopped(t *testing.T, o Options, f *fake, reason string) recording.Manifest {
 	t.Helper()
+	var log bytes.Buffer
+	o.Log = &log
 	start := time.Now()
 	summary, r := recorded(t, o, f)
 	m := r.Manifest
 	if want := []string{"the run stopped early: " + reason}; !slices.Equal(summary.Problems, want) {
 		t.Errorf("%s: problems %q, want %q", summary.Fault, summary.Problems, want)
+	}
+	if !strings.Contains(log.String(), reason) {
+		t.Errorf("%s: the log does not say %q:\n%s", summary.Fault, reason, log.String())
 	}
 	checked := slices.ContainsFunc(f.scripts, func(s string) bool { return strings.HasPrefix(s, "look at") })
 	if slices.Contains(f.scripts, "break it") || checked || len(m.Checks) != 0 {
@@ -76,9 +82,23 @@ func TestSlowEtcdStopsTheRunBeforeAnythingIsBroken(t *testing.T) {
 	}
 }
 
+// Such a run is rejected either way. It stops all the same, before any check.
+func TestSlowEtcdStopsARunWithASkippedInjectionToo(t *testing.T) {
+	inBubble(t, func(t *testing.T, o Options) {
+		o.SkipInjection = true
+		f := newFake()
+		etcdSays(f, "0.1873")
+		summary, r := recorded(t, o, f)
+		wantProblem(t, summary.Problems, "the run stopped early: etcd was slow before the injection")
+		if len(r.Manifest.Checks) != 0 {
+			t.Errorf("checks %q, want none", moments(r.Manifest))
+		}
+	})
+}
+
 func TestEtcdAtTheLimitGoesOn(t *testing.T) {
-	// 0.0051 times 10000 is a little over 51 as a float: it must not be shown as 5.2ms.
-	for seconds, shown := range map[string]string{"0.05": "50ms", "0.0051": "5.1ms"} {
+	// 0.0079 seconds is a little over 7900000 ns as a float: it must not be shown as 8ms.
+	for seconds, shown := range map[string]string{"0.05": "50ms", "0.0079": "7.9ms"} {
 		inBubble(t, func(t *testing.T, o Options) {
 			var log bytes.Buffer
 			o.Log = &log
