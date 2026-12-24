@@ -134,9 +134,9 @@ this project alone, and are a guess.
 
 **How milestone 4 avoids fooling us.** Rules written after seeing an outage will always catch it. So before any rule is
 written, a separate session picks six new outages, tries them, and publishes only a checksum of its list. The rules are
-finished and tagged. Then the list is opened, the six are recorded in public, and everything is scored, including false
-alarms on new quiet runs. A program decides whether a run is repeated, by reasons fixed before the checksum. The result
-is published even if it is bad. It is still a home-made test, and the README says so.
+finished and tagged. Then the list is opened, the six are recorded in public, and every run that passes its checks is
+scored, including false alarms on new quiet runs. The rule "No quiet repeats" below holds here too, and a program
+applies it. The result is published even if it is bad. It is still a home-made test, and the README says so.
 
 ## How we know it is right
 
@@ -190,11 +190,12 @@ Taken by the owner on 2026-12-25.
 
 4. **In milestone 4 the six new outages are recorded after the rules are finished.** Before, this page had them recorded
    before any rule was written. They are still picked, and sealed with a checksum, before any rule is written.
-   - *Why:* while the rules are written there is no recording that anybody could look at. Nothing in this public
-     repository has to be hidden.
+   - *Why:* while the rules are written there is no recording that anybody could look at. So no recording has to be
+     hidden in this public repository. The list itself stays outside it until it is opened.
    - *Drawbacks:* our rules are known when the six are recorded, so a recording that looks bad for them could be thrown
-     away and made again. Against that, a program decides on repeats, by reasons fixed beforehand, and every run is
-     listed. Also, the owner cannot approve the targets of the six beforehand. The owner can still predict them.
+     away and made again. Against that, a program decides on repeats, by the rule "No quiet repeats" above, and every
+     run on GitHub is listed. Also, the owner cannot approve the targets of the six beforehand. The owner can still
+     predict them, after the list is opened and before the first run on GitHub.
 
 ## Evidence
 
