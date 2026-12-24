@@ -54,12 +54,7 @@ func (t Table) Markdown(within time.Duration) (string, error) {
 	for _, meaning := range strings.Split(columnMeanings, "\n") {
 		out.WriteString(meaning + "\n")
 	}
-	for _, s := range sorted(t.Scores) {
-		line("")
-		line("### Fault %s, rule set %s, recording %s", s.Fault, s.Set.Name, s.Recording)
-		line("")
-		notes(line, s)
-	}
+	below(line, t.Scores)
 	return out.String(), nil
 }
 

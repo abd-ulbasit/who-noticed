@@ -18,65 +18,67 @@ A cell with several values has them in the order of the recordings.
 - compared: firings in the window matched between live and replay, for the rule set that ran live, without
   Watchdog. It checks the recording, so every rule set has it.
 
-### Fault 91, rule set set-a, recording 91-run
+### Fault 91, recording 91-run
 
-- quiet runs used: quiet-1, quiet-2, quiet-3
+- set-b: \* would be "silent" if alerts that were only pending in a quiet run counted as known
+- set-b: a rule that cannot be judged matched the target or a consequence: MadeUpDayOld
 
-### Fault 91, rule set set-b, recording 91-run
+### Fault 91, recording 91-run-2
 
-- \* would be "silent" if alerts that were only pending in a quiet run counted as known
-- a rule that cannot be judged matched the target or a consequence: MadeUpDayOld
-- quiet runs used: quiet-1, quiet-2, quiet-3
-- cannot be judged: MadeUpDayOld (rule made-up.yaml/group/1): looks back 24h5m
+- set-b: \* would be "cannot be judged" if alerts that were only pending in a quiet run counted as known
+- set-b: a rule that cannot be judged matched the target or a consequence: MadeUpDayOld
 
-### Fault 91, rule set set-a, recording 91-run-2
+### Fault 92, recording 92-run
 
-- quiet runs used: quiet-1, quiet-2, quiet-3
+- set-a: the target was changed after the recording
+- set-a: a rule that cannot be judged matched the target or a consequence: MadeUpDayOld
+- set-a: new alert: MadeUp|Odd Name, severity unset, minutes 5
+- set-a: new alert: MadeUpLater, severity critical, minutes 7
+- set-b: nothing new fired, but a rule that cannot be judged matched the target or a consequence
 
-### Fault 91, rule set set-b, recording 91-run-2
+### Fault 93, recording 93-run
 
-- \* would be "cannot be judged" if alerts that were only pending in a quiet run counted as known
-- a rule that cannot be judged matched the target or a consequence: MadeUpDayOld
-- quiet runs used: quiet-1, quiet-2, quiet-3
-- cannot be judged: MadeUpDayOld (rule made-up.yaml/group/1): looks back 24h5m
+- set-b: not scored, overload: made-up load over its limit
+- set-b: not scored, quiet_count: 0 quiet runs fit, want at least 3
 
-### Fault 92, rule set set-a, recording 92-run
+### Quiet runs on test bed bed
 
-- the target was changed after the recording
-- a rule that cannot be judged matched the target or a consequence: MadeUpDayOld
-- new alert: MadeUp|Odd Name, severity unset, minutes 5
-- new alert: MadeUpLater, severity critical, minutes 7
-- quiet runs used: quiet-1, quiet-2, quiet-3
-- cannot be judged: MadeUpDayOld (rule made-up.yaml/group/1): looks back 24h5m
+Recordings on this test bed: 91-run, 91-run-2, 92-run, 93-run, 94-2, 94-3
 
-### Fault 92, rule set set-b, recording 92-run
+- no quiet run used
+  - only for: 93-run (set-b)
+- used: quiet-1
+  - only for: 91-run, 91-run-2, 92-run, 93-run (set-a), 94-2, 94-3
+- used: quiet-2
+  - only for: 91-run, 91-run-2, 92-run, 93-run (set-a), 94-2, 94-3
+- used: quiet-3
+  - only for: 91-run, 91-run-2, 92-run, 93-run (set-a), 94-2, 94-3
+- refused: quiet-4, bed: another test bed
+  - only for: 93-run (set-a)
+- refused: quiet-4, set: replayed with another version of the rule set
+  - only for: 93-run (set-a)
 
-- nothing new fired, but a rule that cannot be judged matched the target or a consequence
-- quiet runs used: quiet-1, quiet-2, quiet-3
-- cannot be judged: MadeUpDayOld (rule made-up.yaml/group/1): looks back 24h5m
+### Quiet runs on test bed older-bed
 
-### Fault 93, rule set set-a, recording 93-run
+Recordings on this test bed: 94-1
 
-- quiet runs used: quiet-1, quiet-2, quiet-3
-- quiet run refused: quiet-4, bed: another test bed
-- quiet run refused: quiet-4, set: replayed with another version of the rule set
-- cannot be judged: MadeUpDayOld (rule made-up.yaml/group/1): looks back 24h5m
-- cannot be judged: MadeUpNoData (rule made-up.yaml/group/2): no metric made_up_total; looks back 48h0m
+- used: quiet-1 (all 1)
+- used: quiet-2 (all 1)
+- used: quiet-3 (all 1)
 
-### Fault 93, rule set set-b, recording 93-run
+### Rules of set-a that cannot be judged
 
-- not scored, overload: made-up load over its limit
-- not scored, quiet_count: 0 quiet runs fit, want at least 3
-- quiet runs used: none
+A rule with nothing under it holds for every scored recording of this set: 91-run, 91-run-2, 92-run, 93-run, 94-1, 94-2, 94-3
 
-### Fault 94, rule set set-a, recording 94-1
+- MadeUpDayOld (rule made-up.yaml/group/1): looks back 24h5m
+  - only for: 92-run, 93-run
+- MadeUpNoData (rule made-up.yaml/group/2): no metric made_up_total; looks back 48h0m
+  - only for: 93-run
+- none
+  - only for: 91-run, 91-run-2, 94-1, 94-2, 94-3
 
-- quiet runs used: quiet-1, quiet-2, quiet-3
+### Rules of set-b that cannot be judged
 
-### Fault 94, rule set set-a, recording 94-2
+A rule with nothing under it holds for every scored recording of this set: 91-run, 91-run-2, 92-run
 
-- quiet runs used: quiet-1, quiet-2, quiet-3
-
-### Fault 94, rule set set-a, recording 94-3
-
-- quiet runs used: quiet-1, quiet-2, quiet-3
+- MadeUpDayOld (rule made-up.yaml/group/1): looks back 24h5m
