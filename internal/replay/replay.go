@@ -46,6 +46,7 @@ type Options struct {
 	SetName  string
 	Live     recording.Rules // the rules that ran live: what they wrote is hidden, see also livePaths
 	Interval time.Duration   // of a group that names none, and of a subquery without a step
+	Strict   bool            // a rule that fails in any evaluation is an error, not a note
 }
 
 // Run replays a rule set over a recording. It fills all of the output but what
@@ -109,6 +110,9 @@ func replaySet(ctx context.Context, o Options, set Set) (result.Replay, error) {
 		PrometheusLibrary: library, From: data.from, To: data.to, Rules: slices.Clone(set.alerts),
 	}
 	seen, ran, err := evaluate(ctx, groups, data.from, data.to)
+	if err == nil && o.Strict {
+		err = firstFailed(set.Rules, ran)
+	}
 	if err != nil {
 		return none, err
 	}
@@ -122,6 +126,18 @@ func replaySet(ctx context.Context, o Options, set Set) (result.Replay, error) {
 		return none, err
 	}
 	return replay, nil
+}
+
+// firstFailed names the first rule of the set that failed, a recording rule too. It would look like a
+// rule that stayed quiet.
+func firstFailed(set []result.SetRule, ran map[string]tally) error {
+	for _, rule := range set {
+		if t := ran[rule.ID]; t.failures > 0 {
+			return fmt.Errorf("rule %s (%s) failed in %d of %d evaluations, the last time: %s",
+				rule.ID, rule.Expr, t.failures, t.evaluations, t.lastError)
+		}
+	}
+	return nil
 }
 
 // newEngine is a query engine set as Prometheus sets its own.

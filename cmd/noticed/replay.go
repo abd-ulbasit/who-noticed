@@ -28,6 +28,7 @@ func replay(args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&job.Recordings, "recordings", ".recordings", "`folder` of the unpacked recordings")
 	flags.StringVar(&limits, "limits", "specs/limits.yaml", "`file` with the numbers of the judge")
 	flags.StringVar(&runs, "runs", ".runs", "`folder` for the output")
+	flags.BoolVar(&job.Strict, "strict", false, "write nothing if a rule fails in any evaluation, and say which")
 	if err := flags.Parse(args); err != nil {
 		return exitNotDone // flags has said what is wrong
 	}

@@ -25,6 +25,7 @@ type Job struct {
 	RulesDir   string
 	SetName    string
 	Limits     spec.Limits
+	Strict     bool // see Options.Strict
 }
 
 // Recording replays a rule set over one recording: the alerts, the rules that
@@ -59,7 +60,8 @@ func (job Job) run(ctx context.Context) (result.Replay, error) {
 		return none, err
 	}
 	interval := time.Duration(opened.Manifest.Settings.EvaluationIntervalSeconds) * time.Second
-	replay, err := Run(ctx, Options{TSDB: data, RulesDir: job.RulesDir, SetName: job.SetName, Live: live, Interval: interval})
+	replay, err := Run(ctx, Options{TSDB: data, RulesDir: job.RulesDir, SetName: job.SetName, Live: live,
+		Interval: interval, Strict: job.Strict})
 	if err != nil {
 		return none, err
 	}
