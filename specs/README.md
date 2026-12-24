@@ -298,11 +298,14 @@ first full run of any of the six there is no trial any more.
   run has reasons of more than one kind, `outage` decides, and else `other`. That a trial is a trial is no reason.
 - **An outage is withdrawn** if its trial, its part of the quiet trial, or a full recording is refused for a reason of the
   kind `outage`, and it has no accepted full recording yet.
-- **An outage with an accepted full recording is never withdrawn.** The second recordings, and the quiet runs that count,
-  start only when each outage that is left has one, or cannot be scored any more.
+- **An outage with an accepted full recording is never withdrawn.** The second recordings start only when each outage
+  that is left has one, or cannot be scored any more.
+- **The quiet runs that count wait longer.** They start only when each outage that is left has an accepted full
+  recording, or has had all its full runs, as [Another run](#another-run) counts them. *Why: an outage whose first run is
+  lost still gets its second one, and if that one is accepted, the quiet runs need its check.*
 - **Some runs decide nothing:** a run whose injection was skipped, and a run started from a branch other than `main`.
-  Whatever their other reasons are, they neither withdraw an outage nor count as one of its runs. They are listed all the
-  same.
+  Whatever their other reasons are, they neither withdraw an outage nor count as one of its runs. They still have their
+  lines in [recordings/runs.tsv](../recordings/runs.tsv).
 - Only the recorder decides. No alert is looked at, nothing of the outage is repaired, and no other one takes its place.
 - **The quiet runs that count have no check of an outage without an accepted full recording.** Before they start, the
   copy of each such outage in `specs/faults` is taken out, withdrawn or not. The sealed file stays as it is. *Why: such a
@@ -312,7 +315,7 @@ first full run of any of the six there is no trial any more.
 ### Another run
 
 The rule "No quiet repeats" of the [PRD](../docs/PRD.md#how-we-know-it-is-right) holds. An outage that is not withdrawn
-gets two full recordings, and one more for each of these reasons, and for no other. A program finds the reasons. Nobody
+gets two full runs, and one more for each of these reasons, and for no other. A program finds the reasons. Nobody
 may add one or leave one out.
 
 1. **The machine was overloaded.** That is a run that the recorder refused for reasons of the kind `machine` alone. Or it
@@ -324,7 +327,8 @@ may add one or leave one out.
 A run that meets both reasons gives one more run, not two.
 
 **No other run is made again.** It still counts as one of the runs of its outage. So an outage can be left with too few
-scored recordings, or without its third. Then it could not be scored, and gets no further run. These are:
+scored recordings, or without its third. Then it could not be scored. It still gets every run that is due to it, its two
+full runs and what the reasons give: what they show counts in **F**, **H** and **O**. The runs that are not made again:
 
 - **A run that left nothing,** because its job failed or was cancelled. *Why: else somebody could cancel a run to get
   another one.* The page names each.
@@ -336,7 +340,8 @@ scored recordings, or without its third. Then it could not be scored, and gets n
 **Trials are not under this rule,** as a trial is never scored. Each outage gets one trial, and there is one quiet trial.
 One that left nothing, or has reasons but none of the kind `outage`, says nothing about an outage. Only then is it made
 again, before the first full run, and there are at most three of each. After a third that says nothing, the full runs
-start all the same: such a trial withdraws no outage. Any other trial decides nothing. It is still listed.
+start all the same: such a trial withdraws no outage. Any other trial decides nothing. Its run still has its line in
+[recordings/runs.tsv](../recordings/runs.tsv).
 
 ## Do we agree with BlindSpot?
 
