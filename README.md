@@ -20,8 +20,9 @@ The owner predicts what the alerts will say about each outage, in [predictions.c
 only if it is written before seeing a result. For five outages the owner had already seen an early one, so those are
 marked `no`. If you want to predict too, write yours down before you open any of these:
 
-- The releases of this repository, the downloads of a run of the workflow `record`, and what `make table` writes.
-  They hold what Prometheus recorded, also in short trials. So does what `make score` writes. From run 11 on, the name of a run says which faults it has.
+- The releases of this repository, the downloads of a run of the workflow `record`, and what `make table` and
+  `make score` write. They hold what Prometheus recorded, also in short trials. From run 11 on, the name of a run says
+  which faults it has.
 - Runs 7 to 13 of the workflow `bed`. They were experiments with faults of milestones 1 and 2. Most of their logs name
   alerts, and their downloads hold the same kind of data.
 - [The PRD](docs/PRD.md) and the pages under [Earlier work](#earlier-work). They say what others saw or expect in some of
@@ -50,7 +51,11 @@ make score RULES=../my-rules FAULTS="02 10"   # some faults only, by their ids i
 with your rules and with the defaults of `kube-prometheus-stack` (those ran live, so their replay checks the
 recording), and scores yours. The table is in `.runs/score/table.md`, where your rules are the set `yours`.
 
-**Time and size.** MEASURED
+**Time and size.** Measured on an Apple M1 Pro (8 cores, busy with other work), in a fresh clone, with Go's caches
+already filled and two replays side by side. All faults recorded by 2026-12-24 took 12 min 24 s and downloaded 229 MB
+of recordings. `FAULTS="02 10"` took 5 min 16 s and downloaded 126 MB. After the full run the clone held 655 MB, and
+Go's modules and build cache come on top. The command itself runs one replay for each core. It prints a line for each
+recording that it downloads, replays and scores. A second run does not download the recordings again.
 
 **The table** has one row for each fault and test bed, and more if the recordings of a fault
 [disagree](specs/README.md#when-two-recordings-disagree). The `verdict` is one of:
@@ -65,10 +70,11 @@ A match is by the labels of an alert, not by what its name says. An alert withou
 name it. Some targets have the name of an alert of the two compared rule sets, which your rule may not use.
 
 `alert`, `severity` and `minutes` are of the alert that earned the verdict, counted from the injection. `any critical`
-is the minutes to your first new critical alert. An alert that also fires with nothing broken is left out. `rules not
-judged` counts your rules that need a metric that the recording does not have, or look back a day or more. They are
-listed below the table with the reason, so look there for a misspelled metric name. `compared` is about the default
-rules, not yours. [The exact rules](specs/README.md) say the rest. `.runs/score/runs/ID/yours.json` has every alert of
+is the minutes to your first new critical alert. An alert is not new if it was pending or firing at the injection, or
+also fires with nothing broken. Alerts of severity `info` or `none` are ignored. `rules not judged` counts your rules
+that need a metric that the recording does not have, or look back a day or more. They are listed below the table with
+the reason, so look there for a misspelled metric name. `compared` is about the default rules, not yours.
+[The exact rules](specs/README.md) say the rest. `.runs/score/runs/ID/yours.json` has every alert of
 your rules on recording `ID`, and notes beside each rule, such as a selector that matches no series.
 
 **A mistake stops the run, and there is no table.** The message names your file, and the line of a misspelled field or
