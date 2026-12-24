@@ -121,22 +121,28 @@ check_rules() {
   done
   [[ -z $(find "$rules/" -maxdepth 1 -name '*.yml') ]] ||
     fail "rename each .yml file in $rules to .yaml: only *.yaml files are read"
-  [[ -n $(find "$rules/" -maxdepth 1 -name '*.yaml') ]] || fail "no *.yaml file in $rules"
+  local files
+  files=$(find "$rules/" -maxdepth 1 -name '*.yaml' | sed 's|.*/||' | LC_ALL=C sort | tr '\n' ' ')
+  [[ -n $files ]] || fail "no *.yaml file in $rules"
+  # A rule file that is not read looks like a silent rule, so what is read is said.
+  echo "your rule files: ${files% }. Nothing else in the folder is read, subfolders neither."
 }
 
 # choose_index: write to $index the header of recordings/index.tsv, its accepted runs of the faults in
 # FAULTS, or of all faults, and the accepted quiet runs of the test beds of those runs.
 choose_index() {
-  local all=recordings/index.tsv recorded fault
+  local all=recordings/index.tsv recorded fault chosen=' '
   recorded=$(awk -F'\t' 'NR > 1 && $3 == "yes" && $2 != "quiet" {print $2}' "$all" | sort -u | tr '\n' ' ')
   set -f # an id such as * is not a pattern for file names
-  for fault in $only; do
+  # awk gets the ids that were checked, with plain spaces: FAULTS may have tabs between them.
+  for fault in ${only:-$recorded}; do
     [[ " $recorded" == *" $fault "* ]] || fail "there is no recording of fault \"$fault\". FAULTS takes: ${recorded% }"
+    chosen+="$fault "
   done
   set +f
   mkdir -p "$out"
   # The index is read twice: first for the test beds of the chosen runs, then for the lines.
-  awk -F'\t' -v chosen=" ${only:-$recorded} " '
+  awk -F'\t' -v chosen="$chosen" '
     NR == FNR { if ($3 == "yes" && index(chosen, " " $2 " ")) bed[$8] = 1; next }
     FNR == 1 || ($3 == "yes" && (index(chosen, " " $2 " ") || ($2 == "quiet" && $8 in bed)))' "$all" "$all" >"$index"
 }

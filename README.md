@@ -38,7 +38,13 @@ cluster and no Docker.
 **You need** macOS on Apple silicon or Linux on x86-64, `bash`, `git`, `make`, `curl`, `tar`, `diff`, `shasum`,
 [Go](https://go.dev/dl/) 1.21 or later, and your rules: [Prometheus rule files](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 in one folder. Their names end in `.yaml`, so rename `.yml` files. A `PrometheusRule` object of Kubernetes is not a rule
-file: put what is under its `spec:` into one.
+file: put what is under its `spec:` into one. Nothing else in the folder is read, subfolders neither, and the command
+says which files it reads.
+
+Your rules see no recording rule but those in your folder, also none that comes with `kube-prometheus-stack`. If your
+rules read recording rules, put the files that define them into the folder. After a run, those of the stack are in
+`.tools/rulesets/stack-defaults/`, in files without alerts. An alert that reads one you left out is listed below the
+table as `nothing offered NAME`.
 
 ```sh
 git clone https://github.com/abd-ulbasit/who-noticed
@@ -57,14 +63,17 @@ of recordings. `FAULTS="02 10"` took 5 min 16 s and downloaded 126 MB. After the
 Go's modules and build cache come on top. The command itself runs one replay for each core. It prints a line for each
 recording that it downloads, replays and scores. A second run does not download the recordings again.
 
-**The table** has one row for each fault and test bed, and more if the recordings of a fault
-[disagree](specs/README.md#when-two-recordings-disagree). The `verdict` is one of:
+**The table** has one row for each fault and test bed. A fault gets more rows if its recordings
+[disagree](specs/README.md#when-two-recordings-disagree), and a recording that is not scored has a row of its own. The
+`verdict` is one of:
 
 - `named it`: a new alert matches the target in the [fault file](specs/faults).
 - `symptom`: none matches the target, but one matches a consequence.
 - `misleading`: new alerts fired, and none matches either.
 - `silent`: nothing new fired.
 - `cannot be judged`: nothing new fired, but a rule that cannot be judged matched the target or a consequence.
+- `not scored`: the recording [did not pass a check](specs/README.md#when-a-run-is-not-scored), for example because the
+  machine was overloaded. It says nothing about your rules. The reason is below the table.
 
 A match is by the labels of an alert, not by what its name says. An alert without the labels of the target does not
 name it. Some targets have the name of an alert of the two compared rule sets, which your rule may not use.
@@ -73,9 +82,9 @@ name it. Some targets have the name of an alert of the two compared rule sets, w
 is the minutes to your first new critical alert. An alert is not new if it was pending or firing at the injection, or
 also fires with nothing broken. Alerts of severity `info` or `none` are ignored. `rules not judged` counts your rules
 that need a metric that the recording does not have, or look back a day or more. They are listed below the table with
-the reason, so look there for a misspelled metric name. `compared` is about the default rules, not yours.
-[The exact rules](specs/README.md) say the rest. `.runs/score/runs/ID/yours.json` has every alert of
-your rules on recording `ID`, and notes beside each rule, such as a selector that matches no series.
+the reason, so look there for a misspelled metric name, or for a recording rule that is not in your folder. `compared`
+is about the default rules, not yours. [The exact rules](specs/README.md) say the rest. `.runs/score/runs/ID/yours.json`
+has every alert of your rules on recording `ID`, and notes beside each rule, such as a selector that matches no series.
 
 **A mistake stops the run, and there is no table.** The message names your file, and the line of a misspelled field or
 the group and rule of a query that cannot be read. A query that fails while it runs is named as `file/group/number`,

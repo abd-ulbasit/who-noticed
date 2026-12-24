@@ -52,9 +52,10 @@ END
 } >"$repo/recordings/index.tsv"
 
 # Two folders of rules with names of their own, outside the repository, and folders that are no good.
+# Each also holds what is not read: a file with another ending and a file in a subfolder.
 for rules in "$tmp/my rules" "$tmp/other-name"; do
-  mkdir "$rules"
-  echo made-up >"$rules/a.yaml"
+  mkdir -p "$rules/k8s"
+  for file in b.yaml a.yaml k8s/c.yaml d.rules; do echo made-up >"$rules/$file"; done
 done
 echo made-up >"$tmp/yml/a.yaml"
 echo made-up >"$tmp/yml/b.yml"
@@ -85,7 +86,8 @@ want() {
   local all=("${faults[@]}" "$@") read="-recordings .tools/score-recordings -runs .runs/score/runs"
   local default="-rules .tools/rulesets/stack-defaults" yours="-rules $rules -strict"
   calls_wanted=$'rulesets/get.sh stack-defaults\ngo build -o .tools/bin/noticed ./cmd/noticed'
-  said="accepted in .runs/score/index.tsv: recordings of faults: ${#faults[@]}, quiet runs: $#"
+  said="your rule files: a.yaml b.yaml. Nothing else in the folder is read, subfolders neither."
+  said+=$'\n'"accepted in .runs/score/index.tsv: recordings of faults: ${#faults[@]}, quiet runs: $#"
   # The first recording comes alone, and your rules are tried on it before the others are downloaded.
   calls_wanted+=$'\n'"recordings/get.sh ${all[0]}"$'\n'"noticed replay -recording ${all[0]} -set yours $read $yours"
   for id in "${all[@]:1}"; do calls_wanted+=$'\n'"recordings/get.sh $id"; done
@@ -128,6 +130,13 @@ want "$tmp/other-name" 02-a 10-a -- quiet-1 quiet-2
 score "$tmp/other-name" "02 10"
 same "another folder: calls" "$calls" "$calls_wanted"
 same "another folder: output" "$out" "$said"
+
+# Ids that are pasted can stand apart by a tab. None of them may be lost.
+rm -rf "$repo/.recordings"
+want "$tmp/my rules" 02-a 10-a -- quiet-1 quiet-2
+score "$tmp/my rules" $'02\t10'
+same "a tab between the ids: status" "$status" 0
+same "a tab between the ids: calls" "$calls" "$calls_wanted"
 
 # Without FAULTS: every fault that has an accepted recording, and the quiet runs of their beds.
 rm -rf "$repo/.recordings"
