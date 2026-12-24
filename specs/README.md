@@ -307,8 +307,8 @@ first full run of any of the six there is no trial any more.
 
 ### Another run
 
-An outage that is not withdrawn has two full recordings. For each of these reasons it gets one more, and for no other. A program finds the reasons. Nobody
-may add one or leave one out.
+An outage that is not withdrawn has two full recordings. For each of these reasons it gets one more, and for no other. A
+program finds the reasons. Nobody may add one or leave one out.
 
 1. **Nothing was recorded.** GitHub's public list of jobs says that the job failed or was cancelled, and that it kept no
    recording. The page names each run of the six that was cancelled.
@@ -318,8 +318,8 @@ may add one or leave one out.
 4. **A third recording is missing,** and no third one was made yet that the recorder refused for `outage` or whose live
    and replayed alerts differ. After such a one the outage could not be scored.
 
-The [PRD](../docs/PRD.md#how-we-know-it-is-right)'s rule "No quiet repeats" names the overload alone, which is reason 3.
-Reasons 1 and 2 go beyond its words: they are for runs that gave no accepted recording, and are found without looking at
+The rule "No quiet repeats" of the [PRD](../docs/PRD.md#how-we-know-it-is-right) names the overload alone, which is
+reason 3. Reasons 1 and 2 go beyond its words: they are for runs that gave no accepted recording, and are found without looking at
 alerts. Reason 4 is the third recording that the PRD asks for in [milestone 2](../docs/PRD.md#milestones), when two
 recordings disagree.
 
