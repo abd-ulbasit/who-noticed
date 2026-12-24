@@ -34,9 +34,37 @@ kubectl taint nodes --selector who-noticed/role=monitoring who-noticed/role=moni
 kubectl apply -f "$root/bed/metrics-server.yaml"
 kubectl --namespace kube-system rollout status deployment/metrics-server --timeout=5m
 kubectl wait apiservice/v1beta1.metrics.k8s.io --for=condition=Available --timeout=2m
+# The two webhooks, also before the chart, so that Prometheus never sees one fail while the cluster starts. The
+# API server talks to a webhook over TLS only. The certificate is made anew for each cluster, so that no key
+# is in the repository.
+tls=$root/.kube/tls # down.sh deletes it with the rest of .kube
+mkdir -p "$tls"
+said=$(openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=hooks \
+  -addext 'subjectAltName=DNS:admission.hooks.svc,DNS:converter.hooks.svc' \
+  -keyout "$tls/key" -out "$tls/crt" 2>&1) ||
+  { echo "openssl could not make the certificate of the webhooks: $said" >&2; exit 1; }
+kubectl create namespace hooks
+kubectl --namespace hooks create secret tls hooks --cert="$tls/crt" --key="$tls/key"
+kubectl apply -f "$root/bed/hooks.yaml"
+rollout() { kubectl --namespace hooks rollout status "deployment/$1" --timeout=5m; }
+rollout admission
+rollout converter
+# Only now, when both are ready, is the API server told to ask them.
+sed "s|CA_BUNDLE|$(base64 <"$tls/crt" | tr -d '\n')|" "$root/bed/hooks-in-use.yaml" | kubectl apply -f -
+kubectl wait crd/backends.stable.example.com --for=condition=Established --timeout=1m
+# Ask for a Pod once, as a dry run that creates nothing. If the API server cannot use the webhook, for example
+# because of its certificate, "make up" stops here with the reason, not minutes later in the middle of the chart.
+# A new webhook is not asked at once, so wait first. The tests of Kubernetes wait for it too:
+# https://github.com/kubernetes/kubernetes/blob/v1.37.0/test/e2e/apimachinery/webhook.go
+sleep 5
+kubectl run hooks-probe --image="$AGNHOST" --dry-run=server >/dev/null ||
+  { echo "the API server cannot use the admission webhook of bed/hooks.yaml" >&2; exit 1; }
 helm install "$RELEASE" "$chart_file" --namespace "$NAMESPACE" --create-namespace \
   --values "$root/bed/values.yaml" --timeout 10m
 kubectl apply -f "$root/bed/workload.yaml"
+# The same for the converter: read the object of workload.yaml in its new version.
+kubectl --namespace shop get backends.v2.stable.example.com payment >/dev/null ||
+  { echo "the API server cannot use the conversion webhook of bed/hooks.yaml" >&2; exit 1; }
 
 echo "waiting up to ${UP_TIMEOUT}s for bed/healthy.sh to find nothing wrong"
 deadline=$((SECONDS + UP_TIMEOUT))

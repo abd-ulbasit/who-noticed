@@ -3,6 +3,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+defaults:
+  run:
+    # With pipefail, so that a failure in front of a pipe still fails the step.
+    shell: bash
 jobs:
   bed:
     runs-on: ubuntu-24.04
@@ -11,7 +15,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: make up
+      # bed/healthy.sh names alerts while it waits for a healthy bed, and this log is public.
+      - run: make up 2>&1 | recordings/hide-alerts.sh
       - run: make facts-live
       - run: make down
         if: always()
