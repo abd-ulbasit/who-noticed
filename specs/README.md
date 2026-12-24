@@ -161,27 +161,34 @@ with one rule set, and the answer: the reasons, in the order of the table above,
 
 ## Which outages did a rule set miss?
 
-For milestone 4, which writes rules for outages that both sets missed. No recording of milestone 3 had been scored when
-this was written. Its author had seen the early observations in the PRD, and notes on what some rules can say.
+For milestone 4, which writes rules for outages that both sets missed. When this was written, the six outages of
+milestones 1 and 2 had been scored, and its author knew those results. The first recordings of the other twelve were
+released, but none was scored. Its author had notes on what some rules can say, and had seen how many alerts fired in
+short trials of these twelve, but not which.
 
-Each rule set gets one answer for each outage. It comes from all scored recordings of that outage, on every test bed,
-third ones too.
+Each rule set, in one version, gets one answer for each outage. It comes from all scored recordings of that outage, on
+every test bed, third ones too. *Why every bed: a rule that spoke up on one of them is there, so nobody has to write it.*
+As long as a third recording is missing, there is no answer yet.
 
 | Answer | When |
 |---|---|
 | **Not missed** | At least one recording has the verdict "named it" or "symptom" |
 | **Missed** | At least one recording is scored, and each has the verdict "silent" or "misleading" |
-| **Not known** | Anything else: no recording is scored, or one "cannot be judged" and none has "named it" or "symptom" |
+| **Not known** | Anything else: no recording is scored, or at least one "cannot be judged" and none has "named it" or "symptom" |
 
-- **A symptom is not a miss.** *Why: somebody was told that something is wrong, though not what broke.*
-- **"Misleading" is a miss.** *Why: the alerts that fired point neither at what broke nor at what suffers from it.*
-- **"Cannot be judged" is neither.** *Why: a rule about it fired, but the cluster was too young to trust it.*
+- **A symptom is not a miss.** *Why: an alert fired on something that suffers from it, though not on what broke.*
+- **"Misleading" is a miss.** *Why: the new alerts point neither at what broke nor at what suffers from it.* This also
+  holds if a rule that looks back a day or more fired on the target: beside new alerts, the verdict does not count it.
+- **"Cannot be judged" is neither.** *Why: a rule on the target or a consequence fired, but the cluster was too young to
+  trust it.*
 - **Both missed it** if the answer is "missed" for each of the two rule sets. "Not known" for one of them is not enough.
 - Only the verdict counts: not its marks and notes, and not the first critical alert.
-- A set can miss an outage because a rule needs a metric that the recording does not have. So the number of rules that
-  could not be judged stands beside each miss.
+- A set can miss an outage because a rule needs a metric that the recording does not have. So beside each miss stands,
+  for each of its recordings, how many rules could not be judged.
 
-The cases in [missed.tsv](missed.tsv) are written by hand from this section.
+The cases in [missed.tsv](missed.tsv) are written by hand from this section. Each line is one outage. The first two
+columns have the verdicts of its recordings, with commas between them, in the words of a score file: `named` is "named
+it", and `unjudged` is "cannot be judged". A `-` is a recording that is not scored.
 
 ## Do we agree with BlindSpot?
 

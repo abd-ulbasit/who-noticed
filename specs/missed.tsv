@@ -13,3 +13,7 @@ unjudged,unjudged	unjudged,unjudged	not known	not known	no
 -	-	not known	not known	no
 -,silent	-,silent	missed	missed	yes
 -,named	-,misleading	not missed	missed	no
+silent	named	missed	not missed	no
+silent	unjudged	missed	not known	no
+named,silent,silent	silent,silent,silent	not missed	missed	no
+unjudged,silent,silent	misleading,silent,silent	not known	missed	no
