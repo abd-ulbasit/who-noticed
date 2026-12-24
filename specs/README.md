@@ -159,6 +159,30 @@ All three are shown. No majority, no average.
 The cases in [repeats/](repeats/) are written by hand from this section. Each is a few recordings of one fault, scored
 with one rule set, and the answer: the reasons, in the order of the table above, and whether a third is missing.
 
+## Which outages did a rule set miss?
+
+For milestone 4, which writes rules for outages that both sets missed. No recording of milestone 3 had been scored when
+this was written. Its author had seen the early observations in the PRD, and notes on what some rules can say.
+
+Each rule set gets one answer for each outage. It comes from all scored recordings of that outage, on every test bed,
+third ones too.
+
+| Answer | When |
+|---|---|
+| **Not missed** | At least one recording has the verdict "named it" or "symptom" |
+| **Missed** | At least one recording is scored, and each has the verdict "silent" or "misleading" |
+| **Not known** | Anything else: no recording is scored, or one "cannot be judged" and none has "named it" or "symptom" |
+
+- **A symptom is not a miss.** *Why: somebody was told that something is wrong, though not what broke.*
+- **"Misleading" is a miss.** *Why: the alerts that fired point neither at what broke nor at what suffers from it.*
+- **"Cannot be judged" is neither.** *Why: a rule about it fired, but the cluster was too young to trust it.*
+- **Both missed it** if the answer is "missed" for each of the two rule sets. "Not known" for one of them is not enough.
+- Only the verdict counts: not its marks and notes, and not the first critical alert.
+- A set can miss an outage because a rule needs a metric that the recording does not have. So the number of rules that
+  could not be judged stands beside each miss.
+
+The cases in [missed.tsv](missed.tsv) are written by hand from this section.
+
 ## Do we agree with BlindSpot?
 
 For faults 7 and 17 only. [BlindSpot](https://github.com/aymen-nasri/blindspot) broke both and publishes a file
