@@ -1,0 +1,1 @@
+docker exec "$CONTROL_PLANE" kubectl --kubeconfig=/etc/kubernetes/admin.conf --namespace shop get deployment web --output=name

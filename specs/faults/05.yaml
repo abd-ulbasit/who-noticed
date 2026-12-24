@@ -1,0 +1,61 @@
+# Fault 5 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault05. A change to either needs a new run.
+format: 1
+id: "05"
+name: API server down
+breaks: >-
+  The API server stops at every start, because it gets a flag it does not know. Nobody can read or change
+  anything in the cluster. Pods that already run go on.
+inject:
+  within: 1m
+  run: |
+    docker exec "$CONTROL_PLANE" sh -c '
+      f=/etc/kubernetes/manifests/kube-apiserver.yaml
+      sed "s/^    - kube-apiserver$/&\n    - --no-such-flag/" "$f" >/tmp/apiserver.yaml
+      grep -q no-such-flag /tmp/apiserver.yaml && cp /tmp/apiserver.yaml "$f"'
+check:
+  asks: Does the cluster answer kubectl?
+  within: 3m
+  # On the node, with the kubectl that is there. From outside, the port of the cluster goes through Docker,
+  # which accepts the connection itself, so the error would be another one on each machine.
+  run: |
+    docker exec "$CONTROL_PLANE" kubectl --kubeconfig=/etc/kubernetes/admin.conf --namespace shop get deployment web --output=name
+  works: '^deployment\.apps/web$'
+  broken: 'The connection to the server \S+:6443 was refused'
+target:
+  # Not how fast it answers, and not the certificates of those who ask it. Both rules carry its job.
+  - '{job="apiserver", alertname!~"KubernetesApiServerLatency|Kube(rnetes)?ClientCertificate.*"}'
+  - '{namespace="kube-system", pod=~"kube-apiserver-.*"}'
+  # By name: these rules are about the API server as a whole and keep no label of it.
+  - '{alertname="KubeAPIDown"}'
+  - '{alertname="KubeAPIErrorBudgetBurn"}'
+  - '{alertname="KubeAPITerminatedRequests"}'
+  - '{alertname="KubernetesApiServerTerminatingRequests"}'
+consequences:
+  - because: The scheduler and the controller manager stop when they lose their lease, and cannot start again.
+    match:
+      - '{job="kube-scheduler"}'
+      - '{namespace="kube-system", pod=~"kube-scheduler-.*"}'
+      - '{alertname="KubeSchedulerDown"}'
+      - '{job="kube-controller-manager"}'
+      - '{namespace="kube-system", pod=~"kube-controller-manager-.*"}'
+      - '{alertname="KubeControllerManagerDown"}'
+  - because: A kubelet asks the API server who may read its numbers, so Prometheus gets none of any node.
+    match:
+      - '{job="kubelet"}'
+      - '{alertname="KubeletDown"}'
+  # With the names, because every alert made from its numbers has this job, whatever that alert is about.
+  - because: kube-state-metrics reads everything from the API server, and is restarted when it cannot.
+    match:
+      - '{alertname="TargetDown", job="kube-state-metrics"}'
+      - '{alertname="PrometheusAllTargetsMissing", job="kube-state-metrics"}'
+      - '{alertname="PrometheusTargetMissing", job="kube-state-metrics"}'
+  # By name: the labels of these are those of the program that asks, not of the one that does not answer.
+  - because: The operator of Prometheus, and Prometheus itself, look things up in the API server all the time.
+    match:
+      - '{alertname="PrometheusOperatorListErrors"}'
+      - '{alertname="PrometheusOperatorWatchErrors"}'
+      - '{alertname="PrometheusOperatorReconcileErrors"}'
+      - '{alertname="PrometheusOperatorStatusUpdateErrors"}'
+      - '{alertname="PrometheusOperatorSyncFailed"}'
+      - '{alertname="PrometheusKubernetesListWatchFailures"}'

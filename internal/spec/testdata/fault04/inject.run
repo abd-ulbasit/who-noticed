@@ -1,0 +1,4 @@
+kubectl --namespace shop create configmap history --from-file=log=<(head -c 700000 /dev/urandom | base64)
+for n in {1..600}; do
+  kubectl --namespace shop patch configmap history --type=merge --patch="{\"data\": {\"entries\": \"$n\"}}" >/dev/null || break
+done

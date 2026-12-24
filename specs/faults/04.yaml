@@ -1,0 +1,59 @@
+# Fault 4 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault04. A change to either needs a new run.
+format: 1
+id: "04"
+name: etcd out of space
+breaks: >-
+  The database of the cluster is full. etcd refuses every write until somebody makes room, so nothing in the
+  cluster can be created or changed. Reading still works.
+inject:
+  within: 5m
+  # What happens in real life: one large object that some program changes again and again. etcd keeps every
+  # old version until the next clean-up, so each small change costs the size of the whole object.
+  # The clean-up keeps what is younger than 5 minutes, so nothing of this is gone before the injection has to end.
+  # It stops at the first write that is refused. Whether it was refused for lack of space is asked by the check.
+  run: |
+    kubectl --namespace shop create configmap history --from-file=log=<(head -c 700000 /dev/urandom | base64)
+    for n in {1..600}; do
+      kubectl --namespace shop patch configmap history --type=merge --patch="{\"data\": {\"entries\": \"$n\"}}" >/dev/null || break
+    done
+check:
+  asks: Can something new be saved in the cluster?
+  within: 3m
+  run: |
+    name=proof-$(date +%s)$RANDOM
+    kubectl --namespace shop create configmap "$name"
+    kubectl --namespace shop delete configmap "$name" --ignore-not-found
+  works: '^configmap/proof-\d+ created\nconfigmap "proof-\d+" deleted'
+  broken: 'etcdserver: mvcc: database space exceeded'
+target:
+  # Everything about etcd but how fast its disk and its answers are. Filling it writes a lot, and a slow disk is
+  # another problem than a full etcd. The names on the left out list are those of both rule sets.
+  - '{job="kube-etcd", alertname!~"(?i)etcd(HighFsyncDurations|HighCommitDurations|GrpcRequestsSlow|HttpRequestsSlow|MemberCommunicationSlow)(Critical)?"}'
+  # Rules about etcd's answers may keep nothing but the name of the service inside etcd that gave them.
+  - '{grpc_service="etcdserverpb.KV", alertname!~"(?i)etcd(HighFsyncDurations|HighCommitDurations|GrpcRequestsSlow|HttpRequestsSlow|MemberCommunicationSlow)(Critical)?"}'
+  - '{grpc_service="etcdserverpb.Lease", alertname!~"(?i)etcd(HighFsyncDurations|HighCommitDurations|GrpcRequestsSlow|HttpRequestsSlow|MemberCommunicationSlow)(Critical)?"}'
+consequences:
+  # By name: these rules are about errors of the API server as a whole, or of any program that uses it.
+  - because: The API server answers every write with an error, and every program that writes gets one.
+    match:
+      - '{alertname="KubeAPIErrorBudgetBurn"}'
+      - '{alertname="KubernetesApiServerErrors"}'
+      - '{alertname="KubeClientErrors"}'
+      - '{alertname="KubernetesApiClientErrors"}'
+      - '{alertname="PrometheusOperatorReconcileErrors"}'
+      - '{alertname="PrometheusOperatorStatusUpdateErrors"}'
+      - '{alertname="PrometheusOperatorSyncFailed"}'
+  - because: The scheduler and the controller manager cannot renew their lease, so they stop working.
+    match:
+      - '{job="kube-scheduler"}'
+      - '{namespace="kube-system", pod=~"kube-scheduler-.*"}'
+      - '{alertname="KubeSchedulerDown"}'
+      - '{job="kube-controller-manager"}'
+      - '{namespace="kube-system", pod=~"kube-controller-manager-.*"}'
+      - '{alertname="KubeControllerManagerDown"}'
+  - because: The CronJob makes no new Jobs, and a Job that was running is never marked as finished.
+    match:
+      - '{namespace="shop", cronjob="report"}'
+      - '{namespace="shop", job_name=~"report-.*"}'
+      - '{namespace="shop", pod=~"report-.*"}'
