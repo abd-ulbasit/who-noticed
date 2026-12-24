@@ -113,7 +113,7 @@ fill() {
 # Filled once, then copied for each case: making the archives takes time.
 made=$tmp/made
 mkdir -p "$made"/{scripts,recordings,releases,.tools/bin,"$out_dir"/{runs,recordings}}
-cp "$root"/scripts/{close-milestone-2.sh,get-tools.sh,tools.txt} "$made/scripts/"
+cp "$root"/scripts/{close-milestone-2.sh,closing.sh,get-tools.sh,tools.txt} "$made/scripts/"
 ln -s "$jq" "$jq.sha256" "$made/.tools/bin/"
 (cd "$made" && fill)
 madeup() { rm -rf "$repo" && cp -R "$made" "$repo"; }
