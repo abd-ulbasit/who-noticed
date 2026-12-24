@@ -21,7 +21,9 @@ out=.runs/milestone-2
 source scripts/closing.sh
 
 release_points
-recording_points 2 '01 02 03 06 09 10'
+bed_point 2 '01 02 03 06 09 10'
+number_points
+recording_points
 
 # The stop rule. docs/PRD.md, "Risks and when to stop": "If both sets get the same verdict on all six
 # outages of milestone 2, publish the recordings and stop". Each outage has more than one recording, so

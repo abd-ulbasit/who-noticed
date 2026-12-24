@@ -176,7 +176,7 @@ commit() {
 
 made=$tmp/made
 mkdir -p "$made"/{scripts,recordings,specs/faults,docs/milestones,.tools/bin,"$out_dir"/{runs,recordings}}
-cp "$root"/scripts/{close-milestone-3.sh,closing.sh,get-tools.sh,tools.txt} "$made/scripts/"
+cp "$root"/scripts/{close-milestone-3.sh,closing.sh,closing-runs.sh,get-tools.sh,tools.txt} "$made/scripts/"
 # The definition is the real one: the script has to find its parts in these files.
 cp "$root"/specs/{README.md,blindspot.tsv,limits.yaml} "$made/specs/"
 ln -s "$jq" "$jq.sha256" "$made/.tools/bin/"
