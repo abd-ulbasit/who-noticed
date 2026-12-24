@@ -109,9 +109,9 @@ func whyLeftOut(a candidate, used []Side, l spec.Limits, quietStates ...string) 
 	}
 	if id, onlyLookBack := inQuiet(used, l, a.labels, quietStates...); id != "" {
 		if onlyLookBack {
-			return "fired in quiet run " + id + ", from a rule that cannot be judged"
+			return result.FiredInQuietRun + id + ", from a rule that cannot be judged"
 		}
-		return "fired in quiet run " + id
+		return result.FiredInQuietRun + id
 	}
 	if a.lookBack {
 		return lookBackOnly
