@@ -50,13 +50,16 @@ rollout() { kubectl --namespace hooks rollout status "deployment/$1" --timeout=5
 rollout admission
 rollout converter
 # A new Service is reached a moment after its Pod is ready, when kube-proxy has written its rules. The API server
-# runs on the control plane, so wait until the admission webhook answers there. A call of the API server that fails
-# would stay counted in its metrics, and such a count is what fault 7 makes. -k: this asks only whether there is an
-# answer. Whether the API server accepts the certificate is what the dry run below shows.
-address=$(kubectl --namespace hooks get service admission -o 'jsonpath={.spec.clusterIP}')
-docker exec "$CONTROL_PLANE" curl -ksSf -o /dev/null -m 2 --retry 30 --retry-delay 1 --retry-connrefused \
-  --retry-max-time 30 "https://$address/readyz" ||
-  { echo "the Service of the admission webhook of bed/hooks.yaml does not answer on the control plane" >&2; exit 1; }
+# runs on the control plane, so wait until both webhooks answer there. A call of the API server that fails would
+# stay counted in its metrics, and such counts are what faults 7 and 8 make. So no question to a webhook below is
+# asked again after a failure. -k: this asks only whether there is an answer. Whether the API server accepts the
+# certificate is what the questions below show.
+for service in admission converter; do
+  address=$(kubectl --namespace hooks get service "$service" -o 'jsonpath={.spec.clusterIP}')
+  docker exec "$CONTROL_PLANE" curl -ksSf -o /dev/null -m 2 --retry 30 --retry-delay 1 --retry-connrefused \
+    --retry-max-time 30 "https://$address/readyz" ||
+    { echo "the Service of the $service webhook of bed/hooks.yaml does not answer on the control plane" >&2; exit 1; }
+done
 # Only now, when both are ready, is the API server told to ask them.
 sed "s|CA_BUNDLE|$(base64 <"$tls/crt" | tr -d '\n')|" "$root/bed/hooks-in-use.yaml" | kubectl apply -f -
 kubectl wait crd/backends.stable.example.com --for=condition=Established --timeout=1m
@@ -92,6 +95,25 @@ kubectl --namespace shop rollout status deployment/router --timeout=5m
 # shellcheck disable=SC2016 # READ is a variable of the Pod, see workload.yaml
 kubectl --namespace shop exec deployment/router -- sh -c 'sh -c "$READ --fail --show-error"' ||
   { echo "the reader of fault 8, Deployment shop/router of bed/workload.yaml, cannot read its object" >&2; exit 1; }
+# That shows that the read works, not that the loop of the Pod makes it. So wait until the API server has counted
+# one more successful read of the object in its new version. The loop reads every 15 s.
+reads() {
+  local metrics
+  metrics=$(kubectl get --raw /metrics) || { echo "could not read the metrics of the API server" >&2; return 1; }
+  awk '/^apiserver_request_total\{code="200",.*group="stable\.example\.com",resource="backends",.*verb="GET",version="v2"\}/ { n += $NF }
+    END { print n + 0 }' <<<"$metrics"
+}
+before=$(reads)
+deadline=$((SECONDS + 45))
+while true; do
+  now=$(reads)
+  ((now > before)) && break
+  ((SECONDS < deadline)) || {
+    echo "the reader of fault 8 did not read its object by itself in 45s, see its command in bed/workload.yaml" >&2
+    exit 1
+  }
+  sleep 1
+done
 
 echo "waiting up to ${UP_TIMEOUT}s for bed/healthy.sh to find nothing wrong"
 deadline=$((SECONDS + UP_TIMEOUT))
