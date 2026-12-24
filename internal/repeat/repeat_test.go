@@ -86,6 +86,33 @@ func TestTheLimitIsTheOneGiven(t *testing.T) {
 	}
 }
 
+// Exactly 5 minutes apart, but not once each time is multiplied by 1000: the
+// first product falls just below its whole millisecond, so cutting off instead of
+// rounding would make this pair 300001 ms apart.
+func TestExactlyTheLimitApart(t *testing.T) {
+	a, b := named(0), named(0)
+	a.EarnedBy.Seconds, b.EarnedBy.Seconds = 256.001, 556.001
+	for _, pair := range [][2]result.Score{{a, b}, {b, a}} {
+		if got, err := repeat.Disagree(pair[0], pair[1], 5*time.Minute); err != nil || got != nil {
+			t.Errorf("answered %v, error %v, want no reason", got, err)
+		}
+	}
+}
+
+// Three recordings that differ in every point, so every place in the order of
+// the table of specs/README.md is held. No pair differs in all six.
+func TestAllReasonsInTheOrderOfTheTable(t *testing.T) {
+	early, late := 600.0, 1200.0
+	one, two, three := named(10), named(17), named(10)
+	two.Verdict, two.EarnedBy.Alert, two.EarnedBy.Severity = "symptom", "TargetGone", "critical"
+	one.AnyCriticalSeconds, three.AnyCriticalSeconds = &early, &late
+	differ, _, err := repeat.Compare("a", []result.Score{one, two, three}, 5*time.Minute)
+	want := []string{"verdict", "alert", "severity", "alert_time", "critical", "critical_time"}
+	if err != nil || !slices.Equal(differ, want) {
+		t.Errorf("differ %v, error %v, want %v", differ, err, want)
+	}
+}
+
 // Two disagree among four, so three have been passed and no more is asked for.
 func TestFourAreEnough(t *testing.T) {
 	scores := []result.Score{named(10), named(20), named(10), named(10)}
