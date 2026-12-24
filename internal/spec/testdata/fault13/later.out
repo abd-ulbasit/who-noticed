@@ -1,0 +1,4 @@
+curl: (6) Could not resolve host: web
+command terminated with exit code 6
+by name: 6
+by address: 0

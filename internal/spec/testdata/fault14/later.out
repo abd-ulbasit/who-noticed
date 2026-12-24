@@ -1,0 +1,1 @@
+1 of 3 copies are missing: pods "stock-dbb894d6b-h2kjq" is forbidden: exceeded quota: stock, requested: pods=1, used: pods=2, limited: pods=2

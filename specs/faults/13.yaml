@@ -1,0 +1,28 @@
+# Fault 13 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault13. A change to either needs a new run.
+format: 1
+id: "13"
+name: CoreDNS scaled to zero
+breaks: Nothing in the cluster can look up a name any more. Programs that find each other by name lose each other.
+inject:
+  within: 1m
+  run: kubectl --namespace kube-system scale deployment coredns --replicas=0
+check:
+  asks: Can the app be reached by its name?
+  within: 3m
+  # The same app must still answer at its address, so the app and the network are fine and the name is what fails.
+  run: |
+    address=$(kubectl --namespace shop get service web --output=jsonpath='{.spec.clusterIP}')
+    kubectl --namespace shop exec deployment/client -- curl -s -S -f -m 10 -o /dev/null "http://web/"
+    echo "by name: $?"
+    kubectl --namespace shop exec deployment/client -- curl -s -S -f -m 10 -o /dev/null "http://$address/"
+    echo "by address: $?"
+  works: '^by name: 0\nby address: 0$'
+  broken: '(Could not resolve host: web|Resolving timed out).*\nby name: (6|28)\nby address: 0$'
+target:
+  - '{job="coredns"}'
+  - '{namespace="kube-system", deployment="coredns"}'
+  - '{namespace="kube-system", replicaset=~"coredns-.*"}'
+  - '{namespace="kube-system", pod=~"coredns-.*"}'
+  - '{namespace="kube-system", service="kube-dns"}'
+  - '{namespace="kube-system", endpointslice=~"kube-dns-.*"}'

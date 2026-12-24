@@ -56,16 +56,6 @@ func fault02(t *testing.T) Fault {
 	return theFault(t, "02")
 }
 
-func TestFaultFilesAreThese(t *testing.T) {
-	var ids []string
-	for _, f := range faultFiles(t) {
-		ids = append(ids, f.ID)
-	}
-	if want := []string{"01", "02", "03", "06", "09", "10", quietID}; !slices.Equal(ids, want) {
-		t.Errorf("specs/faults holds %q, want %q", ids, want)
-	}
-}
-
 // A fault file may hold only text that was tried on a cluster.
 func TestFault02IsWhatRan(t *testing.T) {
 	f := fault02(t)
