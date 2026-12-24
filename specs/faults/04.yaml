@@ -11,6 +11,7 @@ inject:
   # What happens in real life: one large object that some program changes again and again. etcd keeps every
   # old version until the next clean-up, so each small change costs the size of the whole object.
   # The clean-up keeps what is younger than 5 minutes, so nothing of this is gone before the injection has to end.
+  # https://github.com/kubernetes/kubernetes/blob/v1.37.0/staging/src/k8s.io/apiserver/pkg/storage/etcd3/compact.go
   # It stops at the first write that is refused. Whether it was refused for lack of space is asked by the check.
   run: |
     kubectl --namespace shop create configmap history --from-file=log=<(head -c 700000 /dev/urandom | base64)

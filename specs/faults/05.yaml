@@ -42,7 +42,8 @@ consequences:
       - '{alertname="KubeControllerManagerDown"}'
   - because: A kubelet asks the API server who may read its numbers, so Prometheus gets none of any node.
     match:
-      - '{job="kubelet"}'
+      # Not when a certificate of the kubelet ends, and not how full a volume is. Those rules carry its job too.
+      - '{job="kubelet", alertname!~"Kubelet(Client|Server)CertificateExpiration|KubePersistentVolume.*|KubernetesVolume.*"}'
       - '{alertname="KubeletDown"}'
   # With the names, because every alert made from its numbers has this job, whatever that alert is about.
   - because: kube-state-metrics reads everything from the API server, and is restarted when it cannot.

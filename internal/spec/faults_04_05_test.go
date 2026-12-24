@@ -5,6 +5,7 @@ package spec
 // mistake planted in the injection. Those runs are not linked.
 
 import (
+	"maps"
 	"testing"
 	"time"
 )
@@ -67,7 +68,8 @@ var faults4and5 = []faultWant{
 			`{job="kube-controller-manager"}`, `{namespace="kube-system", pod=~"kube-controller-manager-.*"}`,
 			`{alertname="KubeControllerManagerDown"}`,
 			// The kubelets.
-			`{job="kubelet"}`, `{alertname="KubeletDown"}`,
+			`{job="kubelet", alertname!~"Kubelet(Client|Server)CertificateExpiration|KubePersistentVolume.*|KubernetesVolume.*"}`,
+			`{alertname="KubeletDown"}`,
 			// kube-state-metrics.
 			`{alertname="TargetDown", job="kube-state-metrics"}`,
 			`{alertname="PrometheusAllTargetsMissing", job="kube-state-metrics"}`,
@@ -80,31 +82,45 @@ var faults4and5 = []faultWant{
 	},
 }
 
-// Some rules carry the label of the broken part and are about something else: how fast it is, or whose certificate
-// ends. No list of 4 or 5 may take them. The names are those of the two rule sets at their pinned versions.
+// Some rules carry the label of the broken part and are about something else: how fast it is, whose certificate ends,
+// or how full a volume is. No list of 4 or 5 may take them. The names are those of the two rule sets at their pinned
+// versions. The made-up alerts carry labels that the real ones have, so that a selector on any of them is tried: the
+// data of etcd also names its Pod.
 func TestFaults4And5LeaveRulesOut(t *testing.T) {
 	speed := []string{
 		"etcdHighFsyncDurations", "etcdHighCommitDurations", "etcdGRPCRequestsSlow", "etcdMemberCommunicationSlow",
 		"EtcdHighFsyncDurationsCritical", "EtcdHighFsyncDurations", "EtcdHighCommitDurations", "EtcdGrpcRequestsSlow",
 		"EtcdHttpRequestsSlow", "EtcdMemberCommunicationSlow",
 	}
-	other := []string{"KubernetesApiServerLatency", "KubernetesClientCertificateExpiresSoon",
+	ofAPIServer := []string{"KubernetesApiServerLatency", "KubernetesClientCertificateExpiresSoon",
 		"KubernetesClientCertificateExpiresNextWeek", "KubeClientCertificateExpiration"}
+	ofKubelet := []string{"KubeletClientCertificateExpiration", "KubeletServerCertificateExpiration",
+		"KubePersistentVolumeFillingUp", "KubePersistentVolumeInodesFillingUp", "KubernetesVolumeOutOfDiskSpace",
+		"KubernetesVolumeOutOfInodes", "KubernetesVolumeFullInFourDays", "KubernetesVolumeInodesFullInFourDays"}
+	etcd := map[string]string{"job": "kube-etcd", "namespace": "kube-system", "pod": "etcd-who-noticed-control-plane"}
+	apiServer := map[string]string{"job": "apiserver", "namespace": "default", "service": "kubernetes"}
+	kubelet := map[string]string{"job": "kubelet", "namespace": "kube-system", "node": "who-noticed-control-plane"}
 	for _, test := range []struct {
-		id      string
-		label   string // the one label that the target takes an alert by
-		value   string
-		leftOut []string
+		id          string
+		labels      map[string]string // what an alert about this part carries, without its name
+		consequence bool              // the fault file takes it as a consequence, not as the target
+		leftOut     []string
 	}{
-		{"04", "job", "kube-etcd", speed},
-		{"04", "grpc_service", "etcdserverpb.KV", speed},
-		{"04", "grpc_service", "etcdserverpb.Lease", speed},
-		{"05", "job", "apiserver", other},
+		{id: "04", labels: etcd, leftOut: speed},
+		{id: "04", labels: map[string]string{"grpc_service": "etcdserverpb.KV", "grpc_method": "Txn"}, leftOut: speed},
+		{id: "04", labels: map[string]string{"grpc_service": "etcdserverpb.Lease", "grpc_method": "LeaseGrant"}, leftOut: speed},
+		{id: "05", labels: apiServer, leftOut: ofAPIServer},
+		{id: "05", labels: kubelet, consequence: true, leftOut: ofKubelet},
 	} {
 		f := theFault(t, test.id)
-		alert := map[string]string{"alertname": "MadeUpForThisTest", test.label: test.value}
-		if !matchesAny(f.Target, alert) {
-			t.Errorf("fault %s: %v is not the target, so nothing here says that a name is left out", test.id, alert)
+		takenBy := f.Target
+		if test.consequence {
+			takenBy = consequenceSelectors(f)
+		}
+		alert := maps.Clone(test.labels)
+		alert["alertname"] = "MadeUpForThisTest"
+		if !matchesAny(takenBy, alert) {
+			t.Errorf("fault %s: %v is not taken, so nothing here says that a name is left out", test.id, alert)
 		}
 		for _, name := range test.leftOut {
 			alert["alertname"] = name
