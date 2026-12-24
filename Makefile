@@ -70,5 +70,5 @@ down: ## Delete the test bed cluster
 	bed/down.sh
 
 .PHONY: table
-table: ## From the released recordings to the table, in .runs/table.md
-	@recordings/table.sh
+table: ## From the released recordings to the table, in .runs/table.md. MILESTONE=2 for one milestone
+	@recordings/table.sh "$(MILESTONE)"

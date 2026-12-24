@@ -27,6 +27,15 @@ On an Apple M1 Pro (8 cores, busy with other work), with empty Go caches, `make 
 43.9 MB of recordings (106 MB unpacked). It needs about 1.8 GB of disk in all, with Go's modules, toolchain and build
 cache.
 
+`make table MILESTONE=N` does the same for one milestone.
+[recordings/milestones.tsv](recordings/milestones.tsv) says which test bed, by the sha256 of its files, belongs to
+which milestone. It takes the runs of the beds of milestones 1 to N, so a later bed does not change the table. It
+writes `table.md` and `table.tsv` into `.runs/milestone-N/`, with `recordings/`, `runs/` and `index.tsv`, the lines of
+the index for those beds. A recording that is unpacked already is linked, not downloaded again. All else in
+`recordings/` there is removed. `make table` without a milestone does not look into these folders. A bed of the index
+that is in no milestone, or a bed in two milestones, stops it. So does a milestone with no accepted run of a fault of
+its own.
+
 `noticed`, the one program, has four commands: `record`, `replay`, `score` and `table`. All four are built.
 
 `noticed replay -recording ID -set NAME -rules DIR` runs the `*.yaml` rule files of `DIR` over the recording unpacked
@@ -79,6 +88,7 @@ says otherwise. Other tools are downloaded into `.tools/` at pinned versions and
 | `make facts` | Compares the rule counts and a digest of the rules in the chart with [bed/facts.txt](bed/facts.txt) |
 | `make rulesets` | Gets both rule sets into `.tools/rulesets/`, and checks them against [specs/rulesets.tsv](specs/rulesets.tsv) |
 | `make table` | Goes from the released recordings to the table in `.runs/table.md`. No cluster |
+| `make table MILESTONE=1` | The same for the recordings of one milestone, in `.runs/milestone-1/` |
 | `make up` | Creates the cluster and waits until [bed/healthy.sh](bed/healthy.sh) finds nothing wrong: nodes and Pods ready, targets up, API extensions available, the CronJob has succeeded, and no alert but `Watchdog` is pending or firing |
 | `make facts-live` | The same, and compares each rule in the running Prometheus with the chart's |
 | `make record FAULT=02` | Creates the cluster, records fault 2 (or `quiet`) in a full run of about an hour and a half, and deletes the cluster |
@@ -89,7 +99,7 @@ fresh runner of its own, side by side. `gh workflow run record.yml -f 'faults=["
 With `-f trial=false -f publish=true`, on `main`, it makes full runs and releases them. Asking to publish a trial, or
 from another branch, fails at once. The last job prints a line for each run for
 [recordings/index.tsv](recordings/index.tsv), and `recordings/get.sh ID` downloads a run listed there, checks its sha256
-and unpacks it into `.recordings/ID`.
+and unpacks it into `.recordings/ID`, or into another folder that you name after the id.
 
 The kubeconfig is written to `.kube/config` inside this folder. A failed or interrupted `make up` deletes the cluster.
 What the deletion printed is in `.tools/down.log`.
