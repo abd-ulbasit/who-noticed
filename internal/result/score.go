@@ -67,7 +67,8 @@ type LeftOut struct {
 	Why     string            `json:"why"`
 }
 
-// Unjudged is a rule that cannot be judged on this recording.
+// Unjudged is a rule that cannot be judged on this recording. Fired says that it
+// fired at some time in the recording, also before the window.
 type Unjudged struct {
 	Rule  string   `json:"rule"`
 	Alert string   `json:"alert"`
