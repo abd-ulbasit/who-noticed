@@ -1,0 +1,21 @@
+# Fault 16 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault16. A change to either needs a new run.
+format: 1
+id: "16"
+name: CronJob suspended and forgotten
+breaks: Somebody pauses a job that runs every 2 minutes, and nobody switches it on again. The reports stop.
+inject:
+  within: 1m
+  run: |
+    kubectl --namespace shop patch cronjob report --patch='{"spec": {"suspend": true}}'
+check:
+  asks: Is there a fresh report?
+  # The last good one can be 2 minutes old at the injection, and "broken" needs 5.
+  within: 7m
+  run: |
+    last=$(kubectl --namespace shop get cronjob report --output=jsonpath='{.status.lastSuccessfulTime}')
+    jq -rn --arg last "$last" '"the last report is \((now - ($last | fromdate)) / 60 | floor) minutes old"'
+  works: '^the last report is [0-3] minutes old$'
+  broken: '^the last report is ([5-9]|\d{2,}) minutes old$'
+target:
+  - '{namespace="shop", cronjob="report"}'

@@ -1,0 +1,4 @@
+for service in web witness; do
+  kubectl --namespace shop exec deployment/client -- curl -s -f -m 5 -o /dev/null "http://$service/"
+  echo "$service: $?"
+done

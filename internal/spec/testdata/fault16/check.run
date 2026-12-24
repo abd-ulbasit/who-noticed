@@ -1,0 +1,2 @@
+last=$(kubectl --namespace shop get cronjob report --output=jsonpath='{.status.lastSuccessfulTime}')
+jq -rn --arg last "$last" '"the last report is \((now - ($last | fromdate)) / 60 | floor) minutes old"'
