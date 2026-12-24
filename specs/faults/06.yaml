@@ -1,0 +1,32 @@
+# Fault 6 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault06. A change to either needs a new run.
+format: 1
+id: "06"
+name: aggregated API down
+breaks: >-
+  metrics-server stops at every start, because it gets a flag it does not know. The API server passes
+  requests for metrics.k8s.io on to it, and nobody answers them.
+inject:
+  within: 1m
+  # Recreate, or Kubernetes would keep the old Pod until a new one is ready. The number of Pods it wants stays 1.
+  run: |
+    kubectl --namespace kube-system patch deployment metrics-server --type=json --patch='[
+      {"op": "replace", "path": "/spec/strategy", "value": {"type": "Recreate"}},
+      {"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--no-such-flag"}]'
+check:
+  asks: Does "kubectl top nodes" show how busy the nodes are?
+  within: 3m
+  run: kubectl top nodes
+  works: '^NAME .*\nwho-noticed-control-plane +\d+m .*\nwho-noticed-worker +\d+m .*\nwho-noticed-worker2 +\d+m '
+  broken: 'Metrics API not available|\(ServiceUnavailable\)'
+target:
+  - '{name="v1beta1.metrics.k8s.io"}'
+  - '{namespace="kube-system", deployment="metrics-server"}'
+  - '{namespace="kube-system", replicaset=~"metrics-server-.*"}'
+  - '{namespace="kube-system", pod=~"metrics-server-.*"}'
+consequences:
+  # By name: these rules are about errors of the whole API server and keep no label of the broken part.
+  - because: The API server answers requests for this API with an error.
+    match:
+      - '{alertname="KubeAPIErrorBudgetBurn"}'
+      - '{alertname="KubernetesApiServerErrors"}'

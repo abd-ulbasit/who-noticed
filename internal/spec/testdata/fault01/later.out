@@ -1,0 +1,3 @@
+pod/proof-17980485826558 created
+error: timed out waiting for the condition on pods/proof-17980485826558
+pod "proof-17980485826558" deleted from shop namespace

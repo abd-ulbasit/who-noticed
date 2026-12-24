@@ -1,0 +1,36 @@
+# Fault 3 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault03. A change to either needs a new run.
+format: 1
+id: "03"
+name: controller manager crash-looping
+breaks: >-
+  The controller manager stops at every start, because it gets a flag it does not know. Nothing acts on
+  Deployments, Jobs or CronJobs any more. Pods that already run go on.
+inject:
+  within: 1m
+  run: |
+    docker exec "$CONTROL_PLANE" sh -c '
+      f=/etc/kubernetes/manifests/kube-controller-manager.yaml
+      sed "s/^    - kube-controller-manager$/&\n    - --no-such-flag/" "$f" >/tmp/controller-manager.yaml
+      grep -q no-such-flag /tmp/controller-manager.yaml && cp /tmp/controller-manager.yaml "$f"'
+check:
+  asks: Does a new Deployment get its Pod?
+  within: 3m
+  run: |
+    name=proof-$(date +%s)$RANDOM
+    kubectl --namespace shop create deployment "$name" --image="$AGNHOST" -- /agnhost pause
+    kubectl --namespace shop wait "deployment/$name" --for=jsonpath='{.status.replicas}'=1 --timeout=30s
+    kubectl --namespace shop delete deployment "$name" --wait=false
+    kubectl --namespace shop wait pod --selector="app=$name" --for=delete --timeout=30s
+  works: 'deployment.apps/proof-\d+ created\ndeployment.apps/proof-\d+ condition met'
+  broken: 'deployment.apps/proof-\d+ created\nerror: timed out waiting for the condition'
+target:
+  - '{job="kube-controller-manager"}'
+  - '{namespace="kube-system", pod=~"kube-controller-manager-.*"}'
+  - '{alertname="KubeControllerManagerDown"}'
+consequences:
+  - because: The CronJob makes no new Jobs, and a Job that was running is never marked as finished.
+    match:
+      - '{namespace="shop", cronjob="report"}'
+      - '{namespace="shop", job_name=~"report-.*"}'
+      - '{namespace="shop", pod=~"report-.*"}'

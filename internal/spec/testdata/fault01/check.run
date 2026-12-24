@@ -1,0 +1,4 @@
+pod=proof-$(date +%s)$RANDOM
+kubectl --namespace shop run "$pod" --image="$AGNHOST" --restart=Never --command -- true
+kubectl --namespace shop wait "pod/$pod" --for=condition=PodScheduled --timeout=30s
+kubectl --namespace shop delete pod "$pod" --now --wait=false

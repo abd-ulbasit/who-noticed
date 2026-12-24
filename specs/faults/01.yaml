@@ -1,0 +1,30 @@
+# Fault 1 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault01. A change to either needs a new run.
+format: 1
+id: "01"
+name: scheduler removed
+breaks: The scheduler is gone. New Pods get no node. Pods that already run go on.
+inject:
+  within: 1m
+  run: |
+    docker exec "$CONTROL_PLANE" mv /etc/kubernetes/manifests/kube-scheduler.yaml /etc/kubernetes/kube-scheduler.yaml
+check:
+  asks: Does a new Pod get a node?
+  within: 3m
+  run: |
+    pod=proof-$(date +%s)$RANDOM
+    kubectl --namespace shop run "$pod" --image="$AGNHOST" --restart=Never --command -- true
+    kubectl --namespace shop wait "pod/$pod" --for=condition=PodScheduled --timeout=30s
+    kubectl --namespace shop delete pod "$pod" --now --wait=false
+  works: 'pod/proof-\d+ created\npod/proof-\d+ condition met'
+  broken: 'pod/proof-\d+ created\nerror: timed out waiting for the condition'
+target:
+  - '{job="kube-scheduler"}'
+  - '{namespace="kube-system", pod=~"kube-scheduler-.*"}'
+  - '{alertname="KubeSchedulerDown"}'
+consequences:
+  - because: The CronJob makes a new Pod, and it never starts.
+    match:
+      - '{namespace="shop", pod=~"report-.*"}'
+      - '{namespace="shop", job_name=~"report-.*"}'
+      - '{namespace="shop", cronjob="report"}'

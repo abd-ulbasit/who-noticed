@@ -1,0 +1,4 @@
+docker exec "$CONTROL_PLANE" sh -c '
+  f=/etc/kubernetes/manifests/kube-controller-manager.yaml
+  sed "s/^    - kube-controller-manager$/&\n    - --no-such-flag/" "$f" >/tmp/controller-manager.yaml
+  grep -q no-such-flag /tmp/controller-manager.yaml && cp /tmp/controller-manager.yaml "$f"'

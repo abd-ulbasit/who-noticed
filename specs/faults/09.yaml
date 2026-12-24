@@ -1,0 +1,24 @@
+# Fault 9 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault09. A change to either needs a new run.
+format: 1
+id: "09"
+name: namespace stuck on a finalizer
+breaks: >-
+  A namespace is deleted, but one object in it waits for a controller that does not exist. The namespace is
+  never gone and cannot be used either.
+inject:
+  within: 1m
+  run: kubectl delete namespace parked --wait=false
+check:
+  asks: Can something new be made in the namespace, or is it at least gone soon?
+  within: 3m
+  # A namespace that is being deleted normally refuses new things too, but is gone within seconds.
+  run: |
+    name=proof-$(date +%s)$RANDOM
+    kubectl --namespace parked create configmap "$name" ||
+      kubectl wait namespace/parked --for=delete --timeout=30s
+    kubectl --namespace parked delete configmap "$name" --ignore-not-found
+  works: '^configmap/proof-\d+ created\nconfigmap "proof-\d+" deleted'
+  broken: 'because it is being terminated\nerror: timed out waiting for the condition'
+target:
+  - '{namespace="parked"}'
