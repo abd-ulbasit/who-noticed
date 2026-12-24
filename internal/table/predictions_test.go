@@ -151,6 +151,7 @@ func TestReadPredictionsRefuses(t *testing.T) {
 		"a quote without an end": {predictionsHeader + `91,"made up,set-a,silent,,,,yes`, "quote"},
 		"no fault":               {predictionsHeader + ",made up,set-a,silent,,,,yes\n", "row 1"},
 		"no rule set":            {predictionsHeader + "91,made up,,silent,,,,yes\n", "row 1"},
+		"no fault in the second": {predictionsHeader + row + ",made up,set-a,silent,,,,yes\n", "row 2"},
 		"counts is neither":      {predictionsHeader + "91,made up,set-a,silent,,,,maybe\n", `"maybe"`},
 		"one fault and set twice": {predictionsHeader + row + "91,again,set-a,symptom,,,,yes\n",
 			`two rows for fault "91" and rule set "set-a"`},

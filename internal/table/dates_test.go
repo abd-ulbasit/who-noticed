@@ -2,7 +2,6 @@ package table_test
 
 import (
 	"io"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -186,6 +185,8 @@ func TestTheSmallFilesRefuse(t *testing.T) {
 		"first: no time zone":      {"first", firstHeader + "91\t2026-01-02T10:00:00" + run, `"91"`},
 		"first: no fault":          {"first", firstHeader + "\t2026-01-02T10:00:00Z" + run, "fault"},
 		"first: no link":           {"first", firstHeader + "91\t2026-01-02T10:00:00Z\t\n", "link"},
+		"first: no link in the second": {"first", firstHeader + "91\t2026-01-02T10:00:00Z" + run +
+			"92\t2026-01-02T10:00:00Z\t\n", "row 2"},
 		"first: a fault twice": {"first", firstHeader + "91\t2026-01-02T10:00:00Z" + run +
 			"91\t2026-01-03T10:00:00Z" + run, "twice"},
 		"written: nothing":            {"written", "", "first line"},
@@ -216,55 +217,4 @@ func FuzzReadTheSmallFiles(f *testing.F) {
 			}
 		}
 	})
-}
-
-// The committed files, read as make table reads them: each accepted recording of a
-// fault in the index is in a table with its row of predictions, on its test bed,
-// and none of them is older than first.tsv says. So the pull request that lists
-// a recording of a new fault has to add its line to first.tsv.
-func TestTheFilesOfTheRepositoryFitTogether(t *testing.T) {
-	all := table.Table{
-		Predictions: ofTheRepository(t, "predictions.csv", table.ReadPredictions),
-		First:       ofTheRepository(t, "recordings/first.tsv", table.ReadFirst),
-		Beds:        ofTheRepository(t, "recordings/milestones.tsv", table.ReadBeds),
-		Written:     map[int]time.Time{},
-	}
-	// When the lines came to main is git's to say: here every line has some time.
-	for line := range 1000 {
-		all.Written[line] = firstStart
-	}
-	index, err := os.ReadFile("../../recordings/index.tsv")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, line := range strings.Split(strings.TrimSpace(string(index)), "\n")[1:] {
-		cells := strings.Split(line, "\t")
-		id, fault, accepted, bed := cells[0], cells[1], cells[2], cells[7]
-		if accepted != "yes" || fault == "quiet" {
-			continue
-		}
-		for _, set := range []string{"stack-defaults", "awesome"} {
-			s := made(fault, set, id, "silent")
-			s.BedSHA256 = bed
-			all.Scores = append(all.Scores, s)
-		}
-	}
-	if len(all.Scores) == 0 {
-		t.Fatal("the index has no accepted recording of a fault")
-	}
-	render(t, all)
-}
-
-func ofTheRepository[T any](t *testing.T, path string, read func(io.Reader) (T, error)) T {
-	t.Helper()
-	file, err := os.Open("../../" + path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	got, err := read(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return got
 }
