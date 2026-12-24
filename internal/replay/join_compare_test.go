@@ -114,6 +114,9 @@ func TestScorerTakesTheMinuteOfTheReplay(t *testing.T) {
 	}
 	closed.Changes = moved
 	in.Run.Replay.Rules, in.Run.Replay.Alerts = replay.Rules, []result.Alert{closed}
+	// The one live timing that the scorer is given: how far apart the replay
+	// found the two. Not the whole Agreement, which would not score this run.
+	in.Run.Agreement.LargestSeconds = replay.Agreement.LargestSeconds
 
 	got := score.Score(in)
 	if got.EarnedBy == nil {
