@@ -2,7 +2,8 @@
 
 The exact meaning of the words in the [PRD](../docs/PRD.md#words-with-a-fixed-meaning). The program follows this page.
 All numbers are in [limits.yaml](limits.yaml), except those of [the comparison with BlindSpot](#do-we-agree-with-blindspot),
-which are written in that section. A change here gets a pull request of its own.
+which stand in that section until the program that reads them moves them to limits.yaml.
+A change here gets a pull request of its own.
 **(C)** marks a point the PRD left open and Claude chose. The reasons are in `docs/milestones/1.md`.
 For repeated recordings each reason is given beside its point.
 
@@ -177,7 +178,7 @@ An alert is **relevant** if it fits at least one entry of the `relevant` list, r
 - its name (`alertname`) fits the entry's `alertname`. An entry without one takes any name;
 - and each label under the entry's `labels` fits. A missing label counts as empty.
 
-A pattern must fit the whole value.
+A pattern must fit the whole value. `Watchdog` and `InfoInhibitor` are never relevant, whatever the list says.
 
 ### Theirs
 

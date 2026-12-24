@@ -36,6 +36,10 @@ planted "a line dropped" "these lines are not there" '4d'
 planted "a sha256 of 63 digits" "sha256" '4s/.$//'
 planted "a sha256 with another letter" "sha256" '4s/.$/g/'
 planted "a result compared with another set" "these lines are not there" '5s/stack-defaults/&+blindspot/'
+# A file of another fault from the same folder, and a trial number that there is not.
+planted "another fault's result file" "these lines are not there" '5s/webhook-down/disk-full/'
+planted "another fault's fault file" "these lines are not there" '15s/kubelet-stopped/disk-full/'
+planted "a sixth trial" "these lines are not there" '9s/-5[.]json/-6.json/'
 # The number of lines of each kind stays right, so only the rule about paths can see it.
 { sed -n '1,5p' "$list"; sed -n '5p' "$list"; sed -n '7,$p' "$list"; } >"$copy"
 refused "one path twice" "twice" scripts/blindspot.sh "$copy"

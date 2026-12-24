@@ -1,6 +1,6 @@
 SHELL := bash
 .DEFAULT_GOAL := help
-.PHONY: help check lint text affected healthy facts rulesets blindspot blindspot-files recordings closing fmt vet test fuzz mutate up facts-live down record
+.PHONY: help check lint text affected healthy facts rulesets blindspot recordings closing fmt vet test fuzz mutate up facts-live down record
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /\t/' | expand -t 14
@@ -27,10 +27,8 @@ facts: ## Count the rules in the pinned chart and compare with bed/facts.txt
 rulesets: ## Get both rule sets and check their checksums and rule counts
 	rulesets/test.sh
 
-blindspot: ## Try the check of the list of BlindSpot's files
+blindspot: ## Try the check of the list of BlindSpot's files, then download them and compare
 	scripts/blindspot_test.sh
-
-blindspot-files: ## Download BlindSpot's files at the pinned commit and compare them (network, not in check)
 	scripts/blindspot.sh --download
 
 recordings: ## Try the scripts of the recordings on made-up runs

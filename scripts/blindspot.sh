@@ -31,16 +31,18 @@ bad=$(awk -F'\t' 'NF != 4 || length($4) != 64 || $4 ~ /[^0-9a-f]/' <<<"$rows")
 twice=$(cut -f3 <<<"$rows" | sort | uniq -d)
 [[ -z $twice ]] || fail "these paths are there twice:"$'\n'"$twice"
 
-# How many lines there are of each fault, set and folder: 15 result files, 2 fault files, 1 rule file.
-want="1 - stack-defaults+blindspot rules
-1 07 - faults/control-plane
-5 07 stack-defaults results/v0.2
-5 07 stack-defaults+blindspot results/v0.5
-1 17 - faults/nodes
-5 17 stack-defaults results/v0.3"
-got=$(awk -F'\t' '{sub("/[^/]*$", "", $3); print $1, $2, $3}' <<<"$rows" | sort | uniq -c | awk '{$1 = $1} 1')
+# How many lines there are of each fault, set and file: 15 result files, 2 fault files, 1 rule file.
+# "N" stands for a trial number from 1 to 5. Each path is there once, so five such lines are trials 1 to 5.
+want="1 - stack-defaults+blindspot rules/blindspot.rules.yml
+1 07 - faults/control-plane/webhook-down.yaml
+5 07 stack-defaults results/v0.2/webhook-down-N.json
+5 07 stack-defaults+blindspot results/v0.5/webhook-down-N.json
+1 17 - faults/nodes/kubelet-stopped.yaml
+5 17 stack-defaults results/v0.3/kubelet-stopped-N.json"
+got=$(awk -F'\t' '{sub("-[1-5][.]json$", "-N.json", $3); print $1, $2, $3}' <<<"$rows" |
+  sort | uniq -c | awk '{$1 = $1} 1')
 diff <(echo "$want") <(echo "$got") >&2 ||
-  fail "these lines are not there (<) or should not be (>): count, fault, set, folder"
+  fail "these lines are not there (<) or should not be (>): count, fault, set, file"
 echo "OK: $file has the header and the right lines"
 [[ -n $download ]] || exit 0
 
