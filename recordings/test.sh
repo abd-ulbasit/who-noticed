@@ -93,6 +93,19 @@ expect "get a recording" 0 "OK: 02-good is in" "$get" 02-good
 cmp -s "$repo/.recordings/02-good/manifest.json" "$tmp/files/02-good/manifest.json" ||
   { echo "FAIL: get a recording: not the manifest that was released" >&2; failed=1; }
 expect "a recording that is there already" 1 "is there already" "$get" 02-good
+expect "get it into another folder" 0 "OK: 02-good is in $tmp/into/it/02-good" "$get" 02-good "$tmp/into/it"
+cmp -s "$tmp/into/it/02-good/manifest.json" "$tmp/files/02-good/manifest.json" ||
+  { echo "FAIL: get it into another folder: not the manifest that was released" >&2; failed=1; }
+# An archive that stops in the middle, listed with its own checksum: tar unpacks a part and fails.
+head -c 100000 /dev/urandom >"$tmp/files/02-good/blocks"
+tar -czf "$tmp/whole.tar.gz" -C "$tmp/files/02-good" manifest.json blocks
+head -c 50000 "$tmp/whole.tar.gz" >"$release/02-half.tar.gz"
+printf '02-half\t02\tyes\t\t7\t%s\tfile://%s/02-half.tar.gz\tbed\n' "$(sum "$release/02-half.tar.gz")" "$release" \
+  >>"$repo/recordings/index.tsv"
+if "$get" 02-half "$tmp/into/it" >/dev/null 2>&1 || [[ -e $tmp/into/it/02-half ]]; then
+  echo "FAIL: a half unpacked recording: get.sh passed, or left a folder with its name" >&2
+  failed=1
+fi
 expect "an id that is not in the index" 2 'got "02-nothing"' "$get" 02-nothing
 expect "the header of the index" 2 'got "id"' "$get" id
 # Another archive under the same name: only the checksum of the index can tell.
