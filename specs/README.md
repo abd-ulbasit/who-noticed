@@ -191,6 +191,103 @@ The cases in [missed.tsv](missed.tsv) are written by hand from this section. Eac
 columns have the verdicts of its recordings, with commas between them, in the words of a score file: `named` is "named
 it", and `unjudged` is "cannot be judged". A `-` is a recording that is not scored. No third recording is missing there.
 
+## Rules of our own
+
+For milestone 4. "Our rules" are written for outages that both other rule sets missed. "The six" are outages picked
+before that, to test them. This was written before the six were picked and before any of our rules.
+
+### The six
+
+- Three are **near:** they break a part that one of the 18 breaks, in another way. Three are **far:** they break another
+  part. If fewer good ones are found, that many are sealed, and the page says so. "Six" then stands for that number here,
+  and the sentences below say "five" or "four" for it. With fewer than `new_rules.scored_at_least` nothing is sealed.
+- `specs/sealed.txt`, made later, is the sha256 of the list of their files. After it is on `main`, no byte of these
+  files changes: not the target, the consequences, the injection, the check or the test data. If something in them is
+  wrong, the page says so beside the row.
+- [Target and consequence](#target-and-consequence) hold, with one difference: a selector may use `alertname` to take in
+  an alert that has no other label of the part. It never uses it to leave one out, neither with `!=` nor with `!~`. A
+  test refuses such a file. *Why: whoever writes the file knows the names in the two sets and not those in ours. A name
+  that is let in helps the two sets alone. A name that is left out would do the same.*
+- An alert about something else that shares a label with the target is then taken for the target, whichever set it is
+  from. So the page shows the alert that earned each verdict.
+
+### False alarms
+
+- **A quiet run counts** if the scorer used it for every accepted recording of the six. All that count are used. More are
+  started until at least 10 count (`new_rules.quiet_runs`), however many that takes: whether one counts is decided by
+  numbers and checks, never by an alert.
+- **A false alarm:** an alert turns to firing while nothing is broken. That is
+  - in a quiet run that counts, from the healthy bed, before the warm-up, to the end of the window,
+  - in a scored recording of the six, from the healthy bed to the injection.
+
+  Each time counts, for each rule: two rules that make the same labels are two false alarms. An alert that is firing
+  already when the bed is healthy counts once.
+- **Not counted:** severity `info` and `none`, and alerts about objects that the check made (`proof-`).
+- **Hours:** the sum of all these times.
+- False alarms in quiet runs of earlier milestones are shown apart, and are in no number.
+
+### Alerts about something else
+
+- An alert of our rules that is new in a scored recording of the six and matches neither target nor consequence. Each
+  counts once for each recording, also if that is the only scored one of its outage.
+- It can be true, about something that the fault file forgot. It counts all the same. *Why: that can only count
+  against us.* The page shows each one with its text.
+
+### The numbers
+
+An outage **could be scored** if at least two recordings of it are scored and no
+[third recording is missing](#when-two-recordings-disagree). The two other rule sets decide whether a third is needed.
+Ours never ask for one, as "named" below needs every scored recording. An outage that could not be scored is in no number
+below but F, H and O.
+
+| | |
+|---|---|
+| **N** | How many of the six could be scored |
+| **X** | How many of them our rules named: "named it" in every scored recording |
+| **M** | How many of them both other sets [missed](#which-outages-did-a-rule-set-miss) |
+| **K** | How many of those our rules named |
+| **U** | For how many it is not known whether both missed them: "not known" for at least one of the two sets, and "not missed" for neither |
+| **F**, **H** | False alarms of our rules, and in how many hours, rounded down to one decimal |
+| **O** | Alerts of our rules about something else |
+| **W** | How many outages were withdrawn |
+
+There are no numbers yet while a run that is due has not been made. A missing score file is an error, not a zero.
+When an outage is withdrawn and when a run is due follows in a change of its own.
+
+### The sentences
+
+A program writes them, and the page has them word for word, in this order. "At once" is the day of the score. "Later" is
+when the authors of the two sets have had the table for 7 days.
+
+| | Sentence | When |
+|---|---|---|
+| a | `N of the six outages could be scored.` | always |
+| b | `That is too few to say whether our rules find outages.` | N is under 4 (`new_rules.scored_at_least`) |
+| c | `Our rules named X of them.` | N is over 0 |
+| d | `Whether both other rule sets missed them, and so whether this is a bad result, is not published yet.` | at once, if N is at least 4, and F and O are 0 |
+| e | `Whether both other rule sets missed them is not published yet.` | at once, if N is over 0 and d does not stand |
+| f | `Both other rule sets missed M of them. Our rules named K of those.` | later, if N is over 0 |
+| g | `For U of them it is not known whether both missed them.` | later, if U is over 0 |
+| h | `Our rules raised F false alarms in H hours with nothing broken.` | always |
+| i | `Our rules raised O alerts about something else in the six outages.` | N or O is over 0 |
+| j | `This is a bad result.` | F or O is over 0. Later also if N is at least 4, M is over 0, and K is less than half of M (`new_rules.named_at_least`) |
+| k | `The six do not show whether our rules are needed.` | later, if N is at least 4, and M and U are 0 |
+| l | `W outages were withdrawn before they were scored.` | always |
+| m | `Six outages prove little.` | always |
+
+No sentence says that a result is good. The cases in [new-rules.yaml](new-rules.yaml) are written by hand from this section.
+
+### Offered to others
+
+One of our rules is offered only if all of this holds:
+
+- It names the outage it was written for in every scored recording.
+- It raised no false alarm, neither in any quiet run of any milestone nor before the injection of any recording, and no
+  alert about something else in any recording.
+- It is quiet where the same state is meant, such as an app that somebody scaled to zero.
+- A reviewer found no rule that does the same in either project at its newest version, or in BlindSpot. That includes a
+  rule that needs a metric our test bed does not have.
+
 ## Do we agree with BlindSpot?
 
 For faults 7 and 17 only. [BlindSpot](https://github.com/aymen-nasri/blindspot) broke both and publishes a file

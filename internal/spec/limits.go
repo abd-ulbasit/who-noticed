@@ -26,6 +26,13 @@ type Limits struct {
 		EtcdCommit5m      time.Duration `yaml:"etcd_commit_5m"`
 		EtcdCommitBefore  time.Duration `yaml:"etcd_commit_before"`
 	} `yaml:"overload"`
+	// The numbers of "Rules of our own" in specs/README.md. Nothing reads them yet.
+	// The two counts are float64, because the library would cut 10.9 down to 10.
+	NewRules struct {
+		QuietRuns     float64 `yaml:"quiet_runs"`
+		ScoredAtLeast float64 `yaml:"scored_at_least"`
+		NamedAtLeast  float64 `yaml:"named_at_least"`
+	} `yaml:"new_rules"`
 	// The numbers of "Do we agree with BlindSpot?" in specs/README.md. The
 	// comparison with BlindSpot (issue #94) reads them. Nothing else does.
 	BlindSpot struct {
@@ -65,7 +72,7 @@ func ReadLimits(path string) (Limits, error) {
 // problem says what is wrong with the first field that is. A field that was
 // left out is zero, or nil, and is refused like a wrong one.
 func (l Limits) problem() error {
-	o, b := l.Overload, l.BlindSpot
+	o, n, b := l.Overload, l.NewRules, l.BlindSpot
 	// A limit that nothing can be over switches its check off. So the questions
 	// are asked this way round, which .nan fails, and .inf is refused.
 	for _, field := range []struct {
@@ -90,6 +97,12 @@ func (l Limits) problem() error {
 		{"overload.etcd_commit_5m", o.EtcdCommit5m > 0},
 		// A higher one would never stop a run that is not discarded anyway.
 		{"overload.etcd_commit_before", o.EtcdCommitBefore > 0 && o.EtcdCommitBefore <= o.EtcdCommit5m},
+		// Not fewer than a verdict needs.
+		{"new_rules.quiet_runs", whole(n.QuietRuns) && n.QuietRuns >= float64(l.QuietRuns)},
+		// Six outages are picked.
+		{"new_rules.scored_at_least", whole(n.ScoredAtLeast) && n.ScoredAtLeast >= 1 && n.ScoredAtLeast <= 6},
+		// A share. Every result reaches 0, so none would be bad.
+		{"new_rules.named_at_least", n.NamedAtLeast > 0 && n.NamedAtLeast <= 1},
 		// No alert of ours counts after the window.
 		{"blindspot.window", b.Window > 0 && b.Window <= l.Window},
 		{"blindspot.median_within", b.MedianWithin > 0},
@@ -110,3 +123,6 @@ func (l Limits) problem() error {
 	}
 	return nil
 }
+
+// whole says whether x is a whole number. .inf and .nan are not.
+func whole(x float64) bool { return x == math.Trunc(x) && !math.IsInf(x, 0) }

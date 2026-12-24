@@ -1,0 +1,156 @@
+# Written by hand from "Rules of our own" in README.md. No program made them.
+# An outage is four things: the verdicts of its recordings with stack-defaults, with awesome and with our rules, in the
+# words of a score file ("-" is not scored), and how many alerts about something else our rules raised in them.
+# six: the outages that are left. With the withdrawn ones they are as many as were sealed. The sentences say that number.
+# false_alarms: in the quiet runs that count, then before the injection of the six.
+# third_missing: the places in "six" of outages that lack a third recording, the first is 1. due: a run that has to be made is not made yet.
+# want: the numbers, and the letters of the sentences. "none" means that there are no numbers yet.
+outages:
+  hit: &hit [[silent, silent], [silent, silent], [named, named], 0]
+  gap: &gap [[silent, silent], [misleading, misleading], [silent, silent], 0]
+  seen: &seen [[named, named], [silent, silent], [silent, silent], 0]
+  unknown: &unknown [[silent, silent], [unjudged, unjudged], [silent, silent], 0]
+  lost: &lost [["-", "-"], ["-", "-"], ["-", "-"], 0]
+  symptom: &symptom [[silent, silent], [silent, silent], [symptom, symptom], 0]
+  once: &once [[silent, silent], [silent, silent], [named, silent], 0]
+  differ: &differ [[silent, named], [silent, silent], [named, named], 0]
+cases:
+  - asks: Four are lost. Of the other two, both sets missed one, and we named it.
+    six: [*hit, *seen, *lost, *lost, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 2, X: 1, M: 1, K: 1, U: 0, F: 0, O: 0, at_once: abcehilm, all: abcfhilm}
+  - asks: Nothing could be scored.
+    six: [*lost, *lost, *lost, *lost, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 0, X: 0, M: 0, K: 0, U: 0, F: 0, O: 0, at_once: abhlm, all: abhlm}
+  - asks: One set missed five, and nobody knows about the other. Is "needed" left open?
+    six: [*unknown, *unknown, *unknown, *unknown, *unknown, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 0, M: 0, K: 0, U: 5, F: 0, O: 0, at_once: acdhilm, all: acfghilm}
+  - asks: Both missed five, and we named one. Is one hit enough?
+    six: [*hit, *gap, *gap, *gap, *gap, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 1, M: 5, K: 1, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhijlm}
+  - asks: Two of six are withdrawn. Nothing takes their place, and four are enough to judge.
+    six: [*hit, *hit, *gap, *seen]
+    withdrawn: 2
+    false_alarms: [0, 0]
+    want: {N: 4, X: 2, M: 3, K: 2, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhilm}
+  - asks: Exactly four could be scored. Is that enough to judge?
+    six: [*hit, *gap, *gap, *seen, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 4, X: 1, M: 3, K: 1, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhijlm}
+  - asks: We named exactly half of what both missed. Is that bad?
+    six: [*hit, *hit, *gap, *gap, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 2, M: 4, K: 2, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhilm}
+  - asks: The one false alarm was before the injection of an outage. It is bad already at once, so nothing says that this is open.
+    six: [*hit, *hit, *hit, *hit, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 1]
+    want: {N: 6, X: 4, M: 4, K: 4, U: 0, F: 1, O: 0, at_once: acehijlm, all: acfhijlm}
+  - asks: One outage is not known, and we named the rest.
+    six: [*hit, *hit, *hit, *unknown, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 3, M: 3, K: 3, U: 1, F: 0, O: 0, at_once: acdhilm, all: acfghilm}
+  - asks: One set named it and the other is not known. Both missed it is then ruled out, so it is not in U.
+    six: [[[named, named], [unjudged, unjudged], [silent, silent], 0], *seen, *seen, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 0, M: 0, K: 0, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhiklm}
+  - asks: An alert about something else, beside a hit.
+    six: [[[silent, silent], [silent, silent], [named, named], 1], *hit, *hit, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 3, M: 3, K: 3, U: 0, F: 0, O: 1, at_once: acehijlm, all: acfhijlm}
+  - asks: Too few outages, and false alarms. Do the false alarms still count?
+    six: [*hit, *seen, *seen, *lost, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [2, 0]
+    want: {N: 3, X: 1, M: 1, K: 1, U: 0, F: 2, O: 0, at_once: abcehijlm, all: abcfhijlm}
+  - asks: One recording of two is scored. The outage is in no number, but its alert about something else is.
+    six: [[[silent, "-"], [silent, "-"], [named, "-"], 1], *hit, *hit, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 5, X: 2, M: 2, K: 2, U: 0, F: 0, O: 1, at_once: acehijlm, all: acfhijlm}
+  - asks: Our rules named it in two of three recordings. Is that "named"?
+    six: [[[silent, silent, silent], [silent, silent, silent], [named, silent, named], 0], *hit, *seen, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 1, M: 2, K: 1, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhilm}
+  - asks: Our rules fired on a symptom of two outages. Is that "named"?
+    six: [*symptom, *symptom, *hit, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 1, M: 3, K: 1, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhijlm}
+  - asks: Our rules named two outages in one recording of two. Both sets missed them, so they count against us. No third is due.
+    six: [*once, *once, *hit, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 1, M: 3, K: 1, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhijlm}
+  - asks: Too few outages, and alerts about something else. Do these still count?
+    six: [[[silent, silent], [silent, silent], [named, named], 2], *seen, *lost, *lost, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 2, X: 1, M: 1, K: 1, U: 0, F: 0, O: 2, at_once: abcehijlm, all: abcfhijlm}
+  - asks: We named one of three, and one more is not known. The one that is not known does not save us.
+    six: [*hit, *gap, *gap, *unknown, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 1, M: 3, K: 1, U: 1, F: 0, O: 0, at_once: acdhilm, all: acfghijlm}
+  - asks: A third recording is missing and still has to be made.
+    six: [*differ, *hit, *hit, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    third_missing: [1]
+    due: true
+    want: none
+  - asks: A third recording is missing, and no further run is allowed. Then the outage could not be scored.
+    six: [*differ, *hit, *hit, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    third_missing: [1]
+    due: false
+    want: {N: 5, X: 2, M: 2, K: 2, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhilm}
+  - asks: No outage was scored twice, but one recording has an alert about something else.
+    six: [[[silent, "-"], [silent, "-"], [misleading, "-"], 1], *lost, *lost, *lost, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 0, X: 0, M: 0, K: 0, U: 0, F: 0, O: 1, at_once: abhijlm, all: abhijlm}
+  - asks: Only five were sealed. The sentences say "five".
+    six: [*hit, *hit, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 5, X: 2, M: 2, K: 2, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhilm}
+  - asks: Three could be scored, and we missed the one that both sets missed. Too few to call it bad by share.
+    six: [*gap, *seen, *seen, *lost, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 3, X: 0, M: 1, K: 0, U: 0, F: 0, O: 0, at_once: abcehilm, all: abcfhilm}
+  - asks: Three could be scored, and one set named each. Too few to say anything about "needed".
+    six: [*seen, *seen, *seen, *lost, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 3, X: 0, M: 0, K: 0, U: 0, F: 0, O: 0, at_once: abcehilm, all: abcfhilm}
+  - asks: The same with four. That is enough.
+    six: [*seen, *seen, *seen, *seen, *lost, *lost]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 4, X: 0, M: 0, K: 0, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhiklm}
+  - asks: One run of three is not scored, and we named the outage in the other two. Is that "named"?
+    six: [[[silent, "-", silent], [silent, "-", silent], [named, "-", named], 0], *seen, *seen, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 1, M: 1, K: 1, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhilm}
+  - asks: We named half of what both missed, and one more is not known. The one that is not known does not count against us.
+    six: [*hit, *gap, *unknown, *seen, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 1, M: 2, K: 1, U: 1, F: 0, O: 0, at_once: acdhilm, all: acfghilm}
