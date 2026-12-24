@@ -1,6 +1,8 @@
 name: record
 # Records one run on each fresh runner, side by side, and gives the lines for recordings/index.tsv.
 # Started by hand. The logs are public, so nothing here may name an alert.
+# The name of a run says what it was: GitHub's API does not give the inputs of a run.
+run-name: record, ${{ inputs.trial && 'trial' || 'full' }}, publish ${{ inputs.publish }}, ${{ inputs.faults }}
 on:
   workflow_dispatch:
     inputs:
@@ -36,6 +38,9 @@ jobs:
       matrix:
         fault: ${{ fromJSON(inputs.faults) }}
     steps:
+      # A recording is never repeated in place. "publish" has no such step, so it alone may be repeated.
+      - run: |
+          [[ $GITHUB_RUN_ATTEMPT == 1 ]] || { echo "FAIL: a recording is never repeated in place. Start a new run." >&2; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -66,7 +71,7 @@ jobs:
           .tools/bin/noticed record "${args[@]}" 2>&1 | recordings/hide-alerts.sh
       # Also after a rejected run, which fails the step above: its recording is kept and listed.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && github.run_attempt == 1
         with:
           name: recording-${{ strategy.job-index }} # the same fault can be in the list twice
           path: |
@@ -76,7 +81,7 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ inputs.trial && 7 || 30 }}
       - run: make down
-        if: always()
+        if: always() && github.run_attempt == 1
   publish:
     needs: record
     if: ${{ !cancelled() }} # also when a run was rejected, or the good ones would be lost
