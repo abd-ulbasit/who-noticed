@@ -6,12 +6,24 @@ misled, or stayed silent, and after how many minutes.
 
 **Status: being built.** Milestone 1 is done: fault 2 (scheduler crash-looping) and four quiet runs are recorded and
 released, and fault 2 is scored with both rule sets ([how it was closed](docs/milestones/1.md#how-it-was-closed)).
-Milestone 2, six outages, is being recorded. No results of these recordings are printed here yet. The plan is in
-[docs/PRD.md](docs/PRD.md); its [early observations](docs/PRD.md#why-it-is-worth-doing) are marked there as not a
-result.
+Milestone 2, six outages, is recorded, released and scored. No results of these recordings are printed here yet: the
+authors of the rule sets [see the table first](docs/PRD.md#risks-and-when-to-stop). Milestone 3, the other twelve
+outages, is being built. The plan is in [docs/PRD.md](docs/PRD.md); its
+[early observations](docs/PRD.md#why-it-is-worth-doing) are marked there as not a result.
 
 All code in this repository is written and reviewed by Claude, an AI model. The owner decides what is built and
 keeps a notebook of predictions and explanations.
+
+## If you want to predict first
+
+The owner predicts what the alerts will say about each outage, in [predictions.csv](predictions.csv), before seeing the
+result. If you want to do the same, write yours down before you open any of these:
+
+- The releases of this repository, the downloads of a run of the workflow `record`, and what `make table` writes.
+  They hold what Prometheus recorded, also in short trials. From run 11 on, the name of a run says which faults it has.
+- Runs 7, 8, 9, 11 and 13 of the workflow `bed`. They were experiments with faults of milestones 1 and 2. Their logs
+  name alerts, and their downloads hold the same kind of data.
+- For faults 7 and 17 the pages of [BlindSpot](docs/milestones/3.md#do-we-agree-with-blindspot), which broke the same.
 
 ## What works today
 
