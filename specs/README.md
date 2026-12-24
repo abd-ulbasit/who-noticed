@@ -1,7 +1,9 @@
 # The judge
 
 The exact meaning of the words in the [PRD](../docs/PRD.md#words-with-a-fixed-meaning). The program follows this page.
-All numbers are in [limits.yaml](limits.yaml). A change here gets a pull request of its own.
+All numbers are in [limits.yaml](limits.yaml), except those of [the comparison with BlindSpot](#do-we-agree-with-blindspot),
+which stand in that section until the program that reads them moves them to limits.yaml.
+A change here gets a pull request of its own.
 **(C)** marks a point the PRD left open and Claude chose. The reasons are in `docs/milestones/1.md`.
 For repeated recordings each reason is given beside its point.
 
@@ -49,6 +51,19 @@ An alert is **new** if it passes all of these. The first one it fails is the rea
    *Firing there from -30 to -5: left out. Only pending there: still new. It is marked, and the table marks a verdict that would change if pending counted.*
 6. **Its rule can be judged,** see below.
 
+## Target and consequence
+
+Each fault file lists them before the run. The program matches what is listed, and nothing else.
+This says what a file may list.
+
+- **Target:** the part that the [PRD's name of the fault](../docs/PRD.md#the-18-faults) says is broken.
+- **Consequence:** everything that suffers from it.
+  *Fault 1, "scheduler removed": the scheduler is the target. The Pod of the CronJob that never starts is a consequence.*
+- **Neither:** an alert about something else, which only shares a label with that part. Where a selector of the
+  file would take it, the file leaves it out, by name or by a second label. The names left out are one list for both
+  rule sets.
+  *Why: a shared label would give credit for an alert that does not point at what broke.*
+
 ## The verdict
 
 | Verdict | When |
@@ -70,7 +85,8 @@ An alert is **new** if it passes all of these. The first one it fails is the rea
 
 - **Missing metric:** nothing in the cluster offered a metric the rule needs, neither as data nor in the list of metrics that each target announces. With `or`, one side is enough.
   If the rule fired anyway, it is judged like any other (C): it did not need that metric to fire.
-  Some programs show a metric only after a failure. Those listed under `on_failure_metrics` in limits.yaml are not missing.
+  Some programs show a metric only once something has happened, mostly a failure. Those listed under `on_failure_metrics` in limits.yaml are not missing.
+  For them, absent means that nothing the metric counts has happened (limits.yaml says what that is). It does not mean that a healthy cluster never has it.
 - **Looks back a day or more:** the cluster is too young for it. Its alerts never count as new.
 - Both follow the rule set's own recording rules.
 - "Silent" is always shown with the number of rules that could not be judged.
@@ -139,3 +155,67 @@ All three are shown. No majority, no average.
 
 The cases in [repeats/](repeats/) are written by hand from this section. Each is a few recordings of one fault, scored
 with one rule set, and the answer: the reasons, in the order of the table above, and whether a third is missing.
+
+## Do we agree with BlindSpot?
+
+For faults 7 and 17 only. [BlindSpot](https://github.com/aymen-nasri/blindspot) broke both and publishes a file
+for each trial. [blindspot.tsv](blindspot.tsv) lists the files that are compared, with their checksums, at one commit
+of its repository. **Owner: those files show its results. Predict 7 and 17 before you open them.**
+
+This was written before anything of 7 or 17 ran here, trials too. Its author had already seen BlindSpot's results.
+
+### The list
+
+- **A result file** is one trial. `set` names the rules of ours that it is compared with: `stack-defaults` is that
+  rule set, and `stack-defaults+blindspot` is that set and BlindSpot's rule file, replayed together.
+- **The rule file** has no fault (`-`).
+- **A fault file** has no set (`-`). Its `relevant` list says which alerts count for that fault.
+
+### Relevant alerts
+
+An alert is **relevant** if it fits at least one entry of the `relevant` list, read as BlindSpot's program reads it:
+
+- its name (`alertname`) fits the entry's `alertname`. An entry without one takes any name;
+- and each label under the entry's `labels` fits. A missing label counts as empty.
+
+A pattern must fit the whole value. `Watchdog` and `InfoInhibitor` are never relevant, whatever the list says.
+
+### Theirs
+
+From the result files of one fault and set:
+
+- **Valid trial:** its `status` is `valid`. The others are not counted.
+- **A trial fired:** its `outcome` is `caught` or `fired, not delivered`. With any other outcome it did not.
+- **It fires there:** more than half of the valid trials fired. Exactly half is not more.
+  With no valid trial we do not agree.
+- **Their name:** the `first_relevant_alert` that is the most common among the trials that fired. If two names are
+  equally common, there is no name to share, and we do not agree.
+- **Their time:** for each trial that fired, `harm_after_t0_s` plus `seconds_after_harm`, which is its time in seconds
+  from their injection. Their time is the median of these, whatever the alert's name. Of an even number, the median is
+  the mean of the two in the middle. The numbers are taken as the file has them: for `caught` they end at delivery,
+  for `fired, not delivered` at firing.
+
+### Ours
+
+For each scored recording of the fault, and each set:
+
+- The recording and its quiet runs are replayed with that set. `stack-defaults` is at the version of the fault's row
+  in the table. All points of [Which alerts count](#which-alerts-count) hold.
+- **It fires here:** there is a new alert that is relevant and turns to firing after the injection, and at most
+  30 minutes after it. At 30:00 it counts, one millisecond later it does not.
+- **Our first alert:** the earliest of these. At the same millisecond the order is that of
+  [Which alert earns it](#the-verdict).
+- **Our time:** from the injection of this recording to that firing.
+
+### Agree
+
+- **On one recording and one set:** it fires neither there nor here. Or it fires both there and here, our first
+  alert has their name, and our time is at most 5 minutes from their time, earlier or later. Exactly 5 minutes
+  agrees. Times are compared to the millisecond. Anything else does not agree.
+- **On a fault:** we agree when we agree on every scored recording that its row of the table rests on, and on each
+  of them for every set that the fault's result files name. With no such recording there is no answer.
+- **The table** shows our verdict and its alert beside BlindSpot's outcomes, whatever this comparison says.
+- **"We can say why not"** needs one difference from this list: how it was broken, how often somebody asked, the
+  network of the cluster, where monitoring runs, the text of the rules, delivery. And it needs a replay, or one more
+  run, without that difference, in which we agree. Otherwise the table says "we do not know why", and the owner
+  decides.

@@ -81,6 +81,8 @@ The details are in [specs/README.md](../specs/README.md), and every number in [s
 Severity and minutes are those of the alert that earned the verdict. "Any critical alert" is a separate column. If a rule
 needs a metric the recording does not have, or looks back over a day or more, `noticed` lists it as **cannot be
 judged** instead of counting it as silent. A rule that needs a missing metric but fired anyway is judged like any other.
+A metric that a program shows only once something has happened is not missing, if
+[specs/limits.yaml](../specs/limits.yaml) lists it.
 "Silent" is always shown with the number of rules that could not be judged. If a verdict would change when alerts that
 were only pending in a quiet run also counted as known, the table marks it.
 

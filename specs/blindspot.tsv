@@ -1,0 +1,21 @@
+# BlindSpot's files that README.md compares us with. Columns, separated by tabs.
+# From https://github.com/aymen-nasri/blindspot (Apache-2.0) at commit 2dbac924598d4c1543d4faf3c090f9a549ec04ef.
+fault	set	path	sha256
+07	-	faults/control-plane/webhook-down.yaml	bb0da7ea6f16c635f38709eec0bd5ec4d8f6d32149db101e16cdb4a1df5b64a7
+07	stack-defaults	results/v0.2/webhook-down-1.json	4a538cc6eb436b25dad5ce5372787c2ee71c69186c67b8a0a3c53f9f7177867a
+07	stack-defaults	results/v0.2/webhook-down-2.json	00834e1e06edc0f73888a4912365850ba60bb41b0de2c0c9541e4bb6c6c0cefa
+07	stack-defaults	results/v0.2/webhook-down-3.json	9730a05182f334e2ed2265e1621814def858e5602cc9037c3d6ef1a7cbcd8713
+07	stack-defaults	results/v0.2/webhook-down-4.json	02794b6de4005c63d68fe5147578df769c51530ab78c527cb85f87b59cb73902
+07	stack-defaults	results/v0.2/webhook-down-5.json	489b358cb25f79c9e5c933db867ddc7cd7469be1466bbca77bc1f849bd54eeb8
+07	stack-defaults+blindspot	results/v0.5/webhook-down-1.json	42d332af7c9c942c4e271800eb01aa3bcf8f83c8438753482d81875e6299b719
+07	stack-defaults+blindspot	results/v0.5/webhook-down-2.json	be35a4c1e1c804f880fd5d2b1b98ab6f668940c8e991cad50b959437d0200405
+07	stack-defaults+blindspot	results/v0.5/webhook-down-3.json	5c8e80317c541f46aa664f8722fc03b3d713a18e9d5b53083d976853f7a40ba3
+07	stack-defaults+blindspot	results/v0.5/webhook-down-4.json	75ed755376f5656b4ba8e96905e930d7152b669cf62c9d6b78f1e6d746e6a99d
+07	stack-defaults+blindspot	results/v0.5/webhook-down-5.json	616376e33fe32216270bbcd861e4e6587b219393070499a209bdd73611875afc
+17	-	faults/nodes/kubelet-stopped.yaml	bc8198a09c7cfe0fa006fe9d379d820ab7ad5383dc4a7d94c1ef7a3aab3a8f34
+17	stack-defaults	results/v0.3/kubelet-stopped-1.json	c8e9da8fd9f08decb3192550c5cdc68960304976e301533fb7497229ca228046
+17	stack-defaults	results/v0.3/kubelet-stopped-2.json	87e861183bbf23c846b579ab5a3e8e557175b4c8366c7748344540512c099ecc
+17	stack-defaults	results/v0.3/kubelet-stopped-3.json	13b2f575e8c470f80b898eeac188b43096a69b5b3ce3739aa5f83e59ef5c75f0
+17	stack-defaults	results/v0.3/kubelet-stopped-4.json	ef9ad77bd5bfb1fbc3059f814fee55e4faaca9102f66238703093fcae934e1e8
+17	stack-defaults	results/v0.3/kubelet-stopped-5.json	6584c638419d7138c0b1962eeb4999a17fb82c18e25dd944037c0ac009cc4d13
+-	stack-defaults+blindspot	rules/blindspot.rules.yml	af3d19b3c98f05be0995164e6745d28c77c42f1ec7f1ad1cb5d084e60b3b79af
