@@ -19,6 +19,8 @@ overload:
   cpu_waiting_5m: 0.5        # over any 5 minutes, the share of time in which some task waited for a CPU
   etcd_commit_5m: 250ms      # over any 5 minutes, the time that 99% of etcd's commits stay under.
                              # 5 minutes without any commit are skipped
+  etcd_commit_before: 50ms   # the same over the last 5 minutes before the injection. Over it, the run stops and nothing is broken.
+                             # Added for milestone 3. Picked from the machine data of earlier full runs, scored or discarded. No alert was looked at
 
 # Metrics that a program shows only once something has happened, so an absent one proves nothing.
 # Such a metric is not "missing", so a rule that reads one can be judged. Each entry: {name: ..., source: link to the code}

@@ -21,7 +21,8 @@ func TestReadLimits(t *testing.T) {
 	}
 	o := l.Overload
 	if o.Before != 8*time.Minute || o.MissedEvaluations != 9 || o.SelfScrapeGap != 10*time.Second ||
-		o.CPUWaiting5m != 0.11 || o.EtcdCommit5m != 12*time.Millisecond {
+		o.CPUWaiting5m != 0.11 || o.EtcdCommit5m != 12*time.Millisecond ||
+		o.EtcdCommitBefore != 11*time.Millisecond {
 		t.Errorf("wrong overload limits: %+v", o)
 	}
 	if len(l.OnFailureMetrics) != 1 || l.OnFailureMetrics[0].Name != "errors_total" || l.OnFailureMetrics[0].Source == "" {
@@ -38,6 +39,14 @@ func TestReadLimitsAcceptsTheRealFile(t *testing.T) {
 
 func TestReadLimitsAllowsNoMissedEvaluation(t *testing.T) {
 	path := write(t, "limits.yaml", change(t, testLimits, "missed_evaluations: 9", "missed_evaluations: 0"))
+	if _, err := ReadLimits(path); err != nil {
+		t.Error(err)
+	}
+}
+
+// The limit before the injection may be as high as the limit of the whole run.
+func TestReadLimitsAllowsTheSameEtcdLimitBefore(t *testing.T) {
+	path := write(t, "limits.yaml", change(t, testLimits, "etcd_commit_before: 11ms", "etcd_commit_before: 12ms"))
 	if _, err := ReadLimits(path); err != nil {
 		t.Error(err)
 	}
@@ -85,6 +94,9 @@ func TestReadLimitsRefuses(t *testing.T) {
 		{"cpu_waiting_5m: 0.11", "cpu_waiting_5m: 1", "overload.cpu_waiting_5m"},
 		{"cpu_waiting_5m: 0.11", "cpu_waiting_5m: .inf", "overload.cpu_waiting_5m"},
 		{"etcd_commit_5m: 12ms", "etcd_commit_5m: 0s", "overload.etcd_commit_5m"},
+		{"etcd_commit_before: 11ms", "etcd_commit_before: 0s", "overload.etcd_commit_before"},
+		// Higher than etcd_commit_5m, it would stop no run that is not discarded anyway.
+		{"etcd_commit_before: 11ms", "etcd_commit_before: 13ms", "overload.etcd_commit_before"},
 		{"name: errors_total, ", "", "on_failure_metrics[0]"},
 		{`, source: "https://example.com/errors.go"`, "", "on_failure_metrics[0]"},
 		{"[{name", "[~, {name", "on_failure_metrics[0] is empty"},

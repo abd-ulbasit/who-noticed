@@ -90,8 +90,14 @@ func TestNumbers(t *testing.T) {
 	}
 	const missed = "prometheus_rule_group_iterations_missed_total"
 	const waiting = "node_pressure_cpu_waiting_seconds_total"
+	// A second etcd, always fast. The slower one counts.
+	const fastEtcd = `etcd_disk_backend_commit_duration_seconds_bucket{instance="2",le=`
+	fast := counter(rateBetween(0, 30*minute, 10, 10))
 	data := recorded(t, merged(samples{
-		prometheusUp: up,
+		fastEtcd + `"0.25"}`: fast,
+		fastEtcd + `"0.5"}`:  fast,
+		fastEtcd + `"+Inf"}`: fast,
+		prometheusUp:         up,
 		// Another job's, long gone at the end of the range: it must not count.
 		`up{job="another"}`: during(10*minute, 12*minute),
 		// One group misses 1 before the range, and 2 in it. One starts again from 0.
