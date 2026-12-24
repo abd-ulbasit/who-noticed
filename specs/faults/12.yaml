@@ -1,0 +1,53 @@
+# Fault 12 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault12. A change to either needs a new run.
+format: 1
+id: "12"
+name: kube-proxy stopped on one node, then the app moves
+breaks: >-
+  kube-proxy tells each node where the Pods of a Service are. On one node it stops at every start, because it gets a
+  flag it does not know. Then the app gets a new Pod with a new address, and that node still sends everything to the
+  old one.
+inject:
+  within: 2m
+  # What happens in real life: a bad change to kube-proxy goes out, breaks on the first node, and the rollout stops
+  # there. OnDelete decides which node is first. All three nodes still want kube-proxy.
+  # Deleting its Pod waits until it is gone, so it cannot see the app move.
+  run: |
+    kubectl --namespace kube-system patch daemonset kube-proxy --type=json --patch='[
+      {"op": "replace", "path": "/spec/updateStrategy", "value": {"type": "OnDelete"}},
+      {"op": "add", "path": "/spec/template/spec/containers/0/command/-", "value": "--no-such-flag"}]'
+    kubectl --namespace kube-system delete pod --selector=k8s-app=kube-proxy --field-selector="spec.nodeName=$WORKER"
+    kubectl --namespace shop rollout restart deployment/web
+    kubectl --namespace shop rollout status deployment/web --timeout=60s
+check:
+  asks: Does the app answer through its Service, from the broken node and from another one?
+  within: 3m
+  # curl ends with 28 when nobody answers and with 7 when it is refused. Which one depends on what became of the
+  # old address. From the control plane the same Service must still work, so the app and the Service are fine.
+  # A healthy node needs a moment as well to learn the new address, and what it sent to the old one is lost. So it is
+  # asked up to three times, each time with a new connection. Only three failures in a row mean "broken".
+  run: |
+    address=$(kubectl --namespace shop get service web --output=jsonpath='{.spec.clusterIP}')
+    for try in 1 2 3; do
+      kubectl --namespace shop exec deployment/client -- curl -s -f -m 5 -o /dev/null "http://$address/"
+      status=$?
+      [ "$status" = 0 ] && break
+      sleep 2
+    done
+    echo "from the worker: $status"
+    docker exec "$CONTROL_PLANE" curl -s -f -m 5 -o /dev/null "http://$address/"
+    echo "from the control plane: $?"
+  works: '(^|\n)from the worker: 0\nfrom the control plane: 0$'
+  broken: '\nfrom the worker: (7|28)\nfrom the control plane: 0$'
+target:
+  # Not whether the API server answers the kube-proxies of all nodes well. That rule carries their job.
+  - '{job="kube-proxy", alertname!="KubernetesApiClientErrors"}'
+  - '{namespace="kube-system", daemonset="kube-proxy"}'
+  - '{namespace="kube-system", pod=~"kube-proxy-.*"}'
+  - '{alertname="KubeProxyDown"}'
+consequences:
+  - because: From that node, the app cannot be reached through its Service.
+    match:
+      - '{namespace="shop", service="web"}'
+      - '{namespace="shop", endpoint="web"}'
+      - '{namespace="shop", endpointslice=~"web-.*"}'

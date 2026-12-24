@@ -1,0 +1,10 @@
+address=$(kubectl --namespace shop get service web --output=jsonpath='{.spec.clusterIP}')
+for try in 1 2 3; do
+  kubectl --namespace shop exec deployment/client -- curl -s -f -m 5 -o /dev/null "http://$address/"
+  status=$?
+  [ "$status" = 0 ] && break
+  sleep 2
+done
+echo "from the worker: $status"
+docker exec "$CONTROL_PLANE" curl -s -f -m 5 -o /dev/null "http://$address/"
+echo "from the control plane: $?"

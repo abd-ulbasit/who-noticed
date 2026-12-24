@@ -1,0 +1,6 @@
+address=$(kubectl --namespace shop get service web --output=jsonpath='{.spec.clusterIP}')
+pod=$(kubectl --namespace shop get pods --selector=app=web --output=jsonpath='{.items[*].status.podIP}')
+docker exec "$CONTROL_PLANE" curl -s -f -m 5 -o /dev/null "http://$address/"
+echo "through the Service: $?"
+docker exec "$CONTROL_PLANE" curl -s -f -m 5 -o /dev/null "http://$pod:8080/"
+echo "straight to its Pod: $?"

@@ -1,0 +1,56 @@
+# Fault 17 of the PRD, also in BlindSpot. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault17. A change to either needs a new run.
+format: 1
+id: "17"
+name: kubelet stopped on one node
+breaks: >-
+  The program that runs the Pods of a node stops. The containers go on, but the cluster takes the node for lost,
+  sends nobody there any more and cannot start its Pods elsewhere, because this cluster has no other node for them.
+inject:
+  within: 1m
+  run: docker exec "$WORKER" systemctl stop kubelet
+check:
+  asks: Does the app on that node answer through its Service?
+  within: 3m
+  # From the control plane, because nobody can get into a Pod of a node without a kubelet. curl ends with 7 when it is
+  # refused. The container still runs, so it must still answer at the address of its Pod: the app is fine.
+  run: |
+    address=$(kubectl --namespace shop get service web --output=jsonpath='{.spec.clusterIP}')
+    pod=$(kubectl --namespace shop get pods --selector=app=web --output=jsonpath='{.items[*].status.podIP}')
+    docker exec "$CONTROL_PLANE" curl -s -f -m 5 -o /dev/null "http://$address/"
+    echo "through the Service: $?"
+    docker exec "$CONTROL_PLANE" curl -s -f -m 5 -o /dev/null "http://$pod:8080/"
+    echo "straight to its Pod: $?"
+  works: '^through the Service: 0\nstraight to its Pod: 0$'
+  broken: '^through the Service: 7\nstraight to its Pod: 0$'
+target:
+  # Not when a certificate of the kubelet ends, and not how full a volume is. Those rules carry these labels too.
+  - '{node="who-noticed-worker", alertname!~"Kubelet(Client|Server)CertificateExpiration|KubePersistentVolume.*|KubernetesVolume.*"}'
+  # The kubelets of all nodes share this job, and so do the containers they measure. No node at all is allowed,
+  # because some rules count per job. One more is left out, about the API server's answers to any kubelet.
+  - '{job="kubelet", node=~"(who-noticed-worker)?", alertname!~"KubernetesApiClientErrors|Kubelet(Client|Server)CertificateExpiration|KubePersistentVolume.*|KubernetesVolume.*"}'
+  - '{alertname="KubeletDown"}'
+consequences:
+  - because: All apps ran on that node, and there is no other one for them.
+    match:
+      - '{namespace="shop"}'
+      # Not how full its volume is.
+      - '{namespace="stock", alertname!~"KubePersistentVolume.*|KubernetesVolume.*"}'
+  - because: metrics-server ran there too, and the API server passes requests for metrics.k8s.io on to it.
+    match:
+      - '{namespace="kube-system", deployment="metrics-server"}'
+      - '{namespace="kube-system", replicaset=~"metrics-server-.*"}'
+      - '{namespace="kube-system", pod=~"metrics-server-.*"}'
+      - '{name="v1beta1.metrics.k8s.io"}'
+  # By name, as in fault 6: these rules are about errors of the whole API server and keep no label of the broken part.
+  - because: The API server answers requests for metrics.k8s.io with an error.
+    match:
+      - '{alertname="KubeAPIErrorBudgetBurn"}'
+      - '{alertname="KubernetesApiServerErrors"}'
+  - because: The Pods that run on every node are no longer ready on that one.
+    match:
+      - '{namespace="kube-system", daemonset=~"kube-proxy|kindnet"}'
+      - '{namespace="kube-system", pod=~"(kube-proxy|kindnet)-.*"}'
+      - '{namespace="monitoring", daemonset="kps-prometheus-node-exporter"}'
+      # Its own numbers, about the disks and CPUs of all nodes, carry its name too. Only what is said about its Pod counts.
+      - '{namespace="monitoring", pod=~"kps-prometheus-node-exporter-.*", job=~"(kube-state-metrics)?"}'
