@@ -12,6 +12,7 @@ import (
 	"github.com/prometheus/prometheus/storage"
 
 	"github.com/abd-ulbasit/who-noticed/internal/result"
+	"github.com/abd-ulbasit/who-noticed/internal/spec"
 )
 
 const (
@@ -48,8 +49,7 @@ func Numbers(ctx context.Context, dir string, from, to time.Time) (result.Load, 
 	if err != nil {
 		return load, fmt.Errorf("work out the CPU waiting in %s: %w", dir, err)
 	}
-	commit, commitFound, err := largest(ctx, data, from, to,
-		`max(histogram_quantile(0.99, rate(etcd_disk_backend_commit_duration_seconds_bucket[5m])))`)
+	commit, commitFound, err := largest(ctx, data, from, to, spec.EtcdCommitQuery)
 	if err != nil {
 		return load, fmt.Errorf("work out etcd's commit time in %s: %w", dir, err)
 	}

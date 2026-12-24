@@ -1,6 +1,6 @@
 # The test bed: a control plane, a worker that faults may break, and a node only for the
-# monitoring, which is never broken. Every patch below is here so that Prometheus can scrape a control plane part.
-# kubeadm makes each of them listen on 127.0.0.1 only, which a Pod cannot reach.
+# monitoring, which is never broken. Every setting patched in below, but etcd's quota, is there so that Prometheus
+# can scrape a control plane part: kubeadm makes each of them listen on 127.0.0.1 only, which a Pod cannot reach.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
@@ -34,6 +34,9 @@ kubeadmConfigPatches:
         extraArgs:
           # etcd metrics, on the port the chart scrapes.
           - {name: listen-metrics-urls, value: "http://0.0.0.0:2381"}
+          # Room for 256 MiB, not the 2 GiB that etcd has by default, so that fault 4 can fill it within 5 minutes:
+          # https://github.com/etcd-io/etcd/blob/v3.7.0/server/storage/quota.go
+          - {name: quota-backend-bytes, value: "268435456"}
   - |
     apiVersion: kubeproxy.config.k8s.io/v1alpha1
     kind: KubeProxyConfiguration

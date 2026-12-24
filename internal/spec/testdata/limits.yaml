@@ -13,4 +13,5 @@ overload:
   self_scrape_gap: 10s
   cpu_waiting_5m: 0.11
   etcd_commit_5m: 12ms
+  etcd_commit_before: 11ms
 on_failure_metrics: [{name: errors_total, source: "https://example.com/errors.go"}]

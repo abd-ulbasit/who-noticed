@@ -1,0 +1,58 @@
+# Two webhooks: small servers that the API server calls, one for fault 7 and one for fault 8. They are separate, so
+# that one fault breaks one of them. Both are the test program that Kubernetes publishes. The first allows every Pod
+# of the bed, the second converts an object from one version to the other.
+# They run on the control plane and not on the worker, which fault 17 breaks: in that fault, new Pods should fail
+# for want of a node, not for want of a webhook.
+# up.sh makes the namespace and the certificate. hooks-in-use.yaml tells the API server to use the servers.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: admission, namespace: hooks}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: admission}}
+  template:
+    metadata: {labels: {app: admission}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      nodeSelector: {node-role.kubernetes.io/control-plane: ""}
+      tolerations: [{key: node-role.kubernetes.io/control-plane, effect: NoSchedule}]
+      containers:
+        - name: admission
+          image: registry.k8s.io/e2e-test-images/agnhost:2.68.0@sha256:bca0907778bb7505ffc553c3cc7ff58d0d532ba5529797546e080e931b25d062
+          args: [webhook, --tls-cert-file=/tls/tls.crt, --tls-private-key-file=/tls/tls.key, --port=8443]
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 200m, memory: 64Mi}}
+          readinessProbe: {httpGet: {path: /readyz, port: 8443, scheme: HTTPS}, periodSeconds: 5}
+          volumeMounts: [{name: tls, mountPath: /tls, readOnly: true}]
+      volumes: [{name: tls, secret: {secretName: hooks}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: admission, namespace: hooks}
+spec: {selector: {app: admission}, ports: [{port: 443, targetPort: 8443}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: converter, namespace: hooks}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: converter}}
+  template:
+    metadata: {labels: {app: converter}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      nodeSelector: {node-role.kubernetes.io/control-plane: ""}
+      tolerations: [{key: node-role.kubernetes.io/control-plane, effect: NoSchedule}]
+      containers:
+        - name: converter
+          image: registry.k8s.io/e2e-test-images/agnhost:2.68.0@sha256:bca0907778bb7505ffc553c3cc7ff58d0d532ba5529797546e080e931b25d062
+          args: [crd-conversion-webhook, --tls-cert-file=/tls/tls.crt, --tls-private-key-file=/tls/tls.key, --port=8443]
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 200m, memory: 64Mi}}
+          readinessProbe: {httpGet: {path: /readyz, port: 8443, scheme: HTTPS}, periodSeconds: 5}
+          volumeMounts: [{name: tls, mountPath: /tls, readOnly: true}]
+      volumes: [{name: tls, secret: {secretName: hooks}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: converter, namespace: hooks}
+spec: {selector: {app: converter}, ports: [{port: 443, targetPort: 8443}]}
