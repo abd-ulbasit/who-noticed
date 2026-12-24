@@ -22,6 +22,12 @@ overload:
   etcd_commit_before: 50ms   # the same over the last 5 minutes before the injection. Over it, the run stops and nothing is broken.
                              # Added for milestone 3. Picked from the machine data of earlier full runs, scored or discarded. No alert was looked at
 
+# The comparison with BlindSpot on faults 7 and 17, "Do we agree with BlindSpot?" in README.md.
+blindspot:
+  window: 30m                # an alert of ours counts up to this long after the injection. Not above window, at the top
+  median_within: 5m          # our first alert may come this far from the median of their trials, earlier or later
+  fired_more_than: 0.5       # it fires there when MORE than this share of their valid trials fired. Exactly half is not enough
+
 # Metrics that a program shows only once something has happened, so an absent one proves nothing.
 # Such a metric is not "missing", so a rule that reads one can be judged. Each entry: {name: ..., source: link to the code}
 # Absent means that nothing it counts has happened. It does not mean that a healthy cluster never has it.

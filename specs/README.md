@@ -1,8 +1,7 @@
 # The judge
 
 The exact meaning of the words in the [PRD](../docs/PRD.md#words-with-a-fixed-meaning). The program follows this page.
-All numbers are in [limits.yaml](limits.yaml), except those of [the comparison with BlindSpot](#do-we-agree-with-blindspot),
-which stand in that section until the program that reads them moves them to limits.yaml.
+All numbers are in [limits.yaml](limits.yaml).
 A change here gets a pull request of its own.
 **(C)** marks a point the PRD left open and Claude chose. The reasons are in `docs/milestones/1.md`.
 For repeated recordings each reason is given beside its point.
@@ -190,7 +189,7 @@ From the result files of one fault and set:
 
 - **Valid trial:** its `status` is `valid`. The others are not counted.
 - **A trial fired:** its `outcome` is `caught` or `fired, not delivered`. With any other outcome it did not.
-- **It fires there:** more than half of the valid trials fired. Exactly half is not more.
+- **It fires there:** more than half of the valid trials fired (`blindspot.fired_more_than`). Exactly half is not more.
   With no valid trial we do not agree.
 - **Their name:** the `first_relevant_alert` that is the most common among the trials that fired. If two names are
   equally common, there is no name to share, and we do not agree.
@@ -206,7 +205,7 @@ For each scored recording of the fault, and each set:
 - The recording and its quiet runs are replayed with that set. `stack-defaults` is at the version of the fault's row
   in the table. All points of [Which alerts count](#which-alerts-count) hold.
 - **It fires here:** there is a new alert that is relevant and turns to firing after the injection, and at most
-  30 minutes after it. At 30:00 it counts, one millisecond later it does not.
+  30 minutes (`blindspot.window`) after it. At 30:00 it counts, one millisecond later it does not.
 - **Our first alert:** the earliest of these. At the same millisecond the order is that of
   [Which alert earns it](#the-verdict).
 - **Our time:** from the injection of this recording to that firing.
@@ -214,8 +213,8 @@ For each scored recording of the fault, and each set:
 ### Agree
 
 - **On one recording and one set:** it fires neither there nor here. Or it fires both there and here, our first
-  alert has their name, and our time is at most 5 minutes from their time, earlier or later. Exactly 5 minutes
-  agrees. Times are compared to the millisecond. Anything else does not agree.
+  alert has their name, and our time is at most 5 minutes (`blindspot.median_within`) from their time, earlier or
+  later. Exactly 5 minutes agrees. Times are compared to the millisecond. Anything else does not agree.
 - **On a fault:** we agree when we agree on every scored recording that its row of the table rests on, and on each
   of them for every set that the fault's result files name. With no such recording there is no answer.
 - **The table** shows our verdict and its alert beside BlindSpot's outcomes, whatever this comparison says.
