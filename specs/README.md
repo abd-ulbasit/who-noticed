@@ -292,13 +292,14 @@ One of our rules is offered only if all of this holds:
 Before the full recordings, each of the six has a short trial on GitHub, and one quiet trial runs all checks. After the
 first full run of any of the six there is no trial any more.
 
-- **The recorder's reasons are of two kinds,** listed in [refusals.tsv](refusals.tsv). `outage` is about the outage
-  itself: its check, its injection, or how long the harm took to show. `other` is about the run: the machine, the clocks,
-  the snapshot. If a refused run has reasons of both kinds, `outage` decides. That a trial is a trial is no reason.
+- **The recorder's reasons are of three kinds,** listed in [refusals.tsv](refusals.tsv). `outage` is about the outage
+  itself: its check, its injection, or how long the harm took to show. `machine` is an etcd that was too slow just before
+  the injection, or did not say how fast it is. `other` is all the rest: the clocks, the files, the snapshot. If a refused
+  run has reasons of more than one kind, `outage` decides, and else `other`. That a trial is a trial is no reason.
 - **An outage is withdrawn** if its trial, its part of the quiet trial, or a full recording is refused for a reason of the
   kind `outage`, and it has no accepted full recording yet.
 - **An outage with an accepted full recording is never withdrawn.** The second recordings, and the quiet runs that count,
-  start only when each outage that is left has one.
+  start only when each outage that is left has one, or cannot be scored any more.
 - **Some runs decide nothing:** a run whose injection was skipped, and a run started from a branch other than `main`.
   Whatever their other reasons are, they neither withdraw an outage nor count as one of its runs. They are listed all the
   same.
@@ -307,30 +308,30 @@ first full run of any of the six there is no trial any more.
 
 ### Another run
 
-An outage that is not withdrawn has two full recordings. For each of these reasons it gets one more, and for no other. A
-program finds the reasons. Nobody may add one or leave one out.
+The rule "No quiet repeats" of the [PRD](../docs/PRD.md#how-we-know-it-is-right) holds. An outage that is not withdrawn
+gets two full recordings, and one more for each of these reasons, and for no other. A program finds the reasons. Nobody
+may add one or leave one out.
 
-1. **Nothing was recorded.** GitHub's public list of jobs says that the job failed or was cancelled, and that it kept no
-   recording. The page names each run of the six that was cancelled.
-2. **The recorder refused the run for reasons of the kind `other` alone.** If that is anything but a slow etcd, the
-   cause is found first. The page names it, and links the pull request if something had to be mended.
-3. **The machine was overloaded.** At most two more for each outage.
-4. **A third recording is missing,** and no third one was recorded yet. After one was, only reasons 1 to 3 give
-   another, within their limits. If they give none, the outage could not be scored.
+1. **The machine was overloaded.** That is a run that the recorder refused for reasons of the kind `machine` alone. Or it
+   is an accepted recording that is [not scored](#when-a-run-is-not-scored) for an overload. The second case gives at most
+   two more runs for each outage.
+2. **A third recording is missing,** and no third one was made yet. This is the third one that the PRD asks for when two
+   recordings disagree. After it was made, only reason 1 gives another run.
 
-A run that meets more than one of these reasons gets one more run, not one for each.
+A run that meets both reasons gives one more run, not two.
 
-The rule "No quiet repeats" of the [PRD](../docs/PRD.md#how-we-know-it-is-right) names the overload alone, which is
-reason 3. Reasons 1 and 2 go beyond its words: they are for runs that gave no accepted recording, and are found without looking at
-alerts. Reason 4 is the third recording that the PRD asks for in [milestone 2](../docs/PRD.md#milestones), when two
-recordings disagree.
+**No other run is made again.** It still counts as one of the runs of its outage. So an outage can be left with too few
+scored recordings, or without its third. Then it could not be scored, and gets no further run. These are:
 
-The first two hold for trials too. A full recording that is refused for a reason of the kind `outage` after another one was
-accepted is listed, not scored, and not made again.
+- **A run that left nothing,** because its job failed or was cancelled. *Why: else somebody could cancel a run to get
+  another one.* The page names each.
+- **A run that was refused for a reason of the kind `other`,** or for one of the kind `outage` after another recording was
+  accepted. For `other` the cause is found. The page names it, and links the pull request if something had to be mended.
+- **A run whose live and replayed alerts differ.** The mistake can be in the replay. If it is, the replay is mended in a
+  pull request that the page links, and the same recording is replayed again.
 
-**Live and replayed alerts that differ are no reason.** *Why: that is found by looking at alerts, and the mistake can be in
-the replay.* If it is, the replay is mended in a pull request that the page links, and the same recording is replayed
-again. Else the recording stays, and is not scored.
+**Trials are not under this rule,** as a trial is never scored. One that left nothing, or was refused without a reason of
+the kind `outage`, says nothing about the outage. It is made again before the first full run.
 
 ## Do we agree with BlindSpot?
 

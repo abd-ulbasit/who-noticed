@@ -16,8 +16,8 @@ jq=$root/.tools/bin/jq
 die() { echo "FAIL: $*" >&2; exit 1; }
 # A Go string on one line. The first group is what stands between the quotes.
 string='"(([^"\\]|\\.)*)"'
-# The kind of some reasons, written by hand. A line of the table has the kind outage, or -, exactly if
-# it fits one of these texts of that kind. So a line with the wrong kind fails, whichever way it went.
+# The kind of some reasons, written by hand. A line of the table has the kind outage, machine or - exactly
+# if it fits one of these texts of that kind. So a line with the wrong kind fails, whichever way it went.
 known='outage	the after check of fault "02" says works, want broken
 outage	faults/02.yaml has no check
 outage	no check after the injection says broken
@@ -25,6 +25,8 @@ outage	the first broken answer came 16m0s after inject_end, more than the 15m0s 
 outage	the injection took 4m0s, more than the 3m0s of fault "02"
 outage	the run stopped early: the injection ended with status 1: x
 outage	the run stopped early: the fault did not take effect: no answer was broken
+machine	the run stopped early: etcd was slow before the injection, so nothing was broken: 99% of its commits took up to 192.5ms in the last 5 minutes, limit 50ms
+machine	the run stopped early: etcd'\''s commit time before the injection is not known, so nothing was broken
 -	trial run: never scored'
 
 # code <folder>: what is in its Go files, without the tests.
@@ -109,7 +111,7 @@ check() {
     ($table | lines) as $table | ($reasons | lines) as $reasons
     | ($table[1:] | map(. / "\t")) as $all | ($all | map(select(length == 2))) as $rows
     | (select($table[0] != "kind\treason") | "the header is not kind, tab, reason"),
-      ($all[] | select(length != 2 or (.[0] | IN("outage", "other", "-") | not)) | "not a kind and a reason: \(.)"),
+      ($all[] | select(length != 2 or (.[0] | IN("outage", "machine", "other", "-") | not)) | "not a kind and a reason: \(.)"),
       ($reasons[] as $r | [$rows[] | select(.[1] as $p | $r | test($p))]
         | select(length != 1) | "\(length) lines for the reason: \($r)"),
       ($rows[] | .[1] as $p | [$reasons[] | select(test($p))] | length | select(. != 1)
@@ -174,7 +176,9 @@ planted 'not a kind and a reason' $table sed 's/^outage/outrage/'
 planted 'not a kind and a reason' $table also 'other'
 planted 'want the kind outage' $table sed 's/^outage\(.\^the injection took\)/other\1/'
 planted 'want the kind -' $table sed 's/^-/other/'
-planted 'no known text of the kind outage' $table sed 's/^other\(.\^the run stopped early: etcd was slow\)/outage\1/'
+planted 'want the kind machine' $table sed 's/^machine\(.\^the run stopped early: etcd was slow\)/other\1/'
+planted 'no known text of the kind outage' $table sed 's/^machine\(.\^the run stopped early: etcd was slow\)/outage\1/'
+planted 'no known text of the kind machine' $table sed 's/^other\(.\^healthy\)/machine\1/'
 planted 'no known text of the kind -' $table sed 's/^other\(.\^healthy\)/-\1/'
 planted 'the header is not kind' $table sed 's/^kind/sort/'
 

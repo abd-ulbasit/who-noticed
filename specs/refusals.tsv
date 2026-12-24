@@ -6,8 +6,8 @@ outage	^the first broken answer came
 outage	^the injection took 
 outage	^the run stopped early: the injection ended with status 
 outage	^the run stopped early: the fault did not take effect: 
-other	^the run stopped early: etcd's commit time before the injection is not known
-other	^the run stopped early: etcd was slow before the injection
+machine	^the run stopped early: etcd's commit time before the injection is not known
+machine	^the run stopped early: etcd was slow before the injection
 other	^the manifest has format 
 other	^the injection was skipped$
 other	^the code had changes that were not committed
