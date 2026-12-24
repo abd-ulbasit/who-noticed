@@ -40,6 +40,7 @@ var allFaults = slices.Concat(
 	// 1, 3, 6, 9 and 10
 	faultsOfMilestone2,
 	// 7, 8, 15 and 18
+	faults07081518,
 	// 11, 13, 14 and 16
 	faults11to16,
 	// 12 and 17

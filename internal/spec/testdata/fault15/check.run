@@ -1,0 +1,2 @@
+kubectl --namespace stock exec deployment/stock -- sh -c 'echo saved >/data/note && cat /data/note'
+kubectl --namespace stock get pods --selector=app=stock --output=jsonpath='{.items[*].status.conditions[?(@.type=="PodScheduled")].message}'

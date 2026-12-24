@@ -1,0 +1,8 @@
+kubectl apply --filename=- <<'END'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: stock-fast, namespace: stock}
+spec: {storageClassName: fast, accessModes: [ReadWriteOnce], resources: {requests: {storage: 16Mi}}}
+END
+kubectl --namespace stock patch deployment stock --type=json --patch='[
+  {"op": "replace", "path": "/spec/template/spec/volumes/0/persistentVolumeClaim/claimName", "value": "stock-fast"}]'

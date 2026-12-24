@@ -1,0 +1,41 @@
+# Fault 8 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault08. A change to either needs a new run.
+format: 1
+id: "08"
+name: CRD conversion webhook down
+breaks: >-
+  A custom resource has an old and a new version, and a small server translates between them. That server stops at
+  every start, because it gets a flag it does not know. The objects are stored in the old version, so nobody can read
+  them in the new one.
+inject:
+  within: 1m
+  # Recreate, or Kubernetes would keep the old Pod until a new one is ready. The number of Pods it wants stays 1.
+  run: |
+    kubectl --namespace hooks patch deployment converter --type=json --patch='[
+      {"op": "replace", "path": "/spec/strategy", "value": {"type": "Recreate"}},
+      {"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--no-such-flag"}]'
+check:
+  asks: Can the object be read in the new version?
+  within: 3m
+  # One object by its name. A list may come from the memory of the API server, where it is translated already.
+  # The old version is how it is stored and needs no translation, so it must still be readable.
+  run: |
+    kubectl --namespace shop get backends.v2.stable.example.com payment --output=jsonpath='new version: {.host}{"\n"}'
+    kubectl --namespace shop get backends.v1.stable.example.com payment --output=jsonpath='old version: {.hostPort}{"\n"}'
+  works: '^new version: payment\.example\.com\nold version: payment\.example\.com:443$'
+  broken: 'conversion webhook for stable\.example\.com/v1, Kind=Backend failed: .*\nold version: payment\.example\.com:443$'
+target:
+  - '{namespace="hooks", deployment="converter"}'
+  - '{namespace="hooks", replicaset=~"converter-.*"}'
+  - '{namespace="hooks", pod=~"converter-.*"}'
+  # What the API server calls the resource in its own numbers.
+  - '{crd_name="backends.stable.example.com"}'
+consequences:
+  # By name: these rules are about errors of the API server as a whole.
+  # The controller manager reads every kind of object there is, in the new version.
+  - because: The API server answers requests for these objects with an error.
+    match:
+      - '{alertname="KubeAPIErrorBudgetBurn"}'
+      - '{alertname="KubernetesApiServerErrors"}'
+      - '{alertname="KubeClientErrors"}'
+      - '{alertname="KubernetesApiClientErrors", job="kube-controller-manager"}'

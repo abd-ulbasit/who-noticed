@@ -1,0 +1,37 @@
+# Fault 18 of the PRD. The text of inject and check ran on a cluster, see
+# internal/spec/testdata/fault18. A change to either needs a new run.
+format: 1
+id: "18"
+name: kube-state-metrics down
+breaks: >-
+  kube-state-metrics tells Prometheus what is in the cluster: Pods, Deployments, nodes, Jobs. It stops at every
+  start, because it gets a flag it does not know. Prometheus goes on, but no longer knows any of that.
+inject:
+  within: 1m
+  # Recreate, or Kubernetes would keep the old Pod until a new one is ready. The number of Pods it wants stays 1.
+  run: |
+    kubectl --namespace monitoring patch deployment kps-kube-state-metrics --type=json --patch='[
+      {"op": "replace", "path": "/spec/strategy", "value": {"type": "Recreate"}},
+      {"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--no-such-flag"}]'
+check:
+  asks: Does Prometheus know how many Pods there are?
+  within: 3m
+  # The second line shows that Prometheus answers and still gets numbers from others.
+  run: |
+    for query in 'count(kube_pod_info)' 'count(up == 1)'; do
+      prom query --data-urlencode "query=$query" | jq -r --arg query "$query" '"\($query): \(.data.result[0].value[1] // "nothing")"'
+    done
+  works: '^count\(kube_pod_info\): \d+\ncount\(up == 1\): \d+$'
+  broken: '^count\(kube_pod_info\): nothing\ncount\(up == 1\): \d+$'
+target:
+  # Every alert made from its numbers has this job too, so an alert that names a node, or a Pod or something
+  # else than its own, is not about it.
+  - '{job="kube-state-metrics", namespace=~"(monitoring)?", pod=~"(kps-kube-state-metrics-.*)?", node="", deployment=~"(kps-kube-state-metrics)?", daemonset="", statefulset=""}'
+  - '{namespace="monitoring", deployment="kps-kube-state-metrics"}'
+  - '{namespace="monitoring", replicaset=~"kps-kube-state-metrics-.*"}'
+  - '{namespace="monitoring", pod=~"kps-kube-state-metrics-.*", node="", deployment=~"(kps-kube-state-metrics)?", daemonset="", statefulset=""}'
+  # By name: these rules add up over all copies of kube-state-metrics and keep no label of it.
+  - '{alertname="KubeStateMetricsListErrors"}'
+  - '{alertname="KubeStateMetricsWatchErrors"}'
+  - '{alertname="KubeStateMetricsShardingMismatch"}'
+  - '{alertname="KubeStateMetricsShardsMissing"}'

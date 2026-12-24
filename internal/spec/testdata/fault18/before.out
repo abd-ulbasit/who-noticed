@@ -1,0 +1,2 @@
+count(kube_pod_info): 30
+count(up == 1): 28
