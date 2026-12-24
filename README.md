@@ -20,9 +20,9 @@ The owner predicts what the alerts will say about each outage, in [predictions.c
 only if it is written before seeing a result. For five outages the owner had already seen an early one, so those are
 marked `no`. If you want to predict too, write yours down before you open any of these:
 
-- The releases of this repository, the downloads of a run of the workflow `record`, and what `make table` and
-  `make score` write. They hold what Prometheus recorded, also in short trials. From run 11 on, the name of a run says
-  which faults it has.
+- The releases of this repository, the downloads of a run of the workflow `record`, and what `make table`,
+  `make score` and `make compare` write. They hold what Prometheus recorded, also in short trials. From run 11 on, the
+  name of a run says which faults it has.
 - Runs 7 to 13 of the workflow `bed`. They were experiments with faults of milestones 1 and 2. Most of their logs name
   alerts, and their downloads hold the same kind of data.
 - [The PRD](docs/PRD.md) and the pages under [Earlier work](#earlier-work). They say what others saw or expect in some of

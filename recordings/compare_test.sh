@@ -40,7 +40,7 @@ esac' 'MadeUpAlert: do not agree'
 # Made-up faults 31 and 32 are in the list. Fault 05 is not.
 printf '# a comment\nfault\tset\tpath\tsha256\n31\t-\ta\ts\n31\tx\tb\ts\n32\tx\tc\ts\n-\tx\td\ts\n' \
   >"$repo/specs/blindspot.tsv"
-printf 'milestone\tbed_sha256\n1\tbed-1\n2\tbed-2\n3\tbed-3\n' >"$repo/recordings/milestones.tsv"
+printf 'milestone\tbed_sha256\n1\tbed-1\n2\tbed-2\n3\tbed-3\n4\tbed-4\n' >"$repo/recordings/milestones.tsv"
 {
   printf 'id\tfault\taccepted\treason\tbytes\tsha256\turl\tbed_sha256\n'
   while read -r id fault accepted bed; do
@@ -48,6 +48,7 @@ printf 'milestone\tbed_sha256\n1\tbed-1\n2\tbed-2\n3\tbed-3\n' >"$repo/recording
   done <<'END'
 31-a 31 yes bed-3
 31-other-bed 31 yes bed-2
+31-later-bed 31 yes bed-4
 31-rejected 31 no bed-3
 32-a 32 yes bed-3
 32-b 32 yes bed-3
@@ -55,11 +56,13 @@ printf 'milestone\tbed_sha256\n1\tbed-1\n2\tbed-2\n3\tbed-3\n' >"$repo/recording
 quiet-1 quiet yes bed-3
 quiet-2 quiet yes bed-3
 quiet-other-bed quiet yes bed-1
+quiet-later-bed quiet yes bed-4
 quiet-rejected quiet no bed-3
 END
 } >"$repo/recordings/index.tsv"
 
-# left_by_table: what "make table MILESTONE=3" leaves: every accepted run, those of other beds too.
+# left_by_table: what "make table MILESTONE=3" leaves: the accepted runs up to milestone 3, those of
+# earlier beds too. None of a later bed.
 left_by_table() {
   local id
   rm -rf "$table"
