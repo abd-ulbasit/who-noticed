@@ -3,13 +3,19 @@ package replay
 // Which firings the join holds against each other, and by which limits and times.
 
 import (
+	"context"
 	"math"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/prometheus/prometheus/model/value"
+
+	"github.com/abd-ulbasit/who-noticed/internal/result"
+	"github.com/abd-ulbasit/who-noticed/internal/score"
+	"github.com/abd-ulbasit/who-noticed/internal/scorecase"
 )
 
 // pairs ran live too, but the test writes the live alerts itself, so that they
@@ -80,5 +86,43 @@ func TestRecordingComparesLiveWithReplay(t *testing.T) {
 	}
 	if agreement.Same || !slices.EqualFunc(got, want, strings.HasPrefix) {
 		t.Errorf("same %t, differences\n%q\nwant the starts\n%q", agreement.Same, got, want)
+	}
+}
+
+// Live and replay can put the same firing in different minutes. The scorer takes
+// the replay's.
+func TestScorerTakesTheMinuteOfTheReplay(t *testing.T) {
+	job := madeUp(t, nil)
+	replay := replayed(t, job)
+	live, err := LiveAlerts(context.Background(), filepath.Join(job.Recordings, job.ID, "tsdb"), replay.From, replay.To)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases, err := scorecase.ReadAll("../../specs/scores")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The input of the made-up score "named", with its alerts replaced by Close
+	// from the replay, moved to the injection of that input.
+	in := cases[slices.IndexFunc(cases, func(c scorecase.Case) bool { return c.Name == "named" })].Input
+	inject := at(10 * minute)
+	closed := replay.Alerts[slices.IndexFunc(replay.Alerts,
+		ofRule(replay.Rules[slices.IndexFunc(replay.Rules, hasName("Close"))].ID))]
+	moved := slices.Clone(closed.Changes)
+	for i := range moved {
+		moved[i].At = in.Run.Recording.Manifest.Times.InjectStart.Add(moved[i].At.Sub(inject))
+	}
+	closed.Changes = moved
+	in.Run.Replay.Rules, in.Run.Replay.Alerts = replay.Rules, []result.Alert{closed}
+
+	got := score.Score(in)
+	if got.EarnedBy == nil {
+		t.Fatalf("no alert earned the verdict, problems: %v", got.Problems)
+	}
+	fired := live[slices.IndexFunc(live, func(a result.Alert) bool { return a.Labels["alertname"] == "Close" })]
+	liveMinute := int(fired.Changes[0].At.Sub(inject).Minutes())
+	// Live fires 2 and a half minutes after the injection, the replay 3 or more.
+	if scored := int(got.EarnedBy.Seconds / 60); liveMinute != 2 || scored != 3 {
+		t.Errorf("live minute %d, minute of the scorer %d; want 2 and 3", liveMinute, scored)
 	}
 }
