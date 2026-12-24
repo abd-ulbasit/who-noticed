@@ -83,8 +83,20 @@ for id in "$@"; do
 done
 # Without ids, missed.sh would answer for every outage.
 [[ -n $left ]] || fail "all of the six are withdrawn, so there are no sentences. Ask the owner"
+
+# accepted <fault>: the ids of its accepted recordings.
+accepted() { awk -F'\t' -v fault="$1" 'NR > 1 && $3 == "yes" && $2 "" == fault "" {print $1}' "$index"; }
+[[ -f $index ]] || fail "no $index. Run make table MILESTONE=$milestone first"
+# An outage can be done and have no accepted recording: it could not be scored. missed.sh refuses one.
+recorded=''
+for id in $left; do
+  ids=$(accepted "$id")
+  [[ -z $ids ]] || recorded+=" $id"
+done
+none="none of the outages that are left has an accepted recording, so there are no sentences. Ask the owner"
+[[ -n $recorded ]] || fail "$none"
 # shellcheck disable=SC2086 # each id is one word
-recordings/missed.sh "$milestone" "${sets[@]}" $left >/dev/null
+recordings/missed.sh "$milestone" "${sets[@]}" $recorded >/dev/null
 
 # verdict <file>: the verdict of a score file and the alert behind it, or "not scored" and "-".
 verdict() {
@@ -102,8 +114,8 @@ N=0 X=0 M=0 K=0 U=0
 verdicts='outage	recording	rule set	verdict	alert'
 scored_recordings=''
 for id in $left; do
-  # missed.sh has made sure that there is at least one accepted recording.
-  ids=$(awk -F'\t' -v fault="$id" 'NR > 1 && $3 == "yes" && $2 "" == fault "" {print $1}' "$index")
+  ids=$(accepted "$id")
+  [[ -n $ids ]] || verdicts+=$'\n'"$id	-	-	no accepted recording	-"
   scored=0 named=yes
   for recording in $ids; do
     states=''
@@ -126,7 +138,7 @@ for id in $left; do
     # The last word that was read is ours.
     [[ $word == named ]] || named=no
   done
-  # missed.sh has made sure that the table has these columns and lines of this fault.
+  # missed.sh has made sure of the columns, and of the lines of each fault that has a recording.
   third=$(awk -F'\t' -v fault="$id" 'NR == 1 {for (i = 1; i <= NF; i++) at[$i] = i; next}
     $at["fault"] "" == fault "" && $at["third missing"] != "no" {print "yes"}' "$table")
   # An outage that could not be scored is in none of these numbers.

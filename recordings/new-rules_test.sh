@@ -56,16 +56,19 @@ score() {
   esac >"$1"
 }
 # outage <id> <state> <third missing> <verdicts of stack-defaults> <of awesome> <of ours>: the verdicts of
-# its recordings, with commas. Each recording that is scored has a line in hours.tsv, of no time.
+# its recordings, with commas. Each recording that is scored has a line in hours.tsv, of no time. "third
+# missing" is one word for both rule sets, or one for each with a comma, stack-defaults first.
 outage() {
-  local id=$1 i set one two ours
+  local id=$1 i set third one two ours
   printf '%s\t%s\t\t\n' "$1" "$2" >>"$folder/due.tsv"
   IFS=, read -ra one <<<"$4"
   IFS=, read -ra two <<<"$5"
   IFS=, read -ra ours <<<"$6"
   for set in stack-defaults awesome; do
+    third=${3%,*}
+    [[ $set == stack-defaults ]] || third=${3#*,}
     # A line of the table. Only the fault, the rule set and "third missing" are read.
-    printf '%s\t%s\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t%s\n' "$id" "$set" "$3" >>"$folder/table.tsv"
+    printf '%s\t%s\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t%s\n' "$id" "$set" "$third" >>"$folder/table.tsv"
   done
   for i in "${!one[@]}"; do
     printf '%s-%s\t%s\tyes\t\t1\tsum\turl\tbed\n' "$id" "$i" "$id" >>"$folder/index.tsv"
@@ -202,6 +205,42 @@ same "an outage that we and a set named" "$(grep -E 'named|bad' "$new/later.md" 
 Both other rule sets missed 3 of them. Our rules named 1 of those.
 This is a bad result."
 
+# An outage that one set did not miss is not in U, also if the other is not known. specs/new-rules.yaml has
+# this with stack-defaults as the set that named it. Here it is awesome.
+empty_folder
+outage 19 "done" no unjudged,unjudged named,named silent,silent
+for id in 20 21 22; do outage "$id" "done" no named,named silent,silent silent,silent; done
+quiet 10 3600
+new_rules 9 19 20 21 22
+same "awesome named it and stack-defaults is not known" "$(grep -E 'known|needed' "$new/later.md" 2>/dev/null)" \
+  "The four do not show whether our rules are needed."
+
+# A third recording that is missing for one of the two rule sets, whichever, leaves the outage out.
+for third in yes,no no,yes; do
+  empty_folder
+  outage 19 "done" "$third" silent,silent silent,silent named,named
+  quiet 10 3600
+  new_rules 9 19
+  same "third missing $third" "$(head -n 1 "$new/later.md" 2>/dev/null)" "0 of the one outages could be scored."
+done
+
+# refused_run <id>: a line of the index for a run of the outage that was not accepted. It has no score file.
+refused_run() { printf '%s-refused\t%s\tno\tmade up\t1\tsum\turl\tbed\n' "$1" "$1" >>"$folder/index.tsv"; }
+# An outage can be done without an accepted recording. It could not be scored, and the others still get
+# their sentences. No refused run is read, neither of that outage nor of one that has recordings.
+one_outage
+printf '20\tdone\t\t\n' >>"$folder/due.tsv"
+refused_run 19
+refused_run 20
+new_rules 9 19 20
+went_through "an outage without an accepted recording"
+same "its numbers" "$(grep -E 'outages could|named' "$new/later.md" 2>/dev/null)" \
+  "1 of the two outages could be scored.
+Our rules named 1 of them.
+Both other rule sets missed 1 of them. Our rules named 1 of those."
+same "its line in details.md" "$(grep '^    20' "$new/details.md" 2>/dev/null)" \
+  "    20	-	-	no accepted recording	-"
+
 # H is the sum of both kinds, rounded down to one decimal.
 # hours <seconds of each of ten quiet runs> <of one of the recordings> <H>
 hours() {
@@ -285,10 +324,12 @@ for text in '' 'not JSON' '{}' '{"scored":"false"}' '{"scored":false} {"scored":
   echo "$text" >"$repo/$ours"
   refused "a score file holds $text" "FAIL: $ours is not a score file that this script reads"
 done
-one_outage
-score "$repo/$ours" - ''
-refused "one set scored a recording and another did not" \
-  "FAIL: the three sets do not agree on whether 19-1 is scored. Score them again"
+for file in "$ours" .runs/milestone-9/runs/19-1/{stack-defaults,awesome}.score.json; do
+  one_outage
+  score "$repo/$file" - ''
+  refused "$file alone says not scored" \
+    "FAIL: the three sets do not agree on whether 19-1 is scored. Score them again"
+done
 
 for name in alarms hours; do
   file=.runs/new-rules/$name.tsv
@@ -355,6 +396,12 @@ refused "two lines, but none for one of the ids" \
 one_outage
 printf '18\tdone\t\t\n' >>"$folder/due.tsv"
 refused "no fault file" "FAIL: no specs/faults/18.yaml" 9 19 18
+empty_folder
+printf '20\tdone\t\t\n' >>"$folder/due.tsv"
+refused_run 20
+quiet 10 3600
+want="FAIL: none of the outages that are left has an accepted recording, so there are no sentences."
+refused "no outage has an accepted recording" "$want Ask the owner" 9 20
 usage="FAIL: say which milestone and the ids of the six, as in: recordings/new-rules.sh 4 19 20 21 22 23 24"
 for args in '' 9; do
   one_outage
