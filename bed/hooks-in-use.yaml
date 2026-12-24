@@ -1,0 +1,43 @@
+# Tells the API server to use the two servers of hooks.yaml. up.sh applies it when both are ready, and puts the
+# certificate of this cluster in the place of CA_BUNDLE.
+#
+# Every new Pod is sent to the first server, which has to allow it. Two namespaces are left out: kube-system, or a
+# broken webhook could keep the cluster from repairing itself, and the webhooks' own, or they could never come back.
+# https://kubernetes.io/docs/concepts/cluster-administration/admission-webhooks-good-practices/
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata: {name: hooks}
+webhooks:
+  - name: pods.hooks.example.com
+    admissionReviewVersions: [v1]
+    sideEffects: None
+    failurePolicy: Fail
+    clientConfig: {service: {namespace: hooks, name: admission, path: /pods}, caBundle: CA_BUNDLE}
+    rules: [{operations: [CREATE], apiGroups: [""], apiVersions: [v1], resources: [pods]}]
+    namespaceSelector:
+      matchExpressions: [{key: kubernetes.io/metadata.name, operator: NotIn, values: [kube-system, hooks]}]
+---
+# A resource in the middle of an upgrade: everybody reads the new version, v2, and what is stored is still the old
+# one, v1. So each read of v2 goes through the converter. The group and the two forms are those the test program knows:
+# https://github.com/kubernetes/kubernetes/blob/c255f770506e/test/images/agnhost/crd-conversion-webhook/converter/example_converter.go
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: backends.stable.example.com}
+spec:
+  group: stable.example.com
+  scope: Namespaced
+  names: {plural: backends, singular: backend, kind: Backend}
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema: {openAPIV3Schema: {type: object, properties: {hostPort: {type: string}}}}
+    - name: v2
+      served: true
+      storage: false
+      schema: {openAPIV3Schema: {type: object, properties: {host: {type: string}, port: {type: string}}}}
+  conversion:
+    strategy: Webhook
+    webhook:
+      conversionReviewVersions: [v1]
+      clientConfig: {service: {namespace: hooks, name: converter, path: /crdconvert}, caBundle: CA_BUNDLE}

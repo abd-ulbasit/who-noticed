@@ -71,11 +71,14 @@ that there is a recording that may not be scored, with the reasons beside it. St
 The test bed is a three-node kind cluster. It runs `kube-prometheus-stack` and
 [metrics-server](https://github.com/kubernetes-sigs/metrics-server), both at pinned versions. A CronJob starts a
 short Pod every 2 minutes. There is also a small web app with a client, a second Service to the same Pod, and a
-namespace that cannot be deleted. One node is only for the monitoring, and Prometheus is read through a port on it,
-`127.0.0.1:30090`. Its admin API is on, so that a snapshot of its data can be made.
+namespace that cannot be deleted. For the faults of milestone 3 it also runs two webhooks, a custom resource with a
+program that reads it, and an app with a quota and a disk. etcd may use 256 MiB here, not the 2 GiB it has by
+default. One node is only for the monitoring, and Prometheus is read through a port on it, `127.0.0.1:30090`. Its
+admin API is on, so that a snapshot of its data can be made.
 
 You need macOS on Apple silicon or Linux on x86-64, `bash`, `git`, `make`, `curl`, `tar`, `diff` and `shasum`, and for
-the test bed a running Docker. `make table` needs no Docker. It needs [Go](https://go.dev/dl/), and so does
+the test bed a running Docker and `openssl`, which makes the certificate of the webhooks. `make table` needs neither
+Docker nor `openssl`. It needs [Go](https://go.dev/dl/), and so does
 `make check`, which on Linux also needs a C compiler for the race detector. Go 1.21 or later will do: if
 [go.mod](go.mod) names a newer version, Go [downloads it itself](https://go.dev/doc/toolchain), unless `GOTOOLCHAIN`
 says otherwise. Other tools are downloaded into `.tools/` at pinned versions and checked by sha256.

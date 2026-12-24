@@ -112,12 +112,17 @@ for answer in targets alerts monitors cluster; do
 done
 NO_TOOLS=1 expect "tools missing" 2 ""
 
-# workload.yaml is applied as it is, so it writes the image out. Fault checks use AGNHOST.
+# These files are applied as they are, so they write the image out. Fault checks use AGNHOST.
 # shellcheck source=bed/env.sh
 source "$root/bed/env.sh"
-# Wherever it stands in its line: after a "- " or inside { } too.
-images=$(grep -o 'image: *[^ ,}]*' "$root/bed/workload.yaml" | sed 's/^image: *//' | sort -u) || true # no image at all fails below
-[[ $images == "$AGNHOST" ]] || { echo "FAIL: workload.yaml has an image that is not AGNHOST: $images" >&2; failed=1; }
+for file in workload.yaml hooks.yaml; do
+  # Wherever it stands in its line: after a "- " or inside { } too.
+  images=$(grep -o 'image: *[^ ,}]*' "$root/bed/$file" | sed 's/^image: *//' | sort -u) || true # no image at all fails below
+  [[ $images == "$AGNHOST" ]] || { echo "FAIL: $file has an image that is not AGNHOST: $images" >&2; failed=1; }
+done
+# kind names the nodes after the cluster, in the order of kind.yaml. Fault 17 writes the second name out.
+[[ ${WORKER-} == who-noticed-worker ]] ||
+  { echo "FAIL: WORKER is '${WORKER-}', and kind names the second node who-noticed-worker" >&2; failed=1; }
 
 ((failed == 0)) || exit 1
 ok=1
