@@ -48,6 +48,10 @@ func (job Job) load() (Input, string, error) {
 	if err != nil {
 		return none, "", err
 	}
+	// It would be its own baseline: all that fired in it would be left out.
+	if (spec.Fault{ID: run.Manifest.Fault.ID}).Quiet() {
+		return none, "", fmt.Errorf("%s is a quiet run: a quiet run is not scored", job.ID)
+	}
 	fault, err := job.fault(run.Manifest.Fault.ID)
 	if err != nil {
 		return none, "", err

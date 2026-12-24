@@ -274,6 +274,7 @@ func TestLoadRefuses(t *testing.T) {
 		says   string
 	}{
 		{func(w *world) { w.job.ID = "gone" }, "open the recording in"},
+		{func(w *world) { w.job.ID = "quiet1" }, "quiet1 is a quiet run: a quiet run is not scored"},
 		{func(w *world) {
 			w.must(os.Rename(w.path("recordings/run"), w.path("recordings/renamed")))
 			w.job.ID = "renamed"

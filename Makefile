@@ -28,6 +28,7 @@ rulesets: ## Get both rule sets and check their checksums and rule counts
 	rulesets/test.sh
 
 recordings: ## Try the scripts of the recordings on made-up runs
+	recordings/table_test.sh
 	recordings/test.sh
 
 closing: ## Try the script that closes milestone 1 on a made-up run
@@ -67,3 +68,7 @@ record: ## One run on a fresh cluster, then delete it: make record FAULT=02 (or 
 
 down: ## Delete the test bed cluster
 	bed/down.sh
+
+.PHONY: table
+table: ## From the released recordings to the table, in .runs/table.md
+	@recordings/table.sh
