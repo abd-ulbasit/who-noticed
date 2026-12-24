@@ -78,12 +78,14 @@ replay() {
 # new <rule> <labels> <seconds> <is>: one new alert of a score.
 new() { printf '{"rule":"%s","labels":%s,"seconds":%s,"severity":"warning","is":"%s",' "$@"
   printf '"pending_in_quiet_run":false},'; }
-# score <recording> <scored> <quiet runs used> <new alerts>
+# score <recording> <scored> <quiet runs used> <quiet runs refused> <new alerts>
 score() {
   mkdir -p "$runs/$1"
-  "$jq" --arg id "$1" --arg sha "$sha" --argjson scored "$2" --argjson quiet "$3" --argjson new "[${4%,}]" \
-    '.recording = $id | .set = {name: "yours", sha256: $sha} | .scored = $scored | .quiet_used = $quiet
-      | .new = $new' "$root/internal/result/testdata/score.json" >"$runs/$1/yours.score.json"
+  "$jq" --arg id "$1" --arg sha "$sha" --argjson scored "$2" --argjson used "$3" --argjson refused "$4" \
+    --argjson new "[${5%,}]" \
+    '.recording = $id | .set = {name: "yours", sha256: $sha} | .scored = $scored | .quiet_used = $used
+      | .quiet_refused = ($refused | map({id: ., reasons: []})) | .new = $new' \
+    "$root/internal/result/testdata/score.json" >"$runs/$1/yours.score.json"
 }
 # named <name> [more labels]: the labels of an alert.
 named() { printf '{"alertname":"%s"%s}' "$1" "${2:-}"; }
@@ -114,12 +116,15 @@ answered() {
 
 printf 'milestone\tbed_sha256\n1\tbed-1\n4\tbed-4\n' >"$repo/recordings/milestones.tsv"
 # made_up: all folders and files as they should be. 31 has a scored and an unscored recording, 32 a scored
-# one. 33 has none that is accepted. q-some is used for the first two recordings alone, so it does not count.
+# one. 33 has none that is accepted. q-one and q-two are used for all three, so they count. Each recording
+# also has one quiet run that it alone does not use: q-not-a, q-not-b and q-some. q-no is not accepted, so
+# no score has it.
 made_up() {
   rm -rf "$table" "$repo/.runs/score" "$out"
   mkdir -p "$table"
   {
     printf 'id\tfault\taccepted\treason\tbytes\tsha256\turl\tbed_sha256\n'
+    local id fault accepted bed
     while read -r id fault accepted bed; do
       printf '%s\t%s\t%s\t\t1\tsum\turl\t%s\n' "$id" "$fault" "$accepted" "$bed"
       [[ $accepted == no ]] || manifest "$id" 10:00:00.120
@@ -132,6 +137,9 @@ made_up() {
 q-one quiet yes bed-4
 q-two quiet yes bed-4
 q-some quiet yes bed-4
+q-not-a quiet yes bed-4
+q-not-b quiet yes bed-4
+q-no quiet no bed-4
 q-old quiet yes bed-1
 q-old-no quiet no bed-1
 END
@@ -142,14 +150,14 @@ END
   replay 31-a "$(alert $first "$(named AtInjection)" firing@10:10:00.000)
     $(alert $first "$(named AfterInjection)" firing@10:10:00.001)"
   # Only the alerts about something else count, each set of labels once, the first that has it.
-  score 31-a true '["q-two", "q-one", "q-some"]' \
+  score 31-a true '["q-two", "q-one", "q-some", "q-not-b"]' '["q-not-a"]' \
     "$(new $first "$(named Else)" 125.9 other)$(new $third "$(named Else)" 126 other)
      $(new $first "$(named Target)" 1 target)$(new $first "$(named Consequence)" 1 consequence)
      $(new $second "$(named Late)" 3599.999 other)"
   # Not scored: nothing of it counts, but its list of quiet runs does. It needs no replay.
-  score 31-b false '["q-one", "q-two", "q-some"]' ''
+  score 31-b false '["q-one", "q-two", "q-some", "q-not-a"]' '["q-not-b"]' ''
   replay 32-a ''
-  score 32-a true '["q-one", "q-two"]' "$(new $first "$(named Else)" 60 other)"
+  score 32-a true '["q-one", "q-two", "q-not-a", "q-not-b"]' '["q-some"]' "$(new $first "$(named Else)" 60 other)"
 
   replay q-one "$(alert $first "$(named OverByThen)" firing@09:59:00.000 inactive@10:00:00.000)
     $(alert $first "$(named FiringAtHealthy)" pending@09:58:00.000 firing@09:59:00.000)
@@ -161,11 +169,15 @@ END
     $(alert $second "$(named AfterTheEnd)" firing@11:25:00.001)
     $(alert $first "$(named Info ',"severity":"info"')" firing@10:30:00.000)
     $(alert $first "$(named None ',"severity":"none"')" firing@10:30:00.000)
-    $(alert $first "$(named Proof ',"pod":"proof-1"')" firing@10:30:00.000)
+    $(alert $first "$(named Proof ',"persistentvolumeclaim":"proof-1"')" firing@10:30:00.000)
+    $(alert $first "$(named Waterproof ',"pod":"waterproof-1"')" firing@10:30:00.000)
     $(alert $first "$(named OnlyPending)" pending@10:30:00.000 inactive@10:31:00.000)
     $(alert $first "$(named Odd ',"note":"a\tb \"c\"\nd","severity":"critical"')" firing@10:50:00.120)"
   replay q-two ''
-  replay q-some "$(alert $first "$(named DoesNotCount)" firing@10:30:00.000)"
+  local other
+  for other in q-some q-not-a q-not-b; do
+    replay $other "$(alert $first "$(named DoesNotCount)" firing@10:30:00.000)"
+  done
   replay q-old "$(alert $second "$(named Earlier)" firing@10:05:00.000)"
 }
 
@@ -185,6 +197,7 @@ wanted=$(
   odd false q-one 29 $first SameLabels "$said_first"
   odd false q-one 29 $third SameLabels '"The third"'
   odd false q-one 84 $second AtTheEnd '"The second"'
+  line false q-one 29 $first '{"alertname":"Waterproof","pod":"waterproof-1"}' "$said_first"
   line false q-one 50 $first '{"alertname":"Odd","note":"a\tb \"c\"\nd","severity":"critical"}' "$said_first"
   odd earlier q-old 4 $second Earlier '"The second"'
 )
@@ -198,9 +211,10 @@ answered "all of them" "$wanted" "$hours"
 
 # Nothing to count: no alarm, and no quiet run that counts.
 made_up
-score 31-a true '[]' ''
-score 31-b false '[]' ''
-score 32-a true '[]' ''
+none='["q-one", "q-two", "q-some", "q-not-a", "q-not-b"]'
+score 31-a true '[]' "$none" ''
+score 31-b false '[]' "$none" ''
+score 32-a true '[]' "$none" ''
 replay 31-a ''
 replay q-old ''
 alarms
@@ -259,12 +273,25 @@ for change in 'text:' 'text:not JSON' 'text:{}' '., .' '.format = 2' '.recording
   broken .runs/score/runs/q-one/yours.json "$change" 'a replay with the rules in rules'
 done
 for change in 'text:' 'text:{}' '., .' '.format = 2' '.recording = "31-b"' '.set.sha256 = "older rules"' \
-  '.scored = "false"' 'del(.quiet_used)' 'del(.new)' '.new[0].is = "Other"' 'del(.new[0].seconds)' \
-  '.new[0].rule = "no-such-rule"'; do
+  '.scored = "false"' 'del(.quiet_used)' 'del(.quiet_refused)' 'del(.new)' '.new[0].is = "Other"' \
+  'del(.new[0].seconds)' '.new[0].rule = "no-such-rule"'; do
   broken .runs/score/runs/31-a/yours.score.json "$change" 'a score of the rules in rules'
 done
 for change in 'text:' '.id = "q-two"' 'del(.times.healthy)' 'del(.settings.window_seconds)'; do
   broken .runs/milestone-4/recordings/q-one/manifest.json "$change" 'a manifest that this script reads'
+done
+
+# A quiet run that was accepted after the scores were made is in neither list of them. It must not be left
+# out unseen, with its false alarms and its hours. An unscored recording has its list too.
+made_up
+printf 'q-new\tquiet\tyes\t\t1\tsum\turl\tbed-4\n' >>"$table/index.tsv"
+lists_not() { echo "FAIL: .runs/score/runs/$1/yours.score.json does not list the accepted quiet run $2"; }
+refused "a quiet run after the scores" "$(lists_not 31-a q-new) of its test bed. $again"
+for id in 31-b 32-a; do
+  made_up
+  "$jq" '.quiet_used -= ["q-two"]' \
+    "$runs/$id/yours.score.json" >"$tmp/changed" && cp "$tmp/changed" "$runs/$id/yours.score.json"
+  refused "a list of $id without a quiet run" "$(lists_not $id q-two) of its test bed. $again"
 done
 
 made_up

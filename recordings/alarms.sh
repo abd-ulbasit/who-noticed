@@ -108,11 +108,21 @@ for id in $six; do
   score=$("$jq" -ecs --arg id "$id" --arg sha "$sha" --argjson summaries "$summaries" '
     if length != 1 then error("not one value") else .[0] end
     | select(.format == 1 and .recording == $id and .set.name == "yours" and .set.sha256 == $sha
-      and (.scored | type) == "boolean" and (.quiet_used | type) == "array" and (.new | type) == "array"
+      and (.scored | type) == "boolean" and (.quiet_used | type) == "array"
+      and (.quiet_refused | type) == "array" and (.new | type) == "array"
       and all(.new[]; $summaries[.rule] and (.is | IN("target", "consequence", "other"))
         and (.seconds | type) == "number" and (.labels | type) == "object"))' "$file" 2>/dev/null) ||
     fail "$file is not a score of the rules in $rules"
   used+=$("$jq" -c .quiet_used <<<"$score")$'\n'
+  # The scorer lists every quiet run that it was given as used or as refused. One that is in neither came
+  # after the score was made, and would be left out unseen, with its false alarms and its hours.
+  listed=" $("$jq" -r '[.quiet_used[], .quiet_refused[].id] | join(" ")' <<<"$score") "
+  bed=$(awk -F'\t' -v id="$id" '$1 == id {print $8}' "$index")
+  quiets=$(awk -F'\t' -v bed="$bed" '$2 == "quiet" && $3 == "yes" && $8 == bed {print $1}' "$index")
+  for other in $quiets; do
+    [[ $listed == *" $other "* ]] ||
+      fail "$file does not list the accepted quiet run $other of its test bed. $again"
+  done
   # A recording that is not scored counts for nothing here, but its list of quiet runs does.
   [[ $("$jq" .scored <<<"$score") == true ]] || continue
   counted before "$id"
