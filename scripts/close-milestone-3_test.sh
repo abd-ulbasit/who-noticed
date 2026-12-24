@@ -333,6 +333,8 @@ plant "a newer list of their files" "$older" newer add specs/blindspot.tsv "# a 
 plant "a newer number of the comparison" "$older" newer edit specs/limits.yaml 's/median_within: 5m/median_within: 6m/'
 passes "a newer line above the definition" newer edit specs/README.md '1s/$/, changed/'
 passes "a newer number of the rest of the judge" newer edit specs/limits.yaml 's/^quiet_runs: 3/quiet_runs: 4/'
+passes "a newer line below the numbers of the comparison" newer \
+  edit specs/limits.yaml 's/^on_failure_metrics:/on_failure_metrics: # a new word/'
 on() { add specs/blindspot.tsv "# a new word" && commit "$1" "${2:-$1}"; }
 passes "a change one second before the first run" on 2026-12-31T23:59:59Z
 plant "a change at the time of the first run" "$older" on 2027-01-01T00:00:00Z
@@ -395,10 +397,15 @@ passes "planted runs, full and trial" mark 15 planted
 plant "a kind that nobody listed" "$kind" mark 16 lost
 old_title() { edit github/1.json 's/record, full, publish false, \[\\"02\\"\]/record/g'; }
 plant "a title that says neither full nor trial" "$kind" old_title
-without() { change github/1.json ".workflow_runs |= map(select(.run_number != $1))" && columns "$log" "\$1 != $1"; }
-plant "a run that is gone" "$gap" without 12
+# without <run> <the page of GitHub's answer that has it>
+without() { change "github/$2.json" ".workflow_runs |= map(select(.run_number != $1))" && columns "$log" "\$1 != $1"; }
+plant "a run that is gone" "$gap" without 12 1
+plant "the first run of milestone 3 is gone" "$gap" without 11 2
 running() { edit github/1.json 's/"completed"/"in_progress"/'; }
 plant "a run that is still going" "$done_" running
+# An older run can still be going when the newer ones are done.
+plant "the first run of milestone 3 is still going" "$done_" \
+  change github/2.json '(.workflow_runs[] | select(.run_number == 11) | .status) = "in_progress"'
 plant "one page of two" "$given" rm github/2.json
 says "did not give page 2 of the runs"
 plant "no network" "$given" rm github/1.json
@@ -418,6 +425,19 @@ odd_url() { columns "$index" "\$1 == \"05-$at-a\" {\$7 = \"url\"} {print}"; }
 plant "an index line that names no run" "$released" odd_url
 asked_full() { edit github/1.json 's/publish false, \[\\"02/publish true, [\\"02/g' && mark 12 'not released'; }
 plant "a run asked to publish and not released" "$asked" asked_full
+
+# Run 11 is where milestone 3 begins. The points on the kind and the releases look at it too.
+# title_of_11 <title>
+title_of_11() {
+  change github/2.json "(.workflow_runs[] | select(.run_number == 11) | .display_title) = \"${1//\"/\\\"}\""
+}
+plant "the first run of milestone 3, a trial, marked as not released" "$kind" mark 11 'not released'
+no_kind_11() { title_of_11 record && mark 11 planted; }
+plant "the first run of milestone 3 with a title that says neither" "$kind" no_kind_11
+plant "the first run of milestone 3, released in the list alone" "$kind"$'\n'"$released" mark 11 released
+plant "the first run of milestone 3, released in the index alone" "$released" line "05-$at-c" 05 no bed3 11
+asked_11() { title_of_11 "$published" && mark 11 'not released'; }
+plant "the first run of milestone 3, asked to publish and not released" "$asked" asked_11
 
 # The stranger's table.
 plant "one byte differs" "$same" add theirs.md ''
