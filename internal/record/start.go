@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -167,4 +168,39 @@ func (r *recorder) warmUp(ctx context.Context) error {
 			return err
 		}
 	}
+}
+
+// askEtcd asks how long etcd's commits took just before the injection. If they
+// took too long, or Prometheus cannot say, the run stops early with nothing
+// broken: a slow disk mostly stays slow, so such a run would mostly be discarded
+// as overloaded after the whole window. A trial only says what it got and goes
+// on: it has no warm-up, so its last 5 minutes are the busy start of the bed.
+func (r *recorder) askEtcd(ctx context.Context) error {
+	var seconds float64
+	err := r.ask(ctx, answerWithin, func(ctx context.Context) (err error) {
+		seconds, err = r.prom.Number(ctx, spec.EtcdCommitQuery)
+		return err
+	})
+	// The reason has fixed words: the error, with its address, is in prometheus_failures.
+	found := "etcd's commit time before the injection is not known"
+	reason := found + ", so nothing was broken"
+	if err == nil {
+		// In steps of 0.1 ms, rounded up, so that a time over the limit never reads
+		// as the limit. Whole nanoseconds first, or 7.9 ms would round up to 8.
+		tenths := math.Ceil(math.Round(seconds*1e9) / 1e5)
+		limit := r.Limits.Overload.EtcdCommitBefore
+		found = fmt.Sprintf("99%% of its commits took up to %v in the last 5 minutes, limit %v",
+			time.Duration(tenths)*100*time.Microsecond, limit)
+		reason = ""
+		if seconds > limit.Seconds() {
+			reason = "etcd was slow before the injection, so nothing was broken: " + found
+		}
+	}
+	if reason == "" || r.Trial {
+		r.say("asked about etcd: %s", found)
+		return nil
+	}
+	r.manifest.StoppedEarly = reason
+	r.say("%s", reason)
+	return nil
 }

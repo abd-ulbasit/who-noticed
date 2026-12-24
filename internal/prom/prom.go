@@ -1,8 +1,9 @@
 // Package prom asks a Prometheus server the questions that the recorder has: what
-// time it is, which rules and metrics it has, which version it is, and to save a
-// snapshot. It exists so that every question is asked the same way and every bad
-// reply is an error that names the question. If it were wrong, an empty or broken
-// reply could be stored in a recording as an answer, or a run could get wrong times.
+// time it is, which rules and metrics it has, which version it is, what the
+// answer to a query with one number is, and to save a snapshot. It exists so
+// that every question is asked the same way and every bad reply is an error that
+// names the question. If it were wrong, an empty or broken reply could be stored
+// in a recording as an answer, or a run could get wrong times.
 package prom
 
 import (
@@ -13,6 +14,8 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -82,6 +85,39 @@ func (c Client) BuildInfo(ctx context.Context) (string, error) {
 		return nil
 	})
 	return data.Version, err
+}
+
+// Number gives the answer to a query that has one number: one series, with a
+// finite value. No series, as when there is no data to work it out from, is an
+// error, and so is NaN.
+func (c Client) Number(ctx context.Context, query string) (float64, error) {
+	var number float64
+	_, err := c.ask(ctx, http.MethodGet, "/api/v1/query?query="+url.QueryEscape(query), func(reply []byte) error {
+		var data struct {
+			Result []struct {
+				Value []any `json:"value"` // [seconds since 1970, "value"]
+			} `json:"result"`
+		}
+		if err := read(reply, &data); err != nil {
+			return err
+		}
+		if len(data.Result) != 1 {
+			return fmt.Errorf("%d series in the result, want one", len(data.Result))
+		}
+		if value := data.Result[0].Value; len(value) == 2 {
+			text, _ := value[1].(string) // what is not a string stays "", which is no number
+			var err error
+			number, err = strconv.ParseFloat(text, 64)
+			if err == nil && !math.IsNaN(number) && !math.IsInf(number, 0) {
+				return nil
+			}
+		}
+		return fmt.Errorf("no number in the value %v", data.Result[0].Value)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return number, nil
 }
 
 // Snapshot makes the server save its data to disk and gives the name of the

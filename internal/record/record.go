@@ -59,6 +59,7 @@ func Run(ctx context.Context, o Options, bed Bed, prom Prometheus) (Summary, err
 		r.prepare,  // a healthy bed, and a folder with the fault files
 		r.describe, // versions, machine, rules and metadata
 		r.warmUp,   // healthy for the whole warm-up
+		r.askEtcd,  // a slow disk stops the run before anything is broken
 		r.before,   // the checks say that all works
 		r.inject,   // break it
 		r.after,    // the checks show the harm

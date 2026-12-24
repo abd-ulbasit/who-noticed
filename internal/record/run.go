@@ -59,17 +59,23 @@ func (r *recorder) checkAll(ctx context.Context, moment string) error {
 	return nil
 }
 
-func (r *recorder) before(ctx context.Context) error { return r.checkAll(ctx, "before") }
+// before runs every check once. A run that has stopped early asks nothing.
+func (r *recorder) before(ctx context.Context) error {
+	if r.manifest.StoppedEarly != "" {
+		return nil
+	}
+	return r.checkAll(ctx, "before")
+}
 
-// inject breaks the cluster. In a quiet run, and when skipped, nothing runs and
-// inject_start and inject_end are one mark.
+// inject breaks the cluster. In a quiet run, when skipped, and in a run that has
+// stopped early, nothing runs and inject_start and inject_end are one mark.
 func (r *recorder) inject(ctx context.Context) error {
 	start, err := r.now(ctx)
 	if err != nil {
 		return err
 	}
 	r.manifest.Times.InjectStart, r.manifest.Times.InjectEnd = start, start
-	if r.fault.Quiet() || r.SkipInjection {
+	if r.fault.Quiet() || r.SkipInjection || r.manifest.StoppedEarly != "" {
 		return nil
 	}
 	r.say("injecting")
