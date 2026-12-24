@@ -1,6 +1,8 @@
 package table
 
 import (
+	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +19,8 @@ var eachListed = []string{"recordings", "minutes", "any critical"}
 type row struct {
 	scores []result.Score // oldest first. More than one only if they agree
 	note   string
+	// The cell "predicted", when there are predictions.
+	predicted string
 	// Of the fault and rule set of the row, on its test bed.
 	scored       int
 	thirdMissing bool
@@ -69,9 +73,29 @@ func group(scores []result.Score, within time.Duration) ([]row, error) {
 	return rows, nil
 }
 
+// rows is what both forms of the table print: its columns, and its rows. A fault
+// and rule set of a row without a prediction is an error, and not an empty cell.
+func (t Table) rows(within time.Duration) ([]string, []row, error) {
+	rows, err := group(t.Scores, within)
+	if err != nil || t.Predictions == nil {
+		return header, rows, err
+	}
+	for i, r := range rows {
+		key := FaultAndSet{r.scores[0].Fault, r.scores[0].Set.Name}
+		text, ok := t.Predictions[key]
+		if !ok {
+			return nil, nil, fmt.Errorf("the predictions have no row for fault %q and rule set %q: each in the table "+
+				"needs one, with an empty verdict if nothing is written", key.Fault, key.Set)
+		}
+		rows[i].predicted = text
+	}
+	return append(slices.Clone(header), "predicted"), rows, nil
+}
+
 // merge makes the cells of a row from those of its recordings, which cellsOf
 // gives under columns. A column of eachListed lists them all. Any other has one
-// value if all are the same, and lists them all if not. "note" comes from the row.
+// value if all are the same, and lists them all if not. "note" and "predicted"
+// come from the row.
 func merge(columns []string, r row, cellsOf func(result.Score) []string) []string {
 	var of [][]string
 	for _, s := range r.scores {
@@ -79,11 +103,12 @@ func merge(columns []string, r row, cellsOf func(result.Score) []string) []strin
 	}
 	merged := make([]string, len(columns))
 	for i, column := range columns {
-		if column == "note" {
-			merged[i] = r.note
-			if r.note == "" {
-				merged[i] = "-"
-			}
+		switch column {
+		case "note":
+			merged[i] = cmp.Or(r.note, "-")
+			continue
+		case "predicted":
+			merged[i] = r.predicted
 			continue
 		}
 		var values []string

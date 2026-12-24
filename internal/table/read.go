@@ -25,6 +25,8 @@ const trialProblem = "trial run: never scored"
 type Table struct {
 	Scores    []result.Score // without the trials, which are never listed
 	TrialSeen bool
+	// Predictions adds the column "predicted". Without it, nil, there is none.
+	Predictions Predictions
 }
 
 // Read reads every RUNS/ID/NAME.score.json. One file that cannot be read, or

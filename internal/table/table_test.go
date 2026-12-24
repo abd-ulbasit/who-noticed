@@ -171,6 +171,12 @@ func TestOrderOfTheScoresDoesNotMatter(t *testing.T) {
 	t.Logf("seed %d", seed)
 	random := rand.New(rand.NewPCG(seed, 0))
 	got := read(t, scores())
+	var rows []string
+	for _, s := range got.Scores {
+		rows = append(rows, s.Fault+",made up,"+s.Set.Name+",silent,,,,yes")
+	}
+	slices.Sort(rows)
+	got.Predictions = predictions(t, slices.Compact(rows)...)
 	markdown, tsv := render(t, got)
 	for range 100 {
 		random.Shuffle(len(got.Scores), func(i, j int) { got.Scores[i], got.Scores[j] = got.Scores[j], got.Scores[i] })
@@ -269,7 +275,7 @@ func TestWithoutAScoreTheErrorSaysHowToMakeOne(t *testing.T) {
 // A name comes from a rule file or a fault file and may hold anything. It may
 // not add a column or a line.
 func FuzzNamesDoNotBreakTheTable(f *testing.F) {
-	for _, name := range []string{"a|b", `a\|b`, "a\nb", "a\r\tb", "a\u2028b", `a\`, "*"} {
+	for _, name := range []string{"a|b", `a\|b`, "a\nb", "a\r\tb", "a\u2028b", `a\`, "*", "\r\r\n"} {
 		f.Add(name)
 	}
 	f.Fuzz(func(t *testing.T, name string) {
@@ -278,7 +284,16 @@ func FuzzNamesDoNotBreakTheTable(f *testing.F) {
 		s.New = []result.NewAlert{fresh(name, name, 1)}
 		s.QuietUsed = []string{name}
 		s.CannotBeJudged = []result.Unjudged{unjudged(name, name, name)}
-		got := table.Table{Scores: []result.Score{s}}
+		// In a file of predictions a \r\n in quotes is read as \n, so the fault and set
+		// of the score are the name as it is read.
+		quoted := `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+		read := strings.ReplaceAll(name, "\r\n", "\n")
+		if read == "" {
+			return
+		}
+		s.Fault, s.Set.Name = read, read
+		got := table.Table{Scores: []result.Score{s},
+			Predictions: predictions(t, quoted+",made up,"+quoted+","+quoted+",,,,yes")}
 
 		asMarkdown, asTSV := render(t, got)
 		tsv := strings.Split(strings.TrimSuffix(asTSV, "\n"), "\n")
@@ -291,8 +306,8 @@ func FuzzNamesDoNotBreakTheTable(f *testing.F) {
 		}
 		// A | that ends a cell is one without a \ of its own before it.
 		row := strings.NewReplacer(`\\`, "", `\|`, "").Replace(markdown[2])
-		if bars := strings.Count(row, "|"); bars != 13 {
-			t.Errorf("name %q: the row has %d cell borders, want 13: %q", name, bars, markdown[2])
+		if bars := strings.Count(row, "|"); bars != 14 {
+			t.Errorf("name %q: the row has %d cell borders, want 14: %q", name, bars, markdown[2])
 		}
 	})
 }

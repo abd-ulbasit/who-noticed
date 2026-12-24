@@ -140,8 +140,9 @@ all replay $faults $quiets
 all score $faults
 # write_table <name> [-tsv]: into .tools first, so that a table that fails leaves no half file.
 write_table() {
-  "$noticed" table -runs "$runs" "${@:2}" >".tools/$1" 2>"$out/table.log" ||
-    { echo "FAILED: $noticed table -runs $runs ${*:2} (what it said is in $out/table.log)" >&2; exit 1; }
+  local args=(table -runs "$runs" -predictions predictions.csv "${@:2}")
+  "$noticed" "${args[@]}" >".tools/$1" 2>"$out/table.log" ||
+    { echo "FAILED: $noticed ${args[*]} (what it said is in $out/table.log)" >&2; exit 1; }
 }
 tables=table.md
 write_table table.md
