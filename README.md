@@ -93,9 +93,8 @@ into this repository.
 ## Check milestone 1
 
 Run `make table`, then `scripts/close-milestone-1.sh 02-20261223T203813Z-b7dc`, the id of the run of fault 2 in
-[recordings/index.tsv](recordings/index.tsv). The script arrives with
-[#68](https://github.com/abd-ulbasit/who-noticed/pull/68) and needs `jq`. It prints `OK` or `FAIL` for each point of
-"Done when" of [milestone 1](docs/PRD.md#milestones), and no result.
+[recordings/index.tsv](recordings/index.tsv). The script prints `OK` or `FAIL` for each point of "Done when" of
+[milestone 1](docs/PRD.md#milestones), and no result.
 
 ## Earlier work
 
