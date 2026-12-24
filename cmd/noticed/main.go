@@ -20,6 +20,7 @@ const usage = `usage: noticed <command>
   replay  run a rule set over a recording
   score   say whether a rule set noticed the outage
   table   put the scores into one table
+  compare say whether we agree with BlindSpot on faults 7 and 17
 `
 
 func main() {
@@ -42,6 +43,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return score(args[1:], stdout, stderr)
 	case "table":
 		return table(args[1:], stdout, stderr)
+	case "compare":
+		return compare(args[1:], stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "noticed: unknown command %q\n\n%s", args[0], usage)
 	return exitNotDone

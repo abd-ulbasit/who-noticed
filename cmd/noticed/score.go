@@ -39,9 +39,7 @@ func score(args []string, stdout, stderr io.Writer) int {
 	note, err := scoreInto(flags.Args(), job, limits, out)
 	if err != nil {
 		fmt.Fprintf(stderr, "noticed score: %v\n", err)
-		if _, err := os.Stat(out); err == nil {
-			fmt.Fprintf(stderr, "noticed score: %s is still there, unchanged, from before. It is not the score asked for now\n", out)
-		}
+		warnOld(stderr, "score", out, "score")
 		return exitNotDone
 	}
 	if note != "" {
@@ -76,6 +74,15 @@ func scoreInto(extra []string, job scorer.Job, limits, out string) (note string,
 		return "", err
 	}
 	return note, writeWhole(out, text.Bytes())
+}
+
+// warnOld says, after a command failed, that a file from an earlier run is not
+// what was asked for now. A reader could take it for that.
+func warnOld(stderr io.Writer, command, path, asked string) {
+	if _, err := os.Stat(path); err == nil {
+		fmt.Fprintf(stderr, "noticed %s: %s is still there, unchanged, from before. It is not the %s asked for now\n",
+			command, path, asked)
+	}
 }
 
 // writeWhole puts text in the place of path, or leaves path as it was: it writes

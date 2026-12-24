@@ -3,15 +3,26 @@
 # A wrong list would compare us with other files than the ones written down before our runs.
 # Usage: blindspot.sh [FILE]             its form: the header, which lines, each path once. No network.
 #        blindspot.sh --download [FILE]  also get each file at the pinned commit and compare its sha256.
+#        blindspot.sh --keep DIR [FILE]  the same, and leave the files in DIR, for "noticed compare -files DIR".
+#                                        DIR/rules-yaml gets their rule file with the ending .yaml.
+# DIR and FILE are taken from the root of the repository.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export LC_ALL=C # so that "sort" gives the same order on every machine
 
 download=
-if [[ ${1:-} == --download ]]; then
+keep=
+case ${1:-} in
+--download)
   download=1
   shift
-fi
+  ;;
+--keep)
+  download=1
+  keep=${2:?--keep needs a folder}
+  shift 2
+  ;;
+esac
 file=${1:-specs/blindspot.tsv}
 commit=2dbac924598d4c1543d4faf3c090f9a549ec04ef
 
@@ -46,11 +57,22 @@ diff <(echo "$want") <(echo "$got") >&2 ||
 echo "OK: $file has the header and the right lines"
 [[ -n $download ]] || exit 0
 
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+if [[ -n $keep ]]; then
+  dir=$keep
+  mkdir -p "$dir"
+  # A copy and a list of checksums from before must not stand for this download.
+  rm -f "$dir/rules-yaml/blindspot.rules.yaml" "$dir/sha256sums"
+else
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+fi
 while IFS=$'\t' read -r _ _ path sha; do
   curl -fsSL --retry 3 --create-dirs -o "$dir/$path" \
     "https://raw.githubusercontent.com/aymen-nasri/blindspot/$commit/$path"
   echo "$sha  $path" >>"$dir/sha256sums"
 done <<<"$rows"
 (cd "$dir" && shasum -a 256 -c sha256sums) || fail "a file at commit $commit has another sha256"
+[[ -n $keep ]] || exit 0
+# Replay reads only *.yaml, and refuses a folder that has a .yml file. So the copy has a folder of its own.
+mkdir -p "$dir/rules-yaml"
+cp "$dir/rules/blindspot.rules.yml" "$dir/rules-yaml/blindspot.rules.yaml"

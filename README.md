@@ -122,7 +122,9 @@ the index for those beds. A recording that is unpacked already is linked, not do
 that is in no milestone, or a bed in two milestones, stops it. So does a milestone with no accepted run of a fault of
 its own.
 
-`noticed`, the one program, has four commands: `record`, `replay`, `score` and `table`. All four are built.
+`noticed`, the one program, has five commands: `record`, `replay`, `score`, `table` and `compare`. All five are built.
+`noticed compare` writes to a file whether [we agree with BlindSpot](specs/README.md#do-we-agree-with-blindspot) on
+faults 7 and 17, and shows no result on the screen. Do not open that file before you have predicted 7 and 17.
 
 `noticed replay -recording ID -set NAME -rules DIR` runs the `*.yaml` rule files of `DIR` over the recording unpacked
 in `.recordings/ID`. It writes `.runs/ID/NAME.json`: the alerts, the rules that cannot be judged, how busy the machine

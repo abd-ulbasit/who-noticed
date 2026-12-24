@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Try scripts/blindspot.sh on specs/blindspot.tsv and on copies of it with one mistake planted in
-# each. No network: for --download, a stand-in for curl gives files that hold made-up words.
+# each. No network: for --download and --keep, a stand-in for curl gives files that hold made-up words.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -61,6 +61,14 @@ digit=0
 [[ $made != 0* ]] || digit=1
 sed "4s/.\{64\}\$/$digit${made:1:63}/" "$tmp/made.tsv" >"$copy"
 refused "one digit changed in a checksum" "FAILED" env PATH="$tmp/bin:$PATH" scripts/blindspot.sh --download "$copy"
+
+# --keep leaves the files, and a copy of the rule file that replay can read, also a second time.
+for _ in 1 2; do PATH=$tmp/bin:$PATH scripts/blindspot.sh --keep "$tmp/kept" "$tmp/made.tsv" >/dev/null; done
+cmp "$tmp/kept/rules/blindspot.rules.yml" "$tmp/kept/rules-yaml/blindspot.rules.yaml"
+[[ -f $tmp/kept/faults/nodes/kubelet-stopped.yaml ]] || { echo "FAIL: --keep lost a file" >&2; exit 1; }
+echo "OK: --keep leaves the files and the .yaml copy"
+refused "a wrong checksum with --keep" "FAILED" env PATH="$tmp/bin:$PATH" scripts/blindspot.sh --keep "$tmp/kept" "$copy"
+[[ ! -e $tmp/kept/rules-yaml/blindspot.rules.yaml ]] || { echo "FAIL: a copy is left of files that failed" >&2; exit 1; }
 
 ok=1
 echo "OK: blindspot.sh"

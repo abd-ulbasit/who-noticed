@@ -13,8 +13,8 @@ while IFS= read -r path || [[ -n $path ]]; do
     *.md) targets+=(text) ;;
     # The packages that decide a verdict, what they import, and the program that plants mistakes in them.
     # Every Go file also runs "affected": a new import can make a rule here wrong.
-    internal/agree/* | internal/judgeable/* | internal/proof/* | internal/recording/* | internal/repeat/* | \
-      internal/repeatcase/* | internal/result/* | internal/score/* | internal/scorecase/* | internal/spec/* | scripts/mutate/*) targets+=(affected text fmt vet test fuzz mutate) ;;
+    internal/agree/* | internal/blindspot/* | internal/judgeable/* | internal/proof/* | internal/recording/* | \
+      internal/repeat/* | internal/repeatcase/* | internal/result/* | internal/score/* | internal/scorecase/* | internal/spec/* | scripts/mutate/*) targets+=(affected text fmt vet test fuzz mutate) ;;
     *.go) targets+=(affected text fmt vet test fuzz) ;;
     *) everything=1 ;;
   esac
