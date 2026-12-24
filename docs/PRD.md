@@ -129,7 +129,7 @@ this project alone, and are a guess.
 | **0. Test bed** (setup, now) | `make up` gives a healthy cluster; `make facts` prints the rule counts | Counts match the numbers in this document | now |
 | **1. One outage, end to end** | Fault 2 recorded, and both rule sets scored on it. Three quiet runs recorded | At least one alert is compared, and live and replayed alerts are the same set, within 60 seconds. Skipping the injection is rejected. Hand-written expected scores come out right, including one with a wrong target | weeks 1 to 2 |
 | **2. First public table** | Six outages (1, 2, 3, 6, 9, 10), two rule sets, your predictions beside them | Each fault is recorded twice. If the two disagree, a third is made and all three are shown | week 3 |
-| **3. All 18** | The full table and all recordings | On faults 7 and 17 we agree with BlindSpot, or can say why not. A stranger can score their own rule file by following the README | weeks 4 to 5 |
+| **3. All 18** | The full table and all recordings | On faults 7 and 17 we [agree](../specs/README.md#do-we-agree-with-blindspot) with BlindSpot, or can say why not. A stranger can score their own rule file by following the README | weeks 4 to 5 |
 | **4. The missing alerts** (optional) | Rules for outages that **both** sets missed, offered to both projects | See below | week 6 |
 
 **How milestone 4 avoids fooling us.** Rules written after seeing an outage will always catch it. So before any rule is
