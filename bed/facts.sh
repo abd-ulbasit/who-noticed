@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Compare the default rules with bed/facts.txt: their counts, and a digest of what they say.
 # "live" also asks the running Prometheus, and compares its rules with the chart's one by one.
+# Both also fail if the pinned promtool is not the version of the chart's Prometheus.
 set -euo pipefail
 # shellcheck source=bed/env.sh
 source "$(dirname "$0")/env.sh"
@@ -38,6 +39,17 @@ if ! diff -u "$root/bed/facts.txt" "$tmp/facts.txt"; then
   exit 1
 fi
 echo "OK: same as bed/facts.txt"
+
+# The tests of our rules run on the pinned promtool: it has to be the bed's Prometheus, on both platforms.
+version=$(yq -r 'select(.kind == "Prometheus") | .spec.image' "$tmp/chart.yaml" | sed -E 's/.*:v([0-9.]+).*/\1/')
+release=https://github.com/prometheus/prometheus/releases/download/v$version/prometheus-$version
+want=$(printf '%s\n' "darwin-arm64 $release.darwin-arm64.tar.gz" "linux-amd64 $release.linux-amd64.tar.gz")
+got=$(awk '$1 == "promtool" {print $2, $4}' "$root/scripts/tools.txt" | LC_ALL=C sort)
+if [[ $got != "$want" ]]; then
+  printf "FAIL: scripts/tools.txt does not pin promtool %s, the version of the bed's Prometheus. It has:\n%s\n" "$version" "$got" >&2
+  exit 1
+fi
+echo "OK: promtool $version is pinned, as the bed's Prometheus"
 
 [[ $mode == live ]] || exit 0
 
