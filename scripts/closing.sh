@@ -4,8 +4,8 @@
 #
 # Sourced, never run: by a script that has set -euo pipefail, stands in the repository root, and has set
 # $out to the folder that "make table" left, such as .runs/milestone-2.
-# It gives: point, holds, release_points, recording_points, page_points, and $failed, which is 1 after a
-# point that failed.
+# It gives: point, holds, release_points, bed_point, number_points, recording_points, page_points, and
+# $failed, which is 1 after a point that failed.
 # No output of a point names a fault, a verdict, an alert or a recording, so that it can be passed on.
 # shellcheck disable=SC2016 # in single quotes, $ is read by awk or jq, not by the shell
 # shellcheck disable=SC2034 # $failed is read by the scripts that source this
@@ -201,18 +201,26 @@ archives_have_their_beds() {
   done <<<"$others"
 }
 
-# recording_points <milestone> <its faults>: the points about the recordings on the test bed of one
-# milestone. It leaves $bed, and the ids of the accepted runs of that bed in $ids and $quiets.
-recording_points() {
+# The points about the recordings on the test bed of one milestone: bed_point, then number_points, then
+# recording_points. The two on the number of recordings are apart, as milestone 4 counts its runs in another
+# way.
+
+# bed_point <milestone> <its faults>: the milestone has one test bed. It leaves $faults and $bed for the two
+# below, and the ids of the accepted runs of that bed in $ids and $quiets.
+bed_point() {
   faults=$2
   # Empty unless milestones.tsv has exactly one line for the milestone.
   bed=$(awk -F'\t' -v m="$1" 'NR > 1 && $1 == m {lines++; bed = $2} END {if (lines == 1) print bed}' "$beds")
   point "milestone $1 has one test bed" "$beds" test -n "$bed"
   ids=$(accepted '$2 != "quiet"')
   quiets=$(accepted '$2 == "quiet"')
-
+}
+number_points() {
   point "every outage has at least two scored recordings with each rule set" "$table" each_outage two_scored
   point "no third recording is missing" "$table" each_outage none_missing
+}
+# recording_points: every other point about them.
+recording_points() {
   point "the table counts the scored recordings that the score files hold" "$table" each_outage same_count
   point "an accepted run that is not unpacked has the test bed of its archive" "$index" archives_have_their_beds
   point "every accepted recording has a score with each rule set" "$runs" all_scored
