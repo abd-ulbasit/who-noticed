@@ -22,6 +22,7 @@ Examples use minutes after the injection: "+12" is 12 minutes after it.
 
   So a clock that is wrong by more than 15 seconds is caught. A smaller error is not, and several small ones can add up. The table shows whole minutes.
 - **Minutes:** from the injection time to firing, in whole minutes, rounded down from the exact time. *11 minutes 59 seconds is 11.*
+  Firing is as the replay has it, for every rule set, also the one that ran live, so that all sets are measured the same way. "Any critical" too.
 
 ## Did the fault take effect?
 
@@ -99,7 +100,9 @@ A trial that is given as a quiet run is refused like any other that does not fit
 - **The injection was skipped,** or the fault did not take effect.
 - **Its times or files do not fit together.**
 - **The machine was overloaded** at some time from 10 minutes before the injection to the end of the window. Worked out from the recording, without looking at alerts. A number with no data counts as over the limit.
-- **etcd was slow just before the injection (C).** At the end of the warm-up the recorder asks how long 99% of etcd's commits took at most in the last 5 minutes. Over `etcd_commit_before`, or without an answer, it stops and breaks nothing, in a quiet run too. Such a run does not count as one of the repeats that a fault may have. A machine that passes can still be overloaded. The number was picked from machine data of runs that were scored. No alert was looked at.
+  All four numbers use only the samples of that time: no 5-minute window reaches back before it.
+- **etcd was slow just before the injection (C).** At the end of the warm-up the recorder asks how long 99% of etcd's commits took at most in the last 5 minutes. Over `etcd_commit_before`, or without an answer, it stops and breaks nothing, in a quiet run too. Such a run does not count as one of the repeats that a fault may have. A machine that passes can still be overloaded. The recorder applies this from milestone 3 on. Runs recorded before are not judged by it. The number was picked from the machine data of earlier full runs, scored or discarded. No alert was looked at.
+  *Why: a slow disk stays slow, so such a run would mostly be discarded as overloaded about 75 minutes later.*
 - **Live and replay differ.** Checked with the rule set that ran live, and it holds for the whole run, whichever set is scored.
   Each time an alert turns to firing in the window, live or in the replay, the other side must have a firing with the same labels. The starts are at most 60 seconds apart, and so are the ends.
   A firing still open when the data ends counts as ending there. Several firings of one alert are matched one to one. No exception for short ones.

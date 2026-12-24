@@ -303,7 +303,7 @@ func FuzzNamesDoNotBreakTheTable(f *testing.F) {
 			t.Errorf("name %q broke the TSV:\n%q", name, asTSV)
 		}
 		markdown := strings.Split(asMarkdown, "\n")
-		if want := 17; len(markdown) != want || strings.ContainsRune(asMarkdown, '\r') {
+		if want := 27; len(markdown) != want || strings.ContainsRune(asMarkdown, '\r') {
 			t.Errorf("name %q: %d lines of Markdown, want %d:\n%q", name, len(markdown), want, asMarkdown)
 		}
 		// A | that ends a cell is one without a \ of its own before it.
