@@ -1,0 +1,4 @@
+docker exec "$CONTROL_PLANE" sh -c '
+  f=/etc/kubernetes/manifests/kube-apiserver.yaml
+  sed "s/^    - kube-apiserver$/&\n    - --no-such-flag/" "$f" >/tmp/apiserver.yaml
+  grep -q no-such-flag /tmp/apiserver.yaml && cp /tmp/apiserver.yaml "$f"'

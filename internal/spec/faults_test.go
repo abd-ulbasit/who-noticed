@@ -37,6 +37,7 @@ type madeUp struct {
 // same time do not change the same lines.
 var allFaults = slices.Concat(
 	// 4 and 5
+	faults4and5,
 	// 1, 3, 6, 9 and 10
 	faultsOfMilestone2,
 	// 7, 8, 15 and 18
