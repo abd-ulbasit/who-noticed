@@ -29,13 +29,22 @@ outage	the run stopped early: the fault did not take effect: no answer was broke
 # code <folder>: what is in its Go files, without the tests.
 code() { find "$1" -name '*.go' ! -name '*_test.go' -exec cat {} +; }
 
-# added <tree>: the text of every call of add in internal/proof. All reasons of a run go through it.
+# added <tree>: the text of every call of add in internal/proof. All reasons of a run go through it:
+# found starts empty, add alone puts into it, and Problems returns nothing else.
 added() {
-  local source texts
+  local source texts body
   source=$(code "$1/internal/proof")
   texts=$(grep -oE "\.add\(${string}[,)]" <<<"$source" | sed -E 's/^\.add\("//; s/"[,)]$//')
   (($(wc -l <<<"$texts") == $(grep -oE '\.add\(' <<<"$source" | wc -l))) || die "a call of add has a text that cannot be read"
   (($(grep -oE 'append\((p\.)?found,' <<<"$source" | wc -l) == 1)) || die "a reason is added without add"
+  (($(grep -cE 'found *(:|=[^=])' <<<"$source") == 2)) || die "found is not set by add alone"
+  grep -qF '&problems{found: []string{}}' <<<"$source" || die "found is not set by add alone: it does not start empty"
+  grep -qF 'p.found = append(p.found, fmt.Sprintf(format, args...))' <<<"$source" ||
+    die "found is not set by add alone: add changes its text"
+  body=$(sed -n '/^func Problems(/,/^}/p' <<<"$source")
+  grep -qw 'return p\.found' <<<"$body" || die "proof.Problems returns something other than what add collected"
+  ! grep -w return <<<"$body" | grep -vE '^[[:space:]]*return p\.found$' >/dev/null ||
+    die "proof.Problems returns something other than what add collected"
   echo "$texts"
 }
 
@@ -132,6 +141,12 @@ planted '0 lines for the reason: a new reason' $proof also 'p.add("a new reason"
 planted 'a call of add has a text' $proof also 'p.add(why)'
 planted 'added without add' $proof also 'p.found = append(p.found, why)'
 planted 'added without add' $proof sed 's/return p\.found$/return append(p.found, "the disk was full")/'
+planted 'returns something other' $proof sed 's/return p\.found$/return append([]string{"the disk was full"}, p.found...)/'
+planted 'returns something other' $proof sed 's/p\.kindOfRun(m, l)$/if m.ID == "" { return []string{"no id"} }; &/'
+planted 'returns something other' $proof sed 's/^func Problems(/func problemsOf(/'
+planted 'not set by add alone' $proof also 'p.found = []string{why}'
+planted 'not set by add alone' $proof sed 's/found: \[\]string{}/found: []string{"no id"}/'
+planted 'not set by add alone' $proof sed 's/append(p\.found, fmt/append(p.found, "x: "+fmt/'
 planted 'no longer says' $proof sed 's/the run stopped early: %s/the run was cut short: %s/'
 save=internal/record/save.go
 planted 'no longer takes its reasons' $save sed 's/problems := proof\.Problems(read, r\.Limits)$/problems := mine(read)/'

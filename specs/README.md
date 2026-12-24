@@ -315,8 +315,10 @@ program finds the reasons. Nobody may add one or leave one out.
 2. **The recorder refused the run for reasons of the kind `other` alone.** If that is anything but a slow etcd, the
    cause is found first. The page names it, and links the pull request if something had to be mended.
 3. **The machine was overloaded.** At most two more for each outage.
-4. **A third recording is missing,** and no third one was made yet that the recorder refused for `outage` or whose live
-   and replayed alerts differ. After such a one the outage could not be scored.
+4. **A third recording is missing,** and no third one was recorded yet. After one was, only reasons 1 to 3 give
+   another, within their limits. If they give none, the outage could not be scored.
+
+A run that meets more than one of these reasons gets one more run, not one for each.
 
 The rule "No quiet repeats" of the [PRD](../docs/PRD.md#how-we-know-it-is-right) names the overload alone, which is
 reason 3. Reasons 1 and 2 go beyond its words: they are for runs that gave no accepted recording, and are found without looking at
