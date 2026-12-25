@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # The numbers and the sentences of "Rules of our own" in specs/README.md, for milestone 4. It reads the
 # score files of the three rule sets, what missed.sh answers, .runs/milestone-N/due.tsv and what
-# recordings/alarms.sh left in .runs/new-rules/, and writes into that folder:
+# recordings/alarms.sh, which it runs, puts into .runs/new-rules/. It writes into that folder:
 #
 #   at-once.md   the sentences for the day of the score
 #   later.md     the sentences for when the authors of the two sets have had the table
 #   details.md   the alert behind each verdict, each false alarm and each alert about something else
 #
 #   recordings/new-rules.sh 4 19 20 21 22 23 24      the milestone, and the ids of all that were sealed
+#
+# RULES is the folder of our rules that alarms.sh reads, rules/ if it is not set. With another folder the
+# pages say that they are a rehearsal.
 #
 # A program writes the sentences, so that nobody can soften a bad result. If it were wrong, the page would
 # say that our rules did better or worse than they did.
@@ -48,14 +51,7 @@ starts_with() {
   [[ -f $1 ]] || fail "no $1. Run $3 first"
   [[ $(head -n 1 "$1") == "$2" ]] || fail "$1 does not start with its header"
 }
-starts_with "$alarms" 'kind	recording	minute	rule	labels	summary' recordings/alarms.sh
-starts_with "$hours" 'kind	recording	seconds' recordings/alarms.sh
 starts_with "$due" 'fault	state	reason	run' recordings/runs-due.sh
-awk -F'\t' 'NR > 1 && (NF != 6 || $1 !~ /^(false|else|earlier)$/) {exit 1}' "$alarms" ||
-  fail "$alarms has a line that this script does not read"
-awk -F'\t' 'NR > 1 && (NF != 3 || $1 !~ /^(quiet|before)$/ || $3 !~ /^[0-9]+(\.[0-9]+)?$/) {exit 1}' "$hours" ||
-  fail "$hours has a line that this script does not read"
-
 scripts/get-tools.sh jq yq
 jq=.tools/bin/jq yq=.tools/bin/yq
 # limit <name>: a number of milestone 4 in specs/limits.yaml.
@@ -63,17 +59,20 @@ limit() { "$yq" -e ".new_rules.$1" specs/limits.yaml 2>/dev/null || fail "no new
 quiet_runs=$(limit quiet_runs)
 scored_at_least=$(limit scored_at_least)
 named_at_least=$(limit named_at_least)
-(($(awk -F'\t' '$1 == "quiet"' "$hours" | wc -l) >= quiet_runs)) ||
-  fail "$hours has fewer quiet runs than new_rules.quiet_runs asks for. Start more"
-
+# accepted <fault>: the ids of its accepted recordings.
+accepted() { awk -F'\t' -v fault="$1" 'NR > 1 && $3 == "yes" && $2 "" == fault "" {print $1}' "$index"; }
+[[ -f $index ]] || fail "no $index. Run make table MILESTONE=$milestone first"
 # The six that are left. due.tsv says which were withdrawn, and whether a run is still to be made.
 (($(awk 'END {print NR - 1}' "$due") == $#)) ||
   fail "$due does not have one line for each id given, and no other"
-left='' withdrawn=0
+left='' withdrawn=0 never=" The judge never withdraws one. See $due"
 for id in "$@"; do
   state=$(awk -F'\t' -v fault="$id" 'NR > 1 && $1 "" == fault "" {print $2}' "$due")
   case $state in
-    withdrawn) withdrawn=$((withdrawn + 1)) ;;
+    withdrawn)
+      [[ -z $(accepted "$id") ]] || fail "fault $id is withdrawn but has an accepted recording.$never"
+      withdrawn=$((withdrawn + 1))
+      ;;
     due) fail "a run is due, so there are no numbers yet: see $due" ;;
     done) left+=" $id" ;;
     *) fail "$due has no line, or not one state that this script knows, for fault \"$id\"" ;;
@@ -82,9 +81,6 @@ done
 # Without ids, missed.sh would answer for every outage.
 [[ -n $left ]] || fail "all of the six are withdrawn, so there are no sentences. Ask the owner"
 
-# accepted <fault>: the ids of its accepted recordings.
-accepted() { awk -F'\t' -v fault="$1" 'NR > 1 && $3 == "yes" && $2 "" == fault "" {print $1}' "$index"; }
-[[ -f $index ]] || fail "no $index. Run make table MILESTONE=$milestone first"
 # An outage can be done and have no accepted recording: it could not be scored. missed.sh refuses one. Its
 # fault file is not asked for, as its copy leaves specs/faults before the quiet runs that count.
 recorded=''
@@ -96,6 +92,20 @@ for id in $left; do
 done
 none="none of the outages that are left has an accepted recording, so there are no sentences. Ask the owner"
 [[ -n $recorded ]] || fail "$none"
+
+# alarms.sh is run here, so that its two files are never from before a change of our rules or a new quiet
+# run. It gets every id, as it wants those of due.tsv. If it fails, it has said why.
+recordings/alarms.sh "$milestone" "$@" >/dev/null
+starts_with "$alarms" 'kind	recording	minute	rule	labels	summary' recordings/alarms.sh
+starts_with "$hours" 'kind	recording	seconds' recordings/alarms.sh
+awk -F'\t' 'NR > 1 && (NF != 6 || $1 !~ /^(false|else|earlier)$/) {exit 1}' "$alarms" ||
+  fail "$alarms has a line that this script does not read"
+awk -F'\t' 'NR > 1 && (NF != 3 || $1 !~ /^(quiet|before)$/ || $3 !~ /^[0-9]+(\.[0-9]+)?$/) {exit 1}' "$hours" ||
+  fail "$hours has a line that this script does not read"
+
+(($(awk -F'\t' '$1 == "quiet"' "$hours" | wc -l) >= quiet_runs)) ||
+  fail "$hours has fewer quiet runs than new_rules.quiet_runs asks for. recordings/runs-due.sh says what comes next"
+
 # shellcheck disable=SC2086 # each id is one word
 recordings/missed.sh "$milestone" "${sets[@]}" $recorded >/dev/null
 
@@ -156,10 +166,11 @@ for id in $left; do
   fi
 done
 
-# A stale or half hours.tsv would give other hours without a word.
+# alarms.sh has just run, so hours.tsv is not from before. But it picks the scored recordings by itself,
+# from our score alone. If it picked others than this script does, H would be wrong without a word.
 other="$hours does not have one \"before\" line for each scored recording of the six, and no other."
 [[ $(awk -F'\t' '$1 == "before" {print $2}' "$hours" | sort) == "$(printf %s "$scored_recordings" | sort)" ]] ||
-  fail "$other Run recordings/alarms.sh again"
+  fail "$other"
 
 # count <kind>: how many lines of alarms.tsv have it.
 count() { awk -F'\t' -v kind="$1" '$1 == kind {n++} END {print n + 0}' "$alarms"; }
@@ -185,8 +196,8 @@ page() {
     ((N == 0)) || echo "Both other rule sets missed $M of them. Our rules named $K of those."
     ((U == 0)) || echo "For $U of them it is not known whether both missed them."
   fi
-  echo "Our rules raised $F false alarms in $H hours with nothing broken."
-  ((N == 0 && O == 0)) || echo "Our rules raised $O alerts about something else in the $six outages."
+  echo "False alarms of our rules in $H hours with nothing broken: $F."
+  ((N == 0 && O == 0)) || echo "Alerts of our rules about something else in the $six outages: $O."
   # At once, nothing is said that would tell what the other sets missed.
   if ((F > 0 || O > 0)) || { [[ -n $later ]] && ((enough && M > 0)) &&
     awk -v k="$K" -v m="$M" -v share="$named_at_least" 'BEGIN {exit !(k < share * m)}'; }; then
@@ -195,9 +206,14 @@ page() {
   if [[ -n $later ]] && ((enough && M == 0 && U == 0)); then
     echo "The $six do not show whether our rules are needed."
   fi
-  echo "$withdrawn outages were withdrawn before they were scored."
+  echo "Outages withdrawn before they were scored: $withdrawn."
   echo "$Six outages prove little."
-  echo "Scored at commit $commit."
+  # RULES is what alarms.sh read. With other rules than ours, no page can be taken for the result.
+  if [[ ${RULES:-rules} == rules ]]; then
+    echo "Scored at commit $commit."
+  else
+    echo "A rehearsal with other rules than ours, at commit $commit."
+  fi
 }
 
 # section <title> <lines>: as a code block, so that no character of a label or a summary is Markdown.

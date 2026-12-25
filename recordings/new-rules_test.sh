@@ -3,9 +3,11 @@
 # decide the numbers and which sentences there are. The words are read from the table in specs/README.md,
 # so that neither the script nor the table can change alone. Cases of its own, below, hold what that file
 # cannot. jq and yq are the pinned ones. No network once they are here, no build and no recording.
+# recordings/alarms.sh is a stand-in here. new-rules-seam_test.sh runs the real one.
 # shellcheck disable=SC2016 # in single quotes, $ is read by jq, not by the shell
 set -euo pipefail
 export LC_ALL=C
+unset RULES # one from the caller would make every page a rehearsal
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 # Only the last line sets "ok": see bed/healthy_test.sh.
@@ -18,6 +20,7 @@ jq=$root/.tools/bin/jq yq=$root/.tools/bin/yq
 repo=$tmp/repo
 folder=$repo/.runs/milestone-9
 new=$repo/.runs/new-rules
+given=$repo/.runs/given # the two files that the stand-in for alarms.sh puts into "new"
 mkdir -p "$repo/recordings" "$repo/scripts" "$repo/specs/faults" "$repo/.tools/bin"
 cp "$root"/recordings/{new-rules,missed}.sh "$repo/recordings/"
 cp "$root"/scripts/{get-tools.sh,tools.txt} "$repo/scripts/"
@@ -25,6 +28,20 @@ cp "$root/specs/limits.yaml" "$repo/specs/"
 cp "$root/.gitignore" "$repo/"
 ln -s "$jq" "$jq.sha256" "$yq" "$yq.sha256" "$repo/.tools/bin/"
 touch "$repo"/specs/faults/{19,20,21,22,23,24}.yaml
+# It notes what it was asked, and says a line as the real one does. With a file "fails" it says that and
+# fails. It then leaves what lies in "new", so that a script that goes on would have files to read.
+cat >"$repo/recordings/alarms.sh" <<'END'
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+echo "$*" >.runs/given/asked
+if [[ -f .runs/given/fails ]]; then cat .runs/given/fails >&2; exit 1; fi
+rm -rf .runs/new-rules/{alarms,hours}.tsv
+mkdir -p .runs/new-rules
+for file in .runs/given/{alarms,hours}.tsv; do [[ ! -f $file ]] || cp "$file" .runs/new-rules/; done
+echo "the alarms are in .runs/new-rules/, says the stand-in"
+END
+chmod +x "$repo/recordings/alarms.sh"
 in_repo() {
   git -C "$repo" -c user.name=made-up -c user.email=made-up -c commit.gpgsign=false -c maintenance.auto=false "$@"
 }
@@ -36,15 +53,15 @@ in_repo commit -qm made-up
 pushed
 commit=$(in_repo rev-parse HEAD)
 
-# empty_folder: what make table, runs-due.sh and alarms.sh leave, with no outage yet.
+# empty_folder: what make table and runs-due.sh leave, and what the stand-in will put, with no outage yet.
 empty_folder() {
   rm -rf "${repo:?}/.runs"
-  mkdir -p "$folder/runs" "$new"
+  mkdir -p "$folder/runs" "$given"
   printf 'id\tfault\taccepted\treason\tbytes\tsha256\turl\tbed_sha256\n' >"$folder/index.tsv"
   head -n 1 "$root/internal/table/testdata/table.tsv" >"$folder/table.tsv"
   printf 'fault\tstate\treason\trun\n' >"$folder/due.tsv"
-  printf 'kind\trecording\tminute\trule\tlabels\tsummary\n' >"$new/alarms.tsv"
-  printf 'kind\trecording\tseconds\n' >"$new/hours.tsv"
+  printf 'kind\trecording\tminute\trule\tlabels\tsummary\n' >"$given/alarms.tsv"
+  printf 'kind\trecording\tseconds\n' >"$given/hours.tsv"
 }
 # score <file> <verdict, or - for not scored> <alert>
 score() {
@@ -75,25 +92,25 @@ outage() {
     score "$folder/runs/$id-$i/stack-defaults.score.json" "${one[i]}" MadeUpDefault
     score "$folder/runs/$id-$i/awesome.score.json" "${two[i]}" MadeUpAwesome
     score "$repo/.runs/score/runs/$id-$i/yours.score.json" "${ours[i]}" MadeUpOurs
-    [[ ${ours[i]} == - ]] || printf 'before\t%s-%s\t0\n' "$id" "$i" >>"$new/hours.tsv"
+    [[ ${ours[i]} == - ]] || printf 'before\t%s-%s\t0\n' "$id" "$i" >>"$given/hours.tsv"
   done
 }
 # alarm <how many> <kind>
 alarm() {
   local i
   for ((i = 0; i < $1; i++)); do
-    printf '%s\tmade-up\t1\tmade-up/Rule\t{}\t"made up"\n' "$2" >>"$new/alarms.tsv"
+    printf '%s\tmade-up\t1\tmade-up/Rule\t{}\t"made up"\n' "$2" >>"$given/alarms.tsv"
   done
 }
 # quiet <how many> <seconds of each>
 quiet() {
   local i
-  for ((i = 0; i < $1; i++)); do printf 'quiet\tquiet-%s\t%s\n' "$i" "$2" >>"$new/hours.tsv"; done
+  for ((i = 0; i < $1; i++)); do printf 'quiet\tquiet-%s\t%s\n' "$i" "$2" >>"$given/hours.tsv"; done
 }
 
 # new_rules <arguments>: run it. It sets status and said (stdout and stderr).
 new_rules() {
-  status=0
+  status=0 asked=$*
   said=$("$repo/recordings/new-rules.sh" "$@" 2>&1) || status=$?
 }
 failed=0
@@ -106,6 +123,7 @@ quietly='the numbers and sentences are in .runs/new-rules/at-once.md, later.md a
 went_through() {
   same "$1: status" "$status" 0
   same "$1: output" "$said" "$quietly"
+  same "$1: what alarms.sh was asked" "$(cat "$given/asked" 2>/dev/null)" "$asked"
 }
 # refused <case> <what it says> [arguments]: it fails, says that and nothing else, and leaves none of the
 # three files, also none from before.
@@ -200,7 +218,7 @@ outage 21 "done" no silent,silent silent,silent silent,silent
 outage 22 "done" no silent,silent silent,silent silent,silent
 quiet 10 3600
 new_rules 9 19 20 21 22
-same "an outage that we and a set named" "$(grep -E 'named|bad' "$new/later.md" 2>/dev/null)" \
+same "an outage that we and a set named" "$(grep -E 'named|bad result' "$new/later.md" 2>/dev/null)" \
   "Our rules named 2 of them.
 Both other rule sets missed 3 of them. Our rules named 1 of those.
 This is a bad result."
@@ -250,7 +268,7 @@ pushed
 # hours <seconds of each of ten quiet runs> <of one of the recordings> <H>
 hours() {
   one_outage
-  printf 'kind\trecording\tseconds\nbefore\t19-0\t%s\nbefore\t19-1\t0\n' "$2" >"$new/hours.tsv"
+  printf 'kind\trecording\tseconds\nbefore\t19-0\t%s\nbefore\t19-1\t0\n' "$2" >"$given/hours.tsv"
   quiet 10 "$1"
   new_rules 9 19
   same "H of 10 times $1 and $2" "$(grep -o 'in [0-9.]* hours' "$new/later.md" 2>/dev/null)" "in $3 hours"
@@ -268,7 +286,8 @@ quiet 10 3600
 odd='quiet-1	7	made-up/Rule	{"a":"x\ty \"z\"\n|`"}	"two\nlines"'
 beside='19-0	3	made-up/Other	{"a":"b"}	"beside"'
 before='quiet-old	9	made-up/Rule	{}	""'
-printf 'earlier\t%s\nfalse\t%s\nelse\t%s\n' "$before" "$odd" "$beside" >>"$new/alarms.tsv"
+printf 'earlier\t%s\nfalse\t%s\nelse\t%s\n' "$before" "$odd" "$beside" >>"$given/alarms.tsv"
+refused_run 20 # a withdrawn outage can have runs, but no accepted one
 rm "${repo:?}/specs/faults/20.yaml" # the copy of a withdrawn outage goes
 in_repo commit -qam withdraw
 pushed
@@ -339,33 +358,33 @@ done
 for name in alarms hours; do
   file=.runs/new-rules/$name.tsv
   one_outage
-  rm "${repo:?}/${file:?}"
+  rm "${given:?}/${name:?}.tsv"
   refused "no $name.tsv" "FAIL: no $file. Run recordings/alarms.sh first"
   one_outage
-  : >"$repo/$file"
+  : >"$given/$name.tsv"
   refused "$name.tsv is empty, without its header" "FAIL: $file does not start with its header"
 done
 for line in 'fasle	a	1	r	{}	""' 'false	a	1	r	{}'; do
   one_outage
-  echo "$line" >>"$new/alarms.tsv"
+  echo "$line" >>"$given/alarms.tsv"
   refused "alarms.tsv has: $line" "FAIL: .runs/new-rules/alarms.tsv has a line that this script does not read"
 done
 for line in 'quite	a	1' 'quiet	a' 'quiet	a	' 'quiet	a	-1' 'quiet	a	1h'; do
   one_outage
-  echo "$line" >>"$new/hours.tsv"
+  echo "$line" >>"$given/hours.tsv"
   refused "hours.tsv has: $line" "FAIL: .runs/new-rules/hours.tsv has a line that this script does not read"
 done
 one_outage
-sed -i.old '/quiet-9	/d' "$new/hours.tsv"
+sed -i.old '/quiet-9	/d' "$given/hours.tsv"
 refused "nine quiet runs" \
-  "FAIL: .runs/new-rules/hours.tsv has fewer quiet runs than new_rules.quiet_runs asks for. Start more"
+  "FAIL: .runs/new-rules/hours.tsv has fewer quiet runs than new_rules.quiet_runs asks for. recordings/runs-due.sh says what comes next"
 other="FAIL: .runs/new-rules/hours.tsv does not have one \"before\" line for each scored recording of the six,"
-other+=" and no other. Run recordings/alarms.sh again"
+other+=" and no other."
 one_outage
-sed -i.old '/19-1/d' "$new/hours.tsv"
+sed -i.old '/19-1/d' "$given/hours.tsv"
 refused "a scored recording without its hours" "$other"
 one_outage
-printf 'before\t18-0\t1\n' >>"$new/hours.tsv"
+printf 'before\t18-0\t1\n' >>"$given/hours.tsv"
 refused "hours of another recording" "$other"
 
 due=.runs/milestone-9/due.tsv
@@ -376,8 +395,10 @@ one_outage
 : >"$repo/$due"
 refused "due.tsv is empty" "FAIL: $due does not start with its header"
 count="FAIL: $due does not have one line for each id given, and no other"
-one_outage
-printf 'fault\tstate\treason\trun\n19\twithdrawn\t\t\n' >"$folder/due.tsv"
+empty_folder
+printf '19\twithdrawn\t\t\n' >>"$folder/due.tsv"
+refused_run 19
+quiet 10 3600
 refused "nothing is left of the six" "FAIL: all of the six are withdrawn, so there are no sentences. Ask the owner"
 one_outage
 refused "an outage without a line in due.tsv" "$count" 9 19 20
@@ -437,7 +458,7 @@ limits_back() {
 }
 other_limits quiet_runs 11
 refused "a limit of 11 quiet runs" \
-  "FAIL: .runs/new-rules/hours.tsv has fewer quiet runs than new_rules.quiet_runs asks for. Start more"
+  "FAIL: .runs/new-rules/hours.tsv has fewer quiet runs than new_rules.quiet_runs asks for. recordings/runs-due.sh says what comes next"
 limits_back
 other_limits scored_at_least 2
 new_rules 9 19
@@ -466,6 +487,34 @@ for name in quiet_runs scored_at_least named_at_least; do
   refused "no $name" "FAIL: no new_rules.$name in specs/limits.yaml"
   limits_back
 done
+
+# alarms.sh fails: what it says is passed on, also with good files from before in place.
+one_outage
+mkdir -p "$new"
+cp "$given"/{alarms,hours}.tsv "$new/"
+echo 'FAIL: made up by alarms.sh' >"$given/fails"
+refused "alarms.sh fails" 'FAIL: made up by alarms.sh'
+# The judge never withdraws an outage that has an accepted recording.
+one_outage
+outage 20 withdrawn no silent,silent silent,silent named,named
+withdrawn="FAIL: fault 20 is withdrawn but has an accepted recording. The judge never withdraws one. See $due"
+refused "a withdrawn outage with an accepted recording" "$withdrawn" 9 19 20
+
+# With other rules than ours it is a rehearsal, and the last line of each page says so.
+# last_lines <case> <RULES> <what the line says before the commit>
+last_lines() {
+  local page
+  one_outage
+  RULES=$2 new_rules 9 19
+  went_through "$1"
+  for page in at-once later; do
+    same "$1: the last line of $page.md" "$(tail -n 1 "$new/$page.md" 2>/dev/null)" "$3 $commit."
+  done
+}
+rehearsal='A rehearsal with other rules than ours, at commit'
+last_lines "a stand-in rule outside the repository" "$tmp/stand-in" "$rehearsal"
+last_lines "RULES is rules" rules 'Scored at commit'
+last_lines "RULES is empty, which alarms.sh takes for rules" '' 'Scored at commit'
 
 # The commit that the pages name.
 dirty="FAIL: the checkout is not clean. Commit or remove what git status shows"
