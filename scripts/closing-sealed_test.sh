@@ -70,7 +70,7 @@ page() {
 }
 
 # What a case can change in the history before it is made.
-list_line='' sealed_more='\n' rules=yes rule_link='' in_opening='' checksum_file=specs/sealed.txt
+list_line='' sealed_more='\n' rules=yes rule_link='' in_opening='' checksum_file=specs/sealed.txt early=''
 # fill: base, the checksum (S), two commits of rules, the tag, the opening (O), a commit after the runs,
 # which is the scored one (C), and one more. Days 2 to 9 are those of the pull requests up to O.
 # shellcheck disable=SC2094 # LIST is made from the other files of its folder
@@ -99,6 +99,8 @@ fill() {
   mv specs/sealed internal/spec/testdata/fault19 internal/spec/testdata/fault20 ../api/
   printf "%s  specs/sealed/LIST$sealed_more" "$(shasum -a 256 ../api/sealed/LIST | cut -d' ' -f1)" >"$checksum_file"
   commit && pr 1 3 && checksum=$head
+  # A file that was on main before the rules were written, and was taken away again.
+  [[ -z $early ]] || { change "$early" && commit && pr 3 4 && in_repo rm -q "$early" && commit; }
 
   if [[ -n $rules ]]; then
     mkdir rules && echo one >rules/a.yaml
@@ -290,13 +292,24 @@ passes "an old run without a list, up to run 10" add_run 10 1 record
 passes "a run of nothing sealed before the opening" add_run 13 1 "$(titled '["02","quiet"]')"
 madeup rules=
 expect "no commit changed rules/" "$order"$'\n'"$ruled"
+# Nothing sealed, and no copy of it, was on main before the list came. The list itself counts from its first
+# time: here its second time is after the rules, and the tag does not hold what stood at the first.
+for file in specs/sealed/19.yaml specs/faults/20.yaml internal/spec/testdata/fault19/works.txt; do
+  madeup early="$file"
+  expect "$file on main before the rules" "$order"
+done
+says "was on origin/main before the list"
+madeup early=specs/sealed/LIST
+expect "the list added and taken away before the rules, and added again" "$order"$'\n'"$ruled"
 
 # 4. The rules.
 plant "no tag" "$ruled" in_repo tag -d rules-1 >/dev/null
 plant "the tag moved to a commit with other rules" "$ruled" eval 'in_repo tag -f rules-1 $first_rule >/dev/null'
-beside() { in_repo checkout -q -b side && commit && in_repo tag -f rules-1 >/dev/null && in_repo checkout -q main &&
-  in_repo update-ref refs/remotes/origin/main main; }
+beside() { in_repo checkout -q -b side "$second_rule" && commit && in_repo tag -f rules-1 >/dev/null &&
+  in_repo checkout -q main && in_repo update-ref refs/remotes/origin/main main; }
 plant "the tag beside main, with the same rules" "$ruled" beside
+plant "the tag on the opening itself" "$ruled" eval 'in_repo tag -f rules-1 $opening >/dev/null'
+plant "the tag on the scored commit, after the opening" "$ruled" eval 'in_repo tag -f rules-1 $scored >/dev/null'
 at_score() { late && scored=$head && sed '$d' rules/a.yaml >../less && cp ../less rules/a.yaml && commit && pr 17 18; }
 plant "other rules at the scored commit alone" "$order"$'\n'"$ruled" at_score
 madeup rule_link=yes
@@ -332,6 +345,11 @@ for file in specs/sealed/pool.tsv internal/spec/testdata/fault20/works.txt specs
   plant "one more line in $file" "$sealed" later change "$file"
 done
 plant "a sealed file that is gone" "$sealed" later rm specs/sealed/pool.tsv
+# git puts the first two kinds of name in quotes, and "read" would cut the space off the last.
+for file in $'specs/sealed/a\nb' $'specs/sealed/\303\251.yaml' $'internal/spec/testdata/fault19/\303\251.txt' \
+  'specs/sealed/LIST '; do
+  plant "one more file with a name that is easy to miss: $file" "$sealed" later change "$file"
+done
 linked() { rm specs/sealed/nonce && ln -s marmalade specs/sealed/nonce; }
 plant "a link with the listed text" "$sealed" later linked
 sum=$(printf made-up'\n' | shasum -a 256 | cut -d' ' -f1)
@@ -349,6 +367,7 @@ at_score_only() { change specs/faults/20.yaml && commit && scored=$head &&
   cp specs/sealed/20.yaml specs/faults/ && commit; }
 plant "a copy that differed at the scored commit" "$faults" at_score_only
 plant "a fault file of no one" "$faults" later change specs/faults/21.yaml
+plant "a fault file with a space behind its name" "$faults" later change 'specs/faults/01.yaml '
 passes "a copy that was taken out" later rm specs/faults/20.yaml
 
 ((failed == 0)) || exit 1

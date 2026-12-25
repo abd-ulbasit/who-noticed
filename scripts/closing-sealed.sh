@@ -69,10 +69,19 @@ checksum_unchanged() {
     (($(git cat-file blob origin/main:specs/sealed.txt | wc -l) == 1))
 }
 
+# Nothing sealed, and no copy of it, came to main before the list did: the list's commit is the opening.
+list_came_first() {
+  local id paths=(specs/sealed)
+  for id in ${six//|/ }; do paths+=("specs/faults/$id.yaml" "internal/spec/testdata/fault$id"); done
+  [[ $(git rev-list --first-parent origin/main -- "${paths[@]}" | tail -1) == "$opening" ]] ||
+    { echo "a sealed file, or a copy of one, was on origin/main before the list" >&2; return 1; }
+}
+
 # 3. The checksum was merged before each pull request with rules was opened. Each of those was merged before
 # the opening was opened. The opening was opened before each run that names one of the six, on any branch.
 order_by_github() {
   local sealed_at opening_at commits commit named created number
+  list_came_first || return 1
   pull_of "$checksum" || return 1
   sealed_at=$pr_merged
   pull_of "$opening" || return 1
@@ -108,7 +117,8 @@ order_by_github() {
 rules_unchanged() {
   local tag tree commit files
   tag=$(git rev-parse -q --verify 'refs/tags/rules-1^{commit}') || tag=none
-  on_line "$tag" origin/main || { echo "there is no tag rules-1 on origin/main" >&2; return 1; }
+  # The rules are finished and tagged, and then the list is opened. Where the tag stands, not when it was made.
+  on_line "$tag" "$opening^" || { echo "there is no tag rules-1 on origin/main before the opening" >&2; return 1; }
   tree=$(git rev-parse -q --verify origin/main:rules) || return 1
   for commit in "$tag" "$opening" "$scored"; do
     [[ $(git rev-parse -q --verify "$commit:rules") == "$tree" ]] || return 1
@@ -150,13 +160,16 @@ nothing_else_changed() {
 # 6. What LIST says is compared with a list made here from the files that are there, so that a file that is
 # missing, changed, one too many, listed twice or outside these folders each makes a difference.
 sealed_files_unchanged() {
-  local sum listed tree mode object path found=''
+  local sum listed tree meta mode object path found=''
   sum=$(git cat-file blob origin/main:specs/sealed/LIST | shasum -a 256) || return 1
   [[ $(git cat-file blob origin/main:specs/sealed.txt) == "${sum%% *}  "* ]] || return 1
   listed=$(git cat-file blob origin/main:specs/sealed/LIST | LC_ALL=C sort) || return 1
   tree=$(git ls-tree -r origin/main -- specs/sealed internal/spec/testdata) || return 1
-  while read -r mode _ object path; do
-    [[ $path =~ ^(specs/sealed/|internal/spec/testdata/fault($six)/) && $path != specs/sealed/LIST ]] || continue
+  # The path is all that stands after the tab, with a space at its end. A name with a line break or a letter
+  # outside ASCII comes in quotes: it is in these folders all the same.
+  while IFS=$'\t' read -r meta path; do
+    mode=${meta%% *} object=${meta##* }
+    [[ $path =~ ^\"?(specs/sealed/|internal/spec/testdata/fault($six)/) && $path != specs/sealed/LIST ]] || continue
     [[ $mode == 100* ]] || return 1
     sum=$(git cat-file blob "$object" | shasum -a 256) || return 1
     found+="${sum%% *}  $path"$'\n'
@@ -166,10 +179,11 @@ sealed_files_unchanged() {
 
 # 7. At the scored commit and now: the score read the fault files of the first.
 fault_files_are_sealed() {
-  local commit tree mode object path id
+  local commit tree meta mode object path id
   for commit in "$scored" origin/main; do
     tree=$(git ls-tree -r "$commit" -- specs/faults) && [[ -n $tree ]] || return 1
-    while read -r mode _ object path; do
+    while IFS=$'\t' read -r meta path; do
+      mode=${meta%% *} object=${meta##* }
       [[ $mode == 100* && $path =~ ^specs/faults/(0[1-9]|1[0-8]|quiet|$six)\.yaml$ ]] || return 1
       id=${BASH_REMATCH[1]}
       [[ ! $id =~ ^($six)$ ]] ||
