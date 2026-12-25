@@ -4,11 +4,10 @@
 # first of them, and no quiet run came between the opening and the first run of them. If it were wrong, one
 # of the six could be recorded in private, or tried again until it looked right.
 #
-# Stricter than specs/README.md on purpose. There, a run from a branch other than main or with the injection
-# skipped decides nothing. Here such a full run of the six, such a trial after the first full run, and such
-# a report of the six (closing-due.sh) still fail a point. A quiet run on main between the opening and the
-# first run of the six fails one too. No later change mends any of these: this script can then not close
-# the milestone.
+# These are the runs of "Runs that nobody may start" in specs/README.md. Some of them decide nothing about an
+# outage there, such as a run from a branch other than main. They fail a point here all the same, and no
+# later change mends it: this script can then not close the milestone. The one with the injection skipped is
+# in closing-due.sh, as only its report says so.
 #
 # Sourced, never run: after closing.sh, closing-runs.sh and closing-sealed.sh. It reads $github, $six and
 # $opening_at as sealed_points left them, and asks nothing. No line names a sealed outage.

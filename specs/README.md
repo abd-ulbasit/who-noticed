@@ -367,6 +367,20 @@ start all the same: such a trial withdraws no outage. Any other trial decides no
 The cases in [next-run.yaml](next-run.yaml) are written by hand from this section and from [Withdrawn](#withdrawn): what
 was made until now, and which run comes next.
 
+### Runs that nobody may start
+
+The two sections above say what a run means for its outage, whoever started it and however. After one of these runs the
+milestone cannot be closed, whatever is written about it later:
+
+- a full run that names one of the six with its release switched off, or from a branch other than `main`;
+- a run that names one of the six twice, or a run of one of the six whose report says that the injection was skipped;
+- a trial of one of the six, or a quiet one, once the first full run of any of the six was started;
+- a quiet run on `main` after the list of the six was opened and before the first run that names one of them. So the quiet
+  trial is in the same run as the first trials of the six, or in a later one.
+
+*Why: from outside, a mistake looks like a run that was tried in private, or made again until it looked right. GitHub's list
+of the runs shows each of them, and the closing script of the milestone reads that list.*
+
 ## Do we agree with BlindSpot?
 
 For faults 7 and 17 only. [BlindSpot](https://github.com/aymen-nasri/blindspot) broke both and publishes a file

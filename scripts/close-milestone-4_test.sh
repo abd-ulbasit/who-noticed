@@ -58,10 +58,16 @@ github_run() {
     '{run_number: $number, run_attempt: 1, status: "completed", display_title: $title, created_at: $at,
       head_branch: "main", id: (1000 + $number)}'
 }
-# jobs <run number> <name:conclusion...>: the jobs of its first attempt.
+# jobs <run number> <name:record[:upload[:job]]...>: the jobs of its first attempt, with how the step that
+# records ended, the one that keeps the recording, and the job. A job ends well if its steps do.
 jobs() {
   printf '%s\n' "${@:2}" | "$jq" -Rsc '[split("\n")[] | select(. != "") | split(":")
-    | {name: "record (\(.[0]))", conclusion: .[1]}] | {total_count: length, jobs: .}' >"jobs/$((1000 + $1)).json"
+    | .[1] as $record | (.[2] // "success") as $upload
+    | {name: "record (\(.[0]))",
+       conclusion: (.[3] // if [$record, $upload] == ["success", "success"] then "success" else "failure" end),
+       steps: [{name: "Set up job", conclusion: "success"}, {name: "Record", conclusion: $record},
+         {name: "Run actions/upload-artifact@cf430e03", conclusion: $upload}]}]
+    | {total_count: length, jobs: .}' >"jobs/$((1000 + $1)).json"
 }
 # report <run number> <name> [reason...]: the ID.json of a trial. A trial always has the first reason.
 report() {
@@ -244,7 +250,7 @@ late=$(fail "no trial was created after the first full run of the six" .github/w
 unseen=$(fail "no quiet run on main came between the opening and the first run of the six" \
   .github/workflows/record.yml)
 skipped=$(fail "no report of the six says that the injection was skipped" .runs/milestone-4/seen.tsv)
-fits=$(fail "a report of a trial has no other problem exactly if its job ended well" "$trials")
+fits=$(fail "a report of a trial has no other problem exactly if the recorder ended well in its job" "$trials")
 strays=$(fail "each file in recordings/trials is a report in the folder of a trial that ran its outage" \
   "$trials")
 over=$(fail "no run of the six is left to make: each outage is done or withdrawn" "$due")
@@ -365,6 +371,17 @@ spoil() { change "$trials/$1/$2-$at-t.json" '.problems += ["made up"]'; }
 plant "a report says refused where the job ended well" "$fits" spoil 20 19
 clean() { change "$trials/20/24-$at-t.json" '.problems = ["trial run: never scored"]'; }
 plant "a report says nothing is wrong where the job failed" "$fits" clean
+# What counts is the recorder and what it left, not the job: a cluster that cannot be deleted comes later.
+not_deleted() { jobs 20 19:success:success:failure 24:failure && rm "$trials"/20/{quiet,20,21,22,23}-*; }
+passes "a job failed after a good recording was kept" not_deleted
+not_kept() { jobs 21 quiet:success:failure; }
+not_kept_nor_reported() { not_kept && rm -r "$trials/21"; }
+passes "a good recording could not be kept, and has no report" not_kept_nor_reported
+plant "a good recording could not be kept, and has a report" "$fits" not_kept
+kept_as_refused() { jobs 21 quiet:failure:success:success; }
+plant "the recorder refused, in a job that ended well" "$fits" kept_as_refused
+no_steps() { change jobs/1021.json 'del(.jobs[].steps)'; }
+plant "GitHub gives no steps" "$fits" no_steps
 plant "a report of the second quiet trial says refused" "$fits" spoil 21 quiet
 other() { titled 21 trial false quiet 05 && jobs 21 quiet:success 05:success && report 21 05; }
 passes "another outage in a trial is not asked about" other

@@ -5,9 +5,9 @@
 # changed to keep or to withdraw an outage.
 #
 # Not seen: a reason of a refused trial swapped by hand for another one, also one of another kind, which can
-# make or undo a withdrawal. Only whether the job ended well is compared. The job's log has each reason on a
-# line "may not be scored: ...", for as long as GitHub keeps it. GitHub gives no log without a token, so a
-# person has to compare the two.
+# make or undo a withdrawal. Only whether the recorder ended well is compared. The job's log has each reason
+# on a line "may not be scored: ...", for as long as GitHub keeps it. GitHub gives no log without a token, so
+# a person has to compare the two.
 #
 # Sourced, never run: after closing-opened.sh, whose read_titles has to have run. It reads $six, $titled,
 # and $recorded: the ids of the six that have an accepted full recording, one on each line. What runs-due.sh
@@ -42,9 +42,11 @@ none_skipped() {
     NR > 1 && $2 ~ six {lines++; if ($6 != "no") bad = 1}
     END {exit !lines || bad}' "$out/seen.tsv"
 }
-# For each trial of the six or of quiet, from the first trial of the six on: the jobs of a name that ended
-# well are as many as the reports of that name with no problem but that it is a trial. runs-seen.sh has
-# checked that the reports and the jobs that kept a recording fit. GitHub is asked once for each such run.
+# For each trial of the six or of quiet, from the first trial of the six on: the jobs of a name in which the
+# recorder ended well and its recording was kept are as many as the reports of that name with no problem but
+# that it is a trial. Not the end of the job: it also fails if the cluster cannot be deleted afterwards.
+# runs-seen.sh has checked that the reports and the jobs that kept a recording fit. GitHub is asked once for
+# each such run. The names of the steps are those of .github/workflows/record.yml.
 reports_fit_jobs() {
   local trials number id answer well clean file wanted="^($six|quiet)\$"
   local api=https://api.github.com/repos/abd-ulbasit/who-noticed/actions/runs
@@ -57,8 +59,10 @@ reports_fit_jobs() {
       { echo "the GitHub API did not give the jobs of run $number (a rate limit, or no network?)" >&2; return 1; }
     "$jq" -e '.total_count as $all | .jobs | type == "array" and length == $all' <<<"$answer" >/dev/null 2>&1 ||
       return 1
-    well=$("$jq" -r --arg wanted "$wanted" '.jobs[] | select(.conclusion == "success") | .name
-      | capture("^record \\((?<name>.*)\\)$").name | select(test($wanted))' <<<"$answer" | sort) || return 1
+    well=$("$jq" -r --arg wanted "$wanted" '.jobs[]
+      | select([.steps[]? | select(.name == "Record" or (.name | startswith("Run actions/upload-artifact@")))
+        | .conclusion] == ["success", "success"])
+      | .name | capture("^record \\((?<name>.*)\\)$").name | select(test($wanted))' <<<"$answer" | sort) || return 1
     clean=$(for file in recordings/trials/"$number"/*.json; do
       [[ ! -e $file ]] || "$jq" -r --arg wanted "$wanted" \
         'select(.problems == ["trial run: never scored"]) | .fault | select(test($wanted))' "$file" 2>/dev/null ||
@@ -116,8 +120,8 @@ fault_files_are_recorded() {
 
 trial_points() {
   point "no report of the six says that the injection was skipped" "$out/seen.tsv" none_skipped
-  point "a report of a trial has no other problem exactly if its job ended well" recordings/trials \
-    reports_fit_jobs
+  point "a report of a trial has no other problem exactly if the recorder ended well in its job" \
+    recordings/trials reports_fit_jobs
   point "each file in recordings/trials is a report in the folder of a trial that ran its outage" \
     recordings/trials only_trial_reports
 }
