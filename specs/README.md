@@ -335,17 +335,18 @@ reasons, and for no other. A program finds the reasons. Nobody may add one or le
    over: at least 10 [count](#false-alarms) (`new_rules.quiet_runs`), none is still running, and none is started after
    that. Until then no outage with two scored recordings is finished, also if they agree. *Why: a later quiet run can
    still leave an alert out of both recordings. Two that disagreed can then agree, and two that agreed can disagree.*
-3. **A run left no usable recording, and not because of the outage.** That is a run that left nothing, because its job
-   failed or was cancelled. Or it is one that the recorder refused for a reason of the kind `other`. The two together
-   give at most two more runs for each outage. *Why this is no way to choose: our rules are tried on the recording
-   afterwards. A run that left nothing has shown nothing of them, and no reason of the kind `other` is about an alert.*
-   *Why at most two: an outage that breaks the machine of GitHub would be run without end.*
+3. **A run left no usable recording.** That is a run that left nothing, because its job failed or was cancelled,
+   whatever the cause: it counts also if the outage broke it, as nothing is left that says so. Or it is one that the
+   recorder refused for a reason of the kind `other`, and for none of the kind `outage`. The two together give at most
+   two more runs for each outage. *Why this is no way to choose: our rules are tried on the recording afterwards. A run
+   that left nothing has shown nothing of them, and no reason of the kind `other` is about an alert.* *Why at most two:
+   an outage that breaks the machine of GitHub would be run without end.*
 
 A run that meets two reasons gives one more run, not two.
 
 **The page names each run of reason 3,** also one that is not made again: its outage, its address on GitHub, and what was
-wrong. For the kind `other` that is the reason that the recorder gave. If something had to be mended, the page links the
-pull request.
+wrong. For the kind `other` the cause is found. The page names it beside the reason that the recorder gave, and links the
+pull request if something had to be mended.
 
 **A full run on `main` is not left out because it was not released.** *Why: else somebody could look at it first.*
 

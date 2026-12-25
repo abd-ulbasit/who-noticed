@@ -17,6 +17,7 @@
 #     began    like "first", but one had a full run before "it" had its trial
 #     lost     like "ready", but one lost three runs. It cannot be scored any more, and still has a full run to come
 #     used up  like "ready", but one lost four runs, and those are all that it gets
+#     lost twice   like "ready", but one lost two runs and has no accepted recording. It can still be scored
 #     ready    each has an accepted full recording
 #   quiet    the quiet runs that count: "over" or "not over". third: a third recording of it is missing
 #   Where a case does not say it: trials [fine], quiet_trials [fine], runs [], others ready, quiet not over, third false.
@@ -58,6 +59,7 @@ outage:
   - {asks: "Each has an accepted full recording.", runs: [accepted], want: run}
   - {asks: "Another one lost three runs and cannot be scored any more. The second recordings do not wait for it.", runs: [accepted], others: lost, want: run}
   - {asks: "Another one has had all its runs, and none was accepted. Nobody waits for it.", runs: [accepted], others: used up, want: run}
+  - {asks: "Another one lost two runs. It gets two more and can still be scored, so the second recordings wait for it.", runs: [accepted], others: lost twice, want: wait}
   - {asks: "Its second was started too early. It counts as the second all the same.", runs: [accepted, accepted], others: first, want: wait}
   - {asks: "Its first full run is refused for the outage.", runs: [outage], others: first, want: withdrawn}
   - {asks: "And for the clocks as well.", runs: [outage+other], others: first, want: withdrawn}
@@ -71,6 +73,7 @@ outage:
   - {asks: "Both runs left nothing. Each gives one more.", runs: [lost, lost], want: run}
   - {asks: "Three left nothing. The third gives no other, and the fourth is still to come.", runs: [lost, lost, lost], want: run}
   - {asks: "Four left nothing. There is no fifth.", runs: [lost, lost, lost, lost], quiet: over, want: done}
+  - {asks: "Two left nothing, and the run made for one of them is refused for the outage. It is due, so it withdraws.", runs: [lost, lost, outage], want: withdrawn}
   - {asks: "The second was cancelled. It is made again.", runs: [accepted, lost], quiet: over, want: run}
   - {asks: "It is made again at once. It does not wait for the quiet runs.", runs: [accepted, lost], want: run}
   - {asks: "Another one has no accepted recording yet. The run that is made again waits for it like any second one.", runs: [accepted, lost], others: first, want: wait}
@@ -90,6 +93,7 @@ outage:
   - {asks: "Its injection was to be skipped, but it left nothing that says so. On main that is a lost run.", runs: [accepted, skipped+lost], want: run}
   - {asks: "The second was refused for the files. The cause is found, and the run is made again.", runs: [accepted, other], want: run}
   - {asks: "Live and replayed alerts of the second differ. The replay is mended, not the run.", runs: [accepted, differs], quiet: over, want: done}
+  - {asks: "Refused for the outage and for the clocks, after one was accepted. The kind outage decides, so it is not made again.", runs: [accepted, outage+other], quiet: over, want: done}
   - {asks: "The full run is still running.", runs: [running], others: first, want: wait}
   - {asks: "The second is still running.", runs: [accepted, running], want: wait}
   - {asks: "A full run without its injection is none of its runs.", runs: [skipped+outage], others: first, want: run}
@@ -135,6 +139,7 @@ quiet:
   - {asks: "One lost its first run, and its second is still to come. If that is accepted, its check is needed.", outages: [[accepted], [lost]], want: wait}
   - {asks: "One lost its first run, and its second is running.", outages: [[accepted], [lost, running]], want: wait}
   - {asks: "One lost both of its runs. It gets two more.", outages: [[accepted], [lost, lost]], want: wait}
+  - {asks: "One lost three runs. Its fourth is still to come, and if that is accepted, its check is needed.", outages: [[accepted], [lost, lost, lost]], want: wait}
   - {asks: "One lost four runs. It gets no more, and the quiet runs start without its check.", outages: [[accepted], [lost, lost, lost, lost]], want: 10}
   - {asks: "One lost a run, and the machine was too slow for the other. That one is made again.", outages: [[accepted], [lost, machine]], want: wait}
   - {asks: "One was overloaded. That is an accepted recording.", outages: [[accepted], [overloaded]], want: 10}

@@ -125,7 +125,10 @@ And that was scored.
 The third was lost, and so were the two that were made for it.
 Two were lost before the two that are scored, and the third is lost too. The limit is used up.
 And the one more left nothing. That gives one more again.
-One lost both of its runs. It gets two more.'
+One lost both of its runs. It gets two more.
+Another one lost two runs. It gets two more and can still be scored, so the second recordings wait for it.
+Two left nothing, and the run made for one of them is refused for the outage. It is due, so it withdraws.
+One lost three runs. Its fourth is still to come, and if that is accepted, its check is needed.'
 waiting=0
 for number in "${!want[@]}"; do
   if grep -qxF -- "${asks[number]}" <<<"$not_yet"; then
