@@ -6,9 +6,10 @@ misled, or stayed silent, and after how many minutes.
 
 **Status: being built.** Milestone 1 is done: fault 2 (scheduler crash-looping) and four quiet runs are recorded and
 released, and fault 2 is scored with both rule sets ([how it was closed](docs/milestones/1.md#how-it-was-closed)).
-Milestone 2, six outages, is recorded, released and scored. No results of these recordings are printed here yet: the
-authors of the rule sets [see the table first](docs/PRD.md#risks-and-when-to-stop). Milestone 3, the other twelve
-outages, is being built. The plan is in [docs/PRD.md](docs/PRD.md); its
+The six outages of milestone 2 and the other twelve of milestone 3 are recorded, released and scored. No results of
+these recordings are printed here yet: the authors of the rule sets
+[see the table first](docs/PRD.md#risks-and-when-to-stop). Milestone 4, rules of our own for outages that both sets
+missed, is being built. The plan is in [docs/PRD.md](docs/PRD.md); its
 [early observations](docs/PRD.md#why-it-is-worth-doing) are marked there as not a result.
 
 All code in this repository is written and reviewed by Claude, an AI model. The owner decides what is built.
