@@ -69,6 +69,9 @@ outage:
   - {asks: "The second was cancelled. Nobody gets another run for that.", runs: [accepted, lost], quiet: over, want: done}
   - {asks: "The same, and the quiet runs are not over. One recording cannot disagree with itself.", runs: [accepted, lost], want: done}
   - {asks: "Somebody made one more run all the same.", runs: [accepted, lost, accepted], quiet: over, want: done, extra: 3}
+  - {asks: "The machine was too slow for that one more. It gives no other.", runs: [accepted, lost, machine], quiet: over, want: done, extra: 3}
+  - {asks: "Or it was overloaded.", runs: [accepted, lost, overloaded], quiet: over, want: done, extra: 3}
+  - {asks: "A fourth beside three that are scored.", runs: [accepted, accepted, accepted, accepted], quiet: over, want: done, extra: 4}
   - {asks: "Its injection was to be skipped, but it left nothing that says so. On main that is a lost run.", runs: [accepted, skipped+lost], quiet: over, want: done}
   - {asks: "The second was refused for the files. The cause is found, and the run is not made again.", runs: [accepted, other], quiet: over, want: done}
   - {asks: "Live and replayed alerts of the second differ. The replay is mended, not the run.", runs: [accepted, differs], quiet: over, want: done}
