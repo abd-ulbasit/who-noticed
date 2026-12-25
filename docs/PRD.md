@@ -208,14 +208,15 @@ Taken by the owner on 2026-12-26.
      alert other than Watchdog before the injection is not healthy, and such a run can end with nothing. The page with
      the results names each such run with its reason. [The judge](../specs/README.md#another-run) says how many there
      can be.
-   - *Drawbacks:* this loosens the rule "No quiet repeats". A program cannot tell why a run left nothing. GitHub may
-     have broken it, somebody may have cancelled it (GitHub does not say who), our recorder or test bed may have failed,
-     or the outage itself may have stopped the recorder. So an outage that often stops the recorder gets more tries, and
-     a run that gets through is scored. Against that, the judge limits these repeats, and the page names each. Our rules
-     are tried on a recording only afterwards, so a run that left nothing has shown nothing of them. A refused run does
-     leave a recording, and our rules could be tried on it. But the recorder writes its reasons during the run, before
-     anybody can do that, and our rules are not in the cluster it records. A run that left a good recording is not made
-     again for this reason.
+   - *Drawbacks:* this loosens the rule "No quiet repeats". If a run failed while the recorder was running and left
+     nothing, a program cannot tell why. GitHub may have broken it, our recorder or test bed may have failed, or the
+     outage itself may have stopped the recorder. So an outage that often stops the recorder gets more tries, and a run
+     that gets through is scored. Somebody may also cancel a run to get another one. GitHub shows that a run was
+     cancelled, and a note on its job may name who did it. Against that, the judge limits these repeats, and the page
+     names each. Our rules are tried on a recording only afterwards, so a run that left nothing has shown nothing of
+     them. A refused run does leave a recording, and our rules could be tried on it. But the recorder writes its reasons
+     during the run, before anybody can do that, and our rules are not in the cluster it records. A run that left a good
+     recording is not made again for this reason.
 
 ## Evidence
 
