@@ -7,7 +7,7 @@
 #               "false", "else" (about something else) and "earlier" (in no number). The last two are JSON.
 #   hours.tsv   one line for each time that counts, also one without an alarm: kind, recording, seconds.
 #
-#   recordings/alarms.sh 4 19 20 21 22 23 24     the milestone, and the ids of "the six"
+#   recordings/alarms.sh 4 19 20 21 22 23 24     the milestone, and the ids of all that were sealed
 #
 # The page calls our result bad for one such alarm. If this were wrong, one could be left out.
 #
@@ -27,15 +27,18 @@ shift
 ids=" $* "
 rules=${RULES:-rules}
 table=.runs/milestone-$milestone runs=.runs/score/runs out=.runs/new-rules
-index=$table/index.tsv
+index=$table/index.tsv due=$table/due.tsv
 # Without FAULTS, or the quiet runs of earlier test beds may not all be replayed.
 again="Run make score RULES=$rules first, without FAULTS"
 
 # First, so that nothing from before is left if a step fails.
 rm -f "$out/alarms.tsv" "$out/hours.tsv"
-for id in "$@"; do
-  [[ -f specs/faults/$id.yaml ]] || fail "no fault file specs/faults/$id.yaml"
-done
+# The ids are those of due.tsv, all of them. Without one, a quiet run could count that the scorer did not use
+# for it. No fault file is asked for: the copy of an outage without an accepted recording leaves specs/faults
+# before the quiet runs that count.
+[[ -f $due ]] || fail "no $due. Run recordings/runs-due.sh first"
+[[ $(awk -F'\t' 'NR > 1 {print $1}' "$due" | sort) == "$(printf '%s\n' "$@" | sort)" ]] ||
+  fail "$due does not have one line for each id given, and no other"
 [[ -f $index ]] || fail "no $index. Run make table MILESTONE=$milestone first"
 # That index can be an old file, and the scores can be old with it. A run that came or went since would be
 # left out, or in, unseen. So both indexes must accept the same of what is read here: the six, and the

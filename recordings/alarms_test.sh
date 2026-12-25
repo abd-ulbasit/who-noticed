@@ -17,13 +17,10 @@ repo=$tmp/repo
 table=$repo/.runs/milestone-4
 runs=$repo/.runs/score/runs
 out=$repo/.runs/new-rules
-mkdir -p "$repo/recordings" "$repo/scripts" "$repo/specs/faults" "$repo/rules" "$repo/.tools/bin"
+mkdir -p "$repo/recordings" "$repo/scripts" "$repo/rules" "$repo/.tools/bin"
 cp "$root/recordings/alarms.sh" "$repo/recordings/"
 cp "$root"/scripts/{get-tools.sh,tools.txt} "$repo/scripts/"
 ln -s "$root"/.tools/bin/{jq,jq.sha256,yq,yq.sha256} "$repo/.tools/bin/"
-: >"$repo/specs/faults/31.yaml"
-: >"$repo/specs/faults/32.yaml"
-: >"$repo/specs/faults/33.yaml"
 
 # Two rule files, one with a recording rule between its alerts: a rule's id counts that one too.
 cat >"$repo/rules/missing.yaml" <<'END'
@@ -117,13 +114,20 @@ answered() {
 printf 'milestone\tbed_sha256\n1\tbed-1\n4\tbed-4\n5\tbed-5\n' >"$repo/recordings/milestones.tsv"
 # came <index> <id> <fault> <accepted> <bed>: one more line of an index.
 came() { printf '%s\t%s\t%s\t\t1\tsum\turl\t%s\n' "$2" "$3" "$4" "$5" >>"$1"; }
+# sealed <ids...>: due.tsv, with a line for each outage that was sealed. The states are not read here.
+sealed() {
+  printf 'fault\tstate\treason\trun\n' >"$table/due.tsv"
+  local id
+  for id; do printf '%s\tdone\t-\t-\n' "$id" >>"$table/due.tsv"; done
+}
 # made_up: all folders and files as they should be. 31 has a scored and an unscored recording, 32 a scored
-# one. 33 has none that is accepted. q-one and q-two are used for all three, so they count. Each recording
+# one. 33 has none that is accepted, so its fault file is gone by now. No fault file is read, so none is here. q-one and q-two are used for all three, so they count. Each recording
 # also has one quiet run that it alone does not use: q-not-a, q-not-b and q-some. q-no is not accepted, so
 # no score has it. recordings/index.tsv has more lines than the table's index, none of them read here.
 made_up() {
   rm -rf "$table" "$repo/.runs/score" "$out"
   mkdir -p "$table"
+  sealed 33 31 32
   {
     printf 'id\tfault\taccepted\treason\tbytes\tsha256\turl\tbed_sha256\n'
     local id fault accepted bed
@@ -331,10 +335,20 @@ made_up
 head -n 1 "$table/index.tsv" >"$table/header" && mv "$table/header" "$table/index.tsv"
 differ "the table's index accepts none of them" 31-a
 
+# The ids are those of due.tsv, all of them. With 31 left out, a quiet run would count that 31-a did not use.
 made_up
-refused "a fault without a file" "FAIL: no fault file specs/faults/34.yaml" 4 31 34
-refused "an empty id" "FAIL: no fault file specs/faults/.yaml" 4 31 ''
+not_all='FAIL: .runs/milestone-4/due.tsv does not have one line for each id given, and no other'
+refused "an id that was not sealed" "$not_all" 4 31 32 33 34
+refused "another id" "$not_all" 4 31 32 34
+refused "an id left out" "$not_all" 4 32 33
+refused "an id twice" "$not_all" 4 31 32 33 33
+refused "an empty id" "$not_all" 4 31 32 33 ''
+rm "$table/due.tsv"
+refused "no due.tsv" "FAIL: no .runs/milestone-4/due.tsv. Run recordings/runs-due.sh first"
+made_up
+sealed 33
 refused "no accepted recording" "FAIL: .runs/milestone-4/index.tsv has no accepted recording of the six" 4 33
+made_up
 # Other rules than were scored: here one summary has changed.
 sed -i.old 's/The second$/Another/' "$repo/rules/missing.yaml"
 rm "$repo/rules/missing.yaml.old"
