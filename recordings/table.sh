@@ -181,7 +181,11 @@ put() {
   step recordings/get.sh "$1" "$folder"
 }
 
+# Said, because a run that then fails would leave you without the table that you had.
+had=
+[[ ! -e $out/table.md ]] || had=yes
 rm -f "$out/table.md" "$out/table.tsv" "$out/written.tsv" "$runs"/*/*.score.json "$stop"
+[[ -z $had ]] || echo "deleted the table of an earlier run: $out/table.md"
 [[ -z $milestone ]] || cut_index
 [[ -z $score ]] || { check_rules; choose_index; }
 mkdir -p "$out"

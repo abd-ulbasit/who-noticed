@@ -95,6 +95,8 @@ func scores() []result.Score {
 	silent.LeftOut = []result.LeftOut{leftOut(result.FiredInQuietRun + "quiet-1"), leftOut("severity info")}
 	silent.CannotBeJudged = []result.Unjudged{dayOld,
 		unjudged("MadeUpNoData", "made-up.yaml/group/2", "no metric made_up_total", "looks back 48h0m")}
+	// A rule that looks back counts also when it fired (specs/README.md).
+	silent.CannotBeJudged[0].Fired = true
 
 	refused := made("93", "set-b", "93-run", "")
 	refused.Scored, refused.QuietUsed = false, []string{}

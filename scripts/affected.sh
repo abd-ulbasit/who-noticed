@@ -19,6 +19,10 @@ while IFS= read -r path || [[ -n $path ]]; do
     *.go) targets+=(affected text fmt vet test fuzz) ;;
     *) everything=1 ;;
   esac
+  # recordings/refusals_test.sh reads the reasons of a run out of these two packages.
+  case $path in
+    internal/proof/*.go | internal/record/*.go) targets+=(recordings) ;;
+  esac
 done
 if [[ -n $everything ]] || ((${#targets[@]} == 0)); then targets=(check); fi
 printf '%s\n' "${targets[@]}" | sort -u
