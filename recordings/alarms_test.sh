@@ -114,16 +114,20 @@ answered() {
 printf 'milestone\tbed_sha256\n1\tbed-1\n4\tbed-4\n5\tbed-5\n' >"$repo/recordings/milestones.tsv"
 # came <index> <id> <fault> <accepted> <bed>: one more line of an index.
 came() { printf '%s\t%s\t%s\t\t1\tsum\turl\t%s\n' "$2" "$3" "$4" "$5" >>"$1"; }
-# sealed <ids...>: due.tsv, with a line for each outage that was sealed. The states are not read here.
+# sealed <ids...>: due.tsv, with a line for each outage that was sealed. The states are not read here, so a
+# withdrawn one is one of the ids too.
 sealed() {
   printf 'fault\tstate\treason\trun\n' >"$table/due.tsv"
   local id
-  for id; do printf '%s\tdone\t-\t-\n' "$id" >>"$table/due.tsv"; done
+  for id; do
+    if [[ $id == 33 ]]; then printf '33\twithdrawn\toutage\t7\n'; else printf '%s\tdone\t-\t-\n' "$id"; fi
+  done >>"$table/due.tsv"
 }
 # made_up: all folders and files as they should be. 31 has a scored and an unscored recording, 32 a scored
-# one. 33 has none that is accepted, so its fault file is gone by now. No fault file is read, so none is here. q-one and q-two are used for all three, so they count. Each recording
-# also has one quiet run that it alone does not use: q-not-a, q-not-b and q-some. q-no is not accepted, so
-# no score has it. recordings/index.tsv has more lines than the table's index, none of them read here.
+# one. 33 is withdrawn, so its fault file is gone by now. No fault file is read, so none is here. q-one and
+# q-two are used for all three, so they count. Each recording also has one quiet run that it alone does not
+# use: q-not-a, q-not-b and q-some. q-no is not accepted, so no score has it. recordings/index.tsv has more
+# lines than the table's index, none of them read here.
 made_up() {
   rm -rf "$table" "$repo/.runs/score" "$out"
   mkdir -p "$table"
@@ -347,7 +351,8 @@ rm "$table/due.tsv"
 refused "no due.tsv" "FAIL: no .runs/milestone-4/due.tsv. Run recordings/runs-due.sh first"
 made_up
 sealed 33
-refused "no accepted recording" "FAIL: .runs/milestone-4/index.tsv has no accepted recording of the six" 4 33
+none_of_them='FAIL: .runs/milestone-4/index.tsv has no accepted recording of the six, so there are no sentences.'
+refused "no accepted recording" "$none_of_them Ask the owner" 4 33
 made_up
 # Other rules than were scored: here one summary has changed.
 sed -i.old 's/The second$/Another/' "$repo/rules/missing.yaml"

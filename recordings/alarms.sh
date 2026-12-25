@@ -121,7 +121,7 @@ counted() {
 
 # The accepted recordings of the six, and for each the quiet runs that the scorer used for it.
 six=$(awk -F'\t' -v ids="$ids" 'NR > 1 && $3 == "yes" && index(ids, " " $2 " ") {print $1}' "$index")
-[[ -n $six ]] || fail "$index has no accepted recording of the six"
+[[ -n $six ]] || fail "$index has no accepted recording of the six, so there are no sentences. Ask the owner"
 used=''
 for id in $six; do
   file=$runs/$id/yours.score.json
