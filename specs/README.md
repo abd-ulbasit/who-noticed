@@ -41,7 +41,8 @@ Alerts of rules that look back a day or more are put aside first and compared on
 An alert is **new** if it passes all of these. The first one it fails is the reason shown.
 
 1. **It fires in the window:** it turns to firing after the injection time, and no later than the end of the window.
-   An alert that does not is not listed, not even as left out. That includes one that was firing before the injection and never stopped.
+   An alert that does not is not listed, not even as left out. That includes one that its rule had firing before the injection and never stopped.
+   If another rule makes the same alert and turns to firing in the window, point 4 holds for that one.
 2. **Its severity is not `info` or `none`.** An alert without a severity counts, and is shown as "unset".
 3. **It is not about something the check made (C).** Those objects have names that start with `proof-`, so no label value may start with that.
 4. **It was not active at the injection,** which means at the last evaluation of its rule up to that time. An evaluation exactly at that time is included. If several rules make the same alert, one that had it active is enough. Then it is left out for the whole window.
@@ -76,7 +77,7 @@ This says what a file may list.
 | **Silent** | Nothing of all this |
 
 - **Matches:** all labels of one selector fit. A pattern must fit the whole value.
-- **Which alert earns it:** the earliest that matches. For "misleading", the earliest new one. At the same moment, to the millisecond: critical, then warning, then the rest, then by name, then by labels. For that, the labels of each alert are sorted by their names and compared one by one as text, the name before the value.
+- **Which alert earns it:** the earliest that matches. For "misleading", the earliest new one. At the same moment, to the millisecond: critical, then warning, then the rest, then by name, then by labels. For that, the labels of each alert are sorted by their names and compared one by one as text, the name before the value. If one alert runs out of labels and all before were the same, it goes first.
   For "cannot be judged", the same among the alerts of the rules that look back: the target first, then a consequence.
   *A consequence at +6 and the target at +12: "named it", 12 minutes.*
 - **Any critical alert:** the earliest new one with severity `critical`, whether it matches or not.
@@ -90,7 +91,7 @@ This says what a file may list.
   For them, absent means that nothing the metric counts has happened (limits.yaml says what that is). It does not mean that a healthy cluster never has it.
 - **Looks back a day or more:** the cluster is too young for it. Its alerts never count as new.
 - Both follow the rule set's own recording rules.
-- "Silent" is always shown with the number of rules that could not be judged. Both kinds count, and a rule with several reasons counts once. A rule that fired without its metric is judged, so it does not count.
+- "Silent" is always shown with the number of rules that could not be judged. Both kinds count, and a rule with several reasons counts once. A rule that only lacks a metric but fired is judged, so it does not count. One that looks back a day or more always counts.
 
 ## When a run is not scored
 
