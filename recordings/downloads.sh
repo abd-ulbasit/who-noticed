@@ -17,8 +17,10 @@ source "$(dirname "$0")/../bed/env.sh"
 cd "$root" # "go mod download" reads the go.mod of the folder it runs in
 
 # Tries are counted, not the clock. With 30 seconds between, 40 tries wait for about 20 minutes, and
-# the tries themselves take time on top.
+# the tries themselves take time on top. curl, go and docker can wait for ever for a server that takes
+# the connection and then sends nothing. So one try of one thing is stopped after "limit" seconds.
 tries=40
+limit=300
 
 images=$(sed -nE 's/^[ -]*image: *([^ ]+).*/\1/p' bed/kind.yaml | sort -u)
 [[ -n $images ]] || { echo "FAIL: no image in bed/kind.yaml" >&2; exit 1; }
@@ -33,8 +35,9 @@ for image in $images; do missing+=("docker pull --quiet $image"); done
 for ((try = 1; try <= tries; try++)); do
   left=()
   for get in "${missing[@]}"; do
-    # "set -e" is off left of "||", also inside "chart", which checks each of its steps itself.
-    $get >/dev/null || left+=("$get")
+    # A shell of its own, because "timeout" can't stop a function such as "chart". "set -e" is off in
+    # it, and "chart" checks each of its steps itself. -k: kill what does not stop when asked.
+    timeout -k 10 "$limit" bash -c 'source bed/env.sh && $1' _ "$get" >/dev/null || left+=("$get")
   done
   ((${#left[@]} > 0)) || { echo "all downloads are there, at try $try"; exit 0; }
   missing=("${left[@]}")

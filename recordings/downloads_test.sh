@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Try recordings/downloads.sh in a made-up repository: the real bed/env.sh, bed/kind.yaml and
-# scripts/get-tools.sh, made-up checksums, and stand-ins for curl, docker, go and sleep in PATH.
-# No network and no waiting.
+# scripts/get-tools.sh, made-up checksums, and stand-ins for curl, docker, go, sleep and timeout in PATH.
+# No network and no waiting: a stand-in that never answers is stopped as soon as it is reached.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -20,27 +20,45 @@ asked=$(sed -n 's/^get_tools //p' bed/up.sh)
 image=$(awk '$1 == "image:" {print $2; exit}' bed/kind.yaml)
 [[ $image == *@sha256:* ]] || { echo "FAIL: the image in bed/kind.yaml has no digest: $image" >&2; exit 1; }
 
+TIMEOUT=$(command -v timeout) || { echo "FAIL: no command timeout" >&2; exit 1; }
+export TIMEOUT
+
 mkdir "$tmp/bin"
 cat >"$tmp/bin/stand-in" <<'END'
 #!/bin/sh
-# One stand-in for curl, docker, go and sleep. A call is a line in $CALLS: what was asked for, then
+# One stand-in for curl, docker, go, sleep and timeout. A call is a line in $CALLS: what was asked for, then
 # the command. It fails as many times as the file $PLAN/WHAT says, and works after that.
 name=${0##*/}
 said="$name $*"
 case $name in
 sleep) echo "$said" >>"$CALLS"; exit ;;
+timeout)
+  # The real one. For the command named in $PLAN/cut, one time, the limit is over as soon as the silent
+  # stand-in is reached: a TERM makes "timeout" do then what it does after its limit. So the test does
+  # not wait 300 seconds, and a busy machine can't end the try too early.
+  echo "$said" >>"$CALLS"
+  for last; do :; done
+  [ -f "$PLAN/cut" ] && [ "$last" = "$(cat "$PLAN/cut")" ] || exec "$TIMEOUT" "$@"
+  rm "$PLAN/cut"
+  "$TIMEOUT" "$@" &
+  while ls "$PLAN"/silent-* >/dev/null 2>&1 && kill -0 $! 2>/dev/null; do /bin/sleep 0.1; done
+  kill $! 2>/dev/null
+  wait $!; exit ;;
 curl) while [ "$1" != -o ]; do shift; done; out=$2; what=${3##*/}; case $what in *.tgz) what=chart ;; esac ;;
 docker) what=image ;;
 go) what=modules; [ -f go.mod ] || { echo "stand-in: go is not run in the repository" >&2; exit 2; } ;;
 esac
 echo "$what $said" >>"$CALLS"
+# A server that takes the connection and then sends nothing. Left alone it ends well after a minute,
+# so that only being stopped makes this a failed try.
+[ ! -f "$PLAN/silent-$what" ] || { rm "$PLAN/silent-$what"; /bin/sleep 60 || exit 1; }
 fails=0
 [ ! -f "$PLAN/$what" ] || fails=$(cat "$PLAN/$what")
 [ "$(grep -c "^$what " "$CALLS")" -gt "$fails" ] || { echo "stand-in: $what fails" >&2; exit 22; }
 [ "$name" != curl ] || { [ -f "$PLAN/wrong-$what" ] && echo other || echo "made-up $what"; } >"$out"
 END
 chmod +x "$tmp/bin/stand-in"
-for name in curl docker go sleep; do ln -s stand-in "$tmp/bin/$name"; done
+for name in curl docker go sleep timeout; do ln -s stand-in "$tmp/bin/$name"; done
 
 sum() { echo "made-up $1" | shasum -a 256 | awk '{print $1}'; }
 
@@ -103,6 +121,7 @@ fresh
 run
 tally "all there at once" 0 0 none 1
 grep -qxF "image docker pull --quiet $image" "$calls" || fail "the node image is not pulled with its digest"
+(($(count 'timeout -k 10 300 bash ') == $(wc -w <<<"$things"))) || fail "not every try has a limit of 300 seconds"
 # "make up" asks get-tools.sh and "chart" again. What is there must not be downloaded again.
 run
 [[ $status == 0 && $(grep -c ' curl ' "$calls" || true) == 0 ]] || fail "a second run downloads files again"
@@ -122,6 +141,15 @@ for what in modules helm chart image; do
   tally "$what never works" 1 39 "$what" 40
   [[ $(tail -n 1 <<<"$out") == "FAIL: still missing after 40 tries: $(command_of "$what")" ]] ||
     fail "$what never works: the last line does not name it, and only it"
+done
+
+# A try that gets no answer is stopped, and the next one is made. Each of the four parts, as above.
+for what in modules helm chart image; do
+  fresh
+  touch "$plan/silent-$what"
+  command_of "$what" >"$plan/cut"
+  run
+  tally "$what never answers once" 0 1 "$what" 2
 done
 
 # A wrong file is never taken, however often it arrives.
