@@ -67,22 +67,23 @@ jobs_of() {
 
 all_pages actions/workflows/record.yml/runs .workflow_runs
 [[ $all != '[]' ]] || fail "GitHub has no run of the recording workflow"
-# Each run has its number, so a run that was deleted, or that the answers left out, shows as a gap. The
-# newest one cannot be missed in this way.
+# Each run has its number, so a run that was deleted, or that the answers left out, shows as a gap. If the
+# newest run is missing, this does not show it.
 wrong=$("$jq" -r 'map(.run_number) | . as $has
   | [(range(1; max + 1) | select(IN($has[]) | not) | "\(.) is missing"),
      (group_by(.)[] | select(length > 1) | "\(.[0]) is there twice")] | join(", ")' <<<"$all")
 [[ -z $wrong ]] || fail "the list of runs of GitHub does not have each number once: $wrong"
 
 # The workflow writes the title, and GitHub makes the jobs from its list. "old" is the title that says
-# nothing, from before. The faults are null if the title or the list cannot be read here.
+# nothing, from before. The faults are null if the title or the list cannot be read here, also if a name in
+# the list is not "quiet" or two digits: the job of ./19 records outage 19 too.
 listed=$("$jq" -c '
   map({number: .run_number, id, branch: .head_branch, status, conclusion, old: (.display_title == "record")}
     + ([.display_title
         | capture("^record, (?<kind>trial|full), publish (?<publish>true|false), (?<list>.*)$"; "p")]
       | first // {}))
-  | map(.faults = ([.list // empty | fromjson? | arrays | select(all(type | IN("string", "number")))
-      | map(tostring)] | first))
+  | map(.faults = ([.list // empty | fromjson? | arrays | map(tostring)
+      | select(all(test("^([0-9]{2}|quiet)\\z")))] | first))
   | sort_by(.number)' <<<"$all")
 # GitHub reads lists that jq does not, such as one in single quotes. So a run whose list cannot be read
 # here is passed over only if GitHub made no job from it: it ended, nobody cancelled it, and no job of it

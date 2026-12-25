@@ -286,6 +286,16 @@ plant "an unreadable list of a cancelled run" "run 32 $unreadable" change github
 plant "an unreadable list with too many jobs to see" "run 32: the answer about its jobs" change github/jobs-1032.json \
   '.total_count = 101'
 
+# jq reads these lists, but a name in them is not an id as it stands, and the job may record outage 19 all
+# the same: ./19 opens its fault file. Such a list must stop the script, not count as another outage.
+odd() {
+  title runs-2 23 "$full [$1]"
+  jobs 23 "$(job "record ($2)" success success 10:00 11:40)"
+}
+plant "an id written as a path" "run 23 $unreadable" odd '"./19"' ./19
+plant "an id written as a fraction" "run 23 $unreadable" odd 19.0 19
+plant "an id with a line break after it" "run 23 $unreadable" odd '"19\n"' 19
+
 once="does not have each number once"
 plant "a run that is gone" "$once: 26 is missing" \
   change github/runs-1.json 'del(.workflow_runs[] | select(.run_number == 26))'
