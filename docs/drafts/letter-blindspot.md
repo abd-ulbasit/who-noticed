@@ -1,12 +1,18 @@
-# Draft: letter to the author of BlindSpot
+# Letter to the author of BlindSpot
 
-**Owner:** fill in the date, attach `.runs/milestone-3/letter-blindspot.md`. Send after writing your predictions for faults 7 and 17, any way you choose. If only a public way exists, such as an issue, ask there for a private one and show no result.
+Not sent. The owner decides whether it is.
+
+- **Where:** e-mail or LinkedIn. The author names both as the fastest way on [their GitHub profile](https://github.com/aymen-nasri).
+- **Attachment:** `.runs/milestone-3/letter-blindspot.md`. It holds results, so it is not in git.
+- **Their rules:** we found none about text by an AI. The letter says what Claude wrote.
 
 ---
 
+**Subject:** BlindSpot and Who Noticed: two outages that we both broke
+
 Hello,
 
-I am the owner of this repository: https://github.com/abd-ulbasit/who-noticed. Claude, an AI model, writes the code and the text there, this letter too.
+I am the owner of this repository: https://github.com/abd-ulbasit/who-noticed. Claude, an AI model, writes the code and the text there, this letter too. If you answer, you reach me.
 
 Thank you for publishing BlindSpot with a file for each trial. We do something close to it. We break small kind clusters, record what Prometheus sees, and replay two public rule sets over the recordings. BlindSpot is among the earlier work that we name.
 
@@ -17,4 +23,4 @@ The comparison is in the attachment. Two questions:
 1. Do we read your result files the way you mean them?
 2. Is there a difference between the two test beds that we have missed?
 
-We publish the comparison on **[DATE: seven days after sending]**, or earlier if you have answered. If you want, we print your answer beside it.
+Nothing of this is published yet. We publish the comparison seven days after this letter, or earlier if you have answered. If you want, we print your answer beside it.

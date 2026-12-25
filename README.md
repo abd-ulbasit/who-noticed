@@ -11,14 +11,14 @@ authors of the rule sets [see the table first](docs/PRD.md#risks-and-when-to-sto
 outages, is being built. The plan is in [docs/PRD.md](docs/PRD.md); its
 [early observations](docs/PRD.md#why-it-is-worth-doing) are marked there as not a result.
 
-All code in this repository is written and reviewed by Claude, an AI model. The owner decides what is built and
-keeps a notebook of predictions and explanations.
+All code in this repository is written and reviewed by Claude, an AI model. The owner decides what is built.
 
 ## If you want to predict first
 
-The owner predicts what the alerts will say about each outage, in [predictions.csv](predictions.csv). A prediction counts
-only if it is written before seeing a result. For five outages the owner had already seen an early one, so those are
-marked `no`. If you want to predict too, write yours down before you open any of these:
+[predictions.csv](predictions.csv) has a line for each outage and rule set, for what the alerts will say about it. Nobody
+filled it in: on 2026-12-26, after all 18 outages were recorded, the owner decided to make no predictions
+([decision 6](docs/PRD.md#decisions)). The tables say "not written". If you want to predict, write yours down before you
+open any of these:
 
 - The releases of this repository, the downloads of a run of the workflow `record`, and what `make table`,
   `make score` and `make compare` write. They hold what Prometheus recorded, also in short trials. From run 11 on, the
@@ -140,7 +140,7 @@ its own.
 
 `noticed`, the one program, has five commands: `record`, `replay`, `score`, `table` and `compare`. All five are built.
 `noticed compare` writes to a file whether [we agree with BlindSpot](specs/README.md#do-we-agree-with-blindspot) on
-faults 7 and 17, and shows no result on the screen. Do not open that file before you have predicted 7 and 17.
+faults 7 and 17, and shows no result on the screen. If you want to predict 7 and 17, do so before you open that file.
 `make compare`, after `make table MILESTONE=3`, replays and scores what that needs, writes the file to
 `.runs/milestone-3/blindspot/answer.json` and keeps BlindSpot's files, which show its results, in `.tools/blindspot/`.
 
