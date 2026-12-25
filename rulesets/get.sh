@@ -29,7 +29,7 @@ else
   awk -F'\t' -v set="$name" '$1 == set {print $2, $4}' "$pins" | while read -r file url; do
     [[ -f $dir/$file ]] && continue
     echo "getting $name/$file from $url" >&2
-    curl -fsSL --retry 3 -o "$dir.part" "$url"
+    curl -fsSL --retry 6 --connect-timeout 20 -o "$dir.part" "$url" # why: see scripts/blindspot.sh
     mv "$dir.part" "$dir/$file"
   done
 fi
