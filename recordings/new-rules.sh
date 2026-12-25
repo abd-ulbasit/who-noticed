@@ -75,9 +75,7 @@ for id in "$@"; do
   case $state in
     withdrawn) withdrawn=$((withdrawn + 1)) ;;
     due) fail "a run is due, so there are no numbers yet: see $due" ;;
-    done)
-      [[ -f specs/faults/$id.yaml ]] || fail "no specs/faults/$id.yaml"
-      left+=" $id" ;;
+    done) left+=" $id" ;;
     *) fail "$due has no line, or not one state that this script knows, for fault \"$id\"" ;;
   esac
 done
@@ -87,11 +85,14 @@ done
 # accepted <fault>: the ids of its accepted recordings.
 accepted() { awk -F'\t' -v fault="$1" 'NR > 1 && $3 == "yes" && $2 "" == fault "" {print $1}' "$index"; }
 [[ -f $index ]] || fail "no $index. Run make table MILESTONE=$milestone first"
-# An outage can be done and have no accepted recording: it could not be scored. missed.sh refuses one.
+# An outage can be done and have no accepted recording: it could not be scored. missed.sh refuses one. Its
+# fault file is not asked for, as its copy leaves specs/faults before the quiet runs that count.
 recorded=''
 for id in $left; do
   ids=$(accepted "$id")
-  [[ -z $ids ]] || recorded+=" $id"
+  [[ -n $ids ]] || continue
+  [[ -f specs/faults/$id.yaml ]] || fail "no specs/faults/$id.yaml"
+  recorded+=" $id"
 done
 none="none of the outages that are left has an accepted recording, so there are no sentences. Ask the owner"
 [[ -n $recorded ]] || fail "$none"

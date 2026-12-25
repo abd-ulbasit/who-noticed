@@ -232,6 +232,9 @@ one_outage
 printf '20\tdone\t\t\n' >>"$folder/due.tsv"
 refused_run 19
 refused_run 20
+rm "${repo:?}/specs/faults/20.yaml" # before the quiet runs that count, the copy of such an outage goes
+in_repo commit -qam 'no accepted recording'
+pushed
 new_rules 9 19 20
 went_through "an outage without an accepted recording"
 same "its numbers" "$(grep -E 'outages could|named' "$new/later.md" 2>/dev/null)" \
@@ -240,6 +243,8 @@ Our rules named 1 of them.
 Both other rule sets missed 1 of them. Our rules named 1 of those."
 same "its line in details.md" "$(grep '^    20' "$new/details.md" 2>/dev/null)" \
   "    20	-	-	no accepted recording	-"
+in_repo reset -q --hard HEAD~1
+pushed
 
 # H is the sum of both kinds, rounded down to one decimal.
 # hours <seconds of each of ten quiet runs> <of one of the recordings> <H>
@@ -394,8 +399,8 @@ printf '20\tdone\t\t\n' >>"$folder/due.tsv"
 refused "two lines, but none for one of the ids" \
   "FAIL: $due has no line, or not one state that this script knows, for fault \"21\"" 9 19 21
 one_outage
-printf '18\tdone\t\t\n' >>"$folder/due.tsv"
-refused "no fault file" "FAIL: no specs/faults/18.yaml" 9 19 18
+outage 18 "done" no silent,silent silent,silent named,named
+refused "no fault file for an outage with a recording" "FAIL: no specs/faults/18.yaml" 9 19 18
 empty_folder
 printf '20\tdone\t\t\n' >>"$folder/due.tsv"
 refused_run 20
@@ -441,6 +446,20 @@ limits_back
 other_limits scored_at_least 1
 new_rules 9 19
 same "a limit of 1 scored outage" "$status $(grep -c 'too few' "$new/later.md" 2>/dev/null)" "0 0"
+limits_back
+# Both other sets missed four outages, and our rules named two of them: half. That is bad only if more is asked.
+# bad <case> <how many of the two pages say it>
+bad() {
+  empty_folder
+  for id in 19 20; do outage "$id" "done" no silent,silent silent,silent named,named; done
+  for id in 21 22; do outage "$id" "done" no silent,silent silent,silent silent,silent; done
+  quiet 10 3600
+  new_rules 9 19 20 21 22
+  same "$1" "$status $(cat "$new"/{at-once,later}.md 2>/dev/null | grep -c 'bad result\.')" "0 $2"
+}
+bad "half named, and half is asked for" 0
+other_limits named_at_least 0.6
+bad "half named, and 0.6 is asked for" 1
 limits_back
 for name in quiet_runs scored_at_least named_at_least; do
   other_limits "$name" null
