@@ -17,7 +17,8 @@ jobs:
     # a skipped or shorter "check" would count as green.
     name: ${{ github.event.pull_request.draft && 'draft' || 'check' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Only against a job that hangs. All checks take 10 to 15 minutes, by the machine that GitHub gives.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
