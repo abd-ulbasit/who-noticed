@@ -23,4 +23,4 @@ The comparison is in the attachment. Two questions:
 1. Do we read your result files the way you mean them?
 2. Is there a difference between the two test beds that we have missed?
 
-Nothing of this is published yet. We publish the comparison seven days after this letter, or earlier if you have answered. If you want, we print your answer beside it.
+The recordings are public already. Our comparison is not. We publish it seven days after this letter, or earlier if you have answered. If you want, we print your answer beside it.

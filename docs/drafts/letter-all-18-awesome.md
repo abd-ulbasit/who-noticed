@@ -23,4 +23,4 @@ The table, the details and our questions about single rules are in the attachmen
 1. Do we use your rules unfairly anywhere?
 2. Do they expect an exporter or a label that our cluster lacks?
 
-Nothing of this is published yet. We publish the table seven days after this letter, or earlier if both projects have answered. If you want, we print your answer beside it.
+The recordings are public already. So is an early look at five of these faults, from one shared cluster (in docs/PRD.md, under "Why it is worth doing"). Our table is not. We publish it seven days after this letter, or earlier if both projects have answered. If you want, we print your answer beside it.

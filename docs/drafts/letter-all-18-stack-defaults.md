@@ -5,7 +5,7 @@ Not sent. The owner decides whether it is.
 - **Where:** one e-mail to all maintainers that [MAINTAINERS.md](https://github.com/prometheus-community/helm-charts/blob/main/MAINTAINERS.md) lists under `kube-prometheus-stack`, with their addresses.
 - **Attachment:** `.runs/milestone-3/letter-stack-defaults.md`. It holds results, so it is not in git.
 - **Their rules:** an AI should [say that it is one](https://github.com/prometheus-community/helm-charts/blob/main/.github/PULL_REQUEST_TEMPLATE.md). The Prometheus project [asks for disclosure](https://prometheus.io/docs/guides/contributing/), and prefers to talk with humans about issues and pull requests. So the letter says what Claude wrote, and the owner answers what comes back. Prometheus also asks [not to write to single members for support](https://prometheus.io/community/). This is not a question for support.
-- **Not to kubernetes-mixin:** most rules come from there, but the table is about the chart's defaults. A change to a rule would go there later, as [the chart asks](https://github.com/prometheus-community/helm-charts/blob/main/charts/kube-prometheus-stack/hack/README.md).
+- **Not to kubernetes-mixin:** only the chart's Kubernetes rules come from there, and the table is about all of the chart's defaults. A change to a rule would go later to where that rule comes from, as [the chart asks](https://github.com/prometheus-community/helm-charts/blob/main/charts/kube-prometheus-stack/hack/README.md): for a Kubernetes rule to kubernetes-mixin, for an etcd rule to etcd.
 
 ---
 
@@ -24,4 +24,4 @@ The table, the details and our questions about single rules are in the attachmen
 1. Do we use your rules unfairly anywhere?
 2. Do they expect an exporter or a label that our cluster lacks?
 
-Nothing of this is published yet. We publish the table seven days after this letter, or earlier if both projects have answered. If you want, we print your answer beside it.
+The recordings are public already. So is an early look at five of these faults, from one shared cluster (in docs/PRD.md, under "Why it is worth doing"). Our table is not. We publish it seven days after this letter, or earlier if both projects have answered. If you want, we print your answer beside it.

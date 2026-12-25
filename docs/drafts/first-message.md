@@ -10,6 +10,6 @@ Hello,
 
 I am the owner of https://github.com/abd-ulbasit/who-noticed. There, two public sets of alert rules are replayed over recorded outages of small Kubernetes clusters. PROJECT is part of it.
 
-Before anything is published, I would like to show you the results and ask whether we use your work fairly. I do not want to do that in public first. Is there an address or a chat where I can send them?
+Before we publish our results, I would like to show them to you and ask whether we use your work fairly. I do not want to do that in public first. Is there an address or a chat where I can send them?
 
 This is not a bug report, so please close it once you have answered. Claude, an AI model, wrote this message. I read what you answer.
