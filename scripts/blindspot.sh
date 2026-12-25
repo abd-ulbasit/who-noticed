@@ -57,23 +57,31 @@ diff <(echo "$want") <(echo "$got") >&2 ||
 echo "OK: $file has the header and the right lines"
 [[ -n $download ]] || exit 0
 
+archive=$(mktemp)
+made=
+trap 'rm -rf "$archive" ${made:+"$made"}' EXIT
 if [[ -n $keep ]]; then
   dir=$keep
   mkdir -p "$dir"
   # A copy and a list of checksums from before must not stand for this download.
   rm -f "$dir/rules-yaml/blindspot.rules.yaml" "$dir/sha256sums"
 else
-  dir=$(mktemp -d)
-  trap 'rm -rf "$dir"' EXIT
+  made=$(mktemp -d)
+  dir=$made
 fi
+# One archive of that commit, and not file after file. "make check" needs the 18 files twice, and GitHub's
+# server for single files has answered 503 for minutes when it was asked that often.
+# 8 tries again wait about four minutes (1+2+4+...+128 s). A server that does not answer at all would hold each
+# try for 5 minutes without the timeout.
+curl -fsSL --retry 8 --connect-timeout 20 -o "$archive" \
+  "https://codeload.github.com/aymen-nasri/blindspot/tar.gz/$commit"
+# Only the files of the list are taken out. One that is not in the archive stops this.
+paths=()
 while IFS=$'\t' read -r _ _ path sha; do
-  # 8 tries again wait about four minutes (1+2+4+...+128 s). GitHub's file server has answered 503
-  # for longer than 6 tries take, about one minute.
-  # A server that does not answer at all would hold each try for 5 minutes without the timeout.
-  curl -fsSL --retry 8 --connect-timeout 20 --create-dirs -o "$dir/$path" \
-    "https://raw.githubusercontent.com/aymen-nasri/blindspot/$commit/$path"
+  paths+=("blindspot-$commit/$path")
   echo "$sha  $path" >>"$dir/sha256sums"
 done <<<"$rows"
+tar -xzf "$archive" -C "$dir" --strip-components 1 "${paths[@]}"
 (cd "$dir" && shasum -a 256 -c sha256sums) || fail "a file at commit $commit has another sha256"
 [[ -n $keep ]] || exit 0
 # Replay reads only *.yaml, and refuses a folder that has a .yml file. So the copy has a folder of its own.
