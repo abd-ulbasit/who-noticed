@@ -47,12 +47,13 @@ def accepted: .word | IN("scored", "overloaded", "unscored");
 
 # "Another run": how many full runs an outage gets, from its runs, oldest first. Two, one more for each
 # "machine", and one for each "overloaded" but at most two of these. A run beyond what is allowed is the
-# third recording if two before it are scored and there was no third yet. Else it is extra.
+# third recording if two before it are scored and there was no third yet. Else it is extra. "third" is the
+# run number of that one.
 def counted:
-  reduce .[] as $run ({allowed: 2, made: 0, overloads: 0, scored: 0, third: false, extra: []};
-    if .made >= .allowed and (.third or .scored < 2) then .extra += [$run.run]
+  reduce .[] as $run ({allowed: 2, made: 0, overloads: 0, scored: 0, third: null, extra: []};
+    if .made >= .allowed and (.third != null or .scored < 2) then .extra += [$run.run]
     else
-      (if .made >= .allowed then .third = true | .allowed += 1 else . end)
+      (if .made >= .allowed then .third = $run.run | .allowed += 1 else . end)
       | .made += 1
       | if $run.word == "machine" then .allowed += 1
         elif $run.word == "overloaded" then .overloads += 1 | if .overloads <= 2 then .allowed += 1 else . end
@@ -60,17 +61,22 @@ def counted:
         else . end
     end);
 
+# Every order of a list.
+def orders: if length < 2 then . else range(length) as $i | [.[$i]] + (del(.[$i]) | orders) end;
+
 # The count of one outage. seen.tsv does not have the order of the list of one run of GitHub, and that
-# order can decide which of two jobs of an outage is extra. Then the script stops and names the run.
+# order can decide which job of an outage is extra. So every order is tried. If they do not give the same,
+# the script stops and names the run.
 def count_of($id):
   counted as $count
-  | (group_by(.run) | map(reverse) | add // [] | counted) as $swapped
-  | [group_by(.run)[] | select(length > 1) | .[0].run as $run
+  | [group_by(.run)[] | select(length > 1)] as $shared
+  | (any(group_by(.run) | map([orders]) | combinations | add // [] | counted; . != $count)) as $differs
+  | [$shared[] | .[0].run as $run
       | ([$count.extra[] | select(. == $run)] | length) as $extra
-      | select($count != $swapped or ($extra > 0 and $extra < length)) | $run] as $unclear
+      | select($differs or ($extra > 0 and $extra < length))] as $unclear
   | if $unclear == [] then $count
-    else error("run \($unclear[0]) has two jobs of outage \($id), and the order of its list decides "
-      + "which one is extra") end;
+    else error("run \($unclear[0][0].run) has \($unclear[0] | length) jobs of outage \($id), and the order "
+      + "of its list decides which one is extra") end;
 
 # What the trials of an outage, or the quiet trials, say about it: "fine", "withdrawn", "wait" or "again".
 # One that left nothing, or has reasons but none of the kind outage, says nothing and is made again. There
@@ -97,9 +103,11 @@ def outage($id; $runs; $trials; $quiet_trials; $scores):
       | first) as $withdrawn
   | {id: $id, full: $full, count: $count, trial: $trial, quiet: $quiet, withdrawn: $withdrawn,
      accepted: any($full[]; accepted), running: any($full[]; .word == "running"),
-     # An outage with an accepted recording is never withdrawn. So an accepted one that was made after
-     # the withdrawal is not decided here: it counts as extra, and a person has to look.
-     extra: ($count.extra + [select($withdrawn != null) | $full[] | select(accepted) | .run] | unique)};
+     # A withdrawn outage gets no run, so each later one is extra. An outage with an accepted recording is
+     # never withdrawn. So an accepted one of the same run of GitHub or before is not decided here either:
+     # it counts as extra, and a person has to look.
+     extra: ($count.extra
+       + [select($withdrawn != null) | $full[] | select(accepted or .run > $withdrawn.run) | .run] | unique)};
 
 # What a full quiet run counts as. The scorer decides whether one that the recorder accepted counts: it has
 # to be used for every accepted recording of the six. "overloaded" is not one of the three of the stop.
@@ -139,13 +147,25 @@ def third_missing($id):
   | if . != [] and all(IN("yes", "no")) then any(. == "yes")
     else error("table.tsv does not say yes or no for outage \($id). Run make table again") end;
 
+# A third is asked only after the quiet runs, and only if one is missing. Whether a third that somebody made
+# was due cannot be told in two cases. With fewer than three scored, the table says that none is missing:
+# the first two agree, unless the replay was mended since. With three scored the table cannot say it, so it
+# is in doubt if it was started before the last quiet run. Only asked when the quiet runs are over.
+def in_doubt($last_quiet):
+  .count.third != null
+  and (if .count.scored < 3 then third_missing(.id) | not else .count.third <= $last_quiet end);
+
 # What comes next for one outage that is not the quiet runs. $others are the rest that are left.
 # $began: one of the six had a full run, so there is no trial any more. $over: the quiet runs are over.
 def answer($others; $began; $over):
   def say($next; $why; $run): {$next, $why, $run};
   # It can still get two scored recordings.
-  def can_be_scored: .count.scored + (if .running then 1 else 0 end) + .count.allowed - .count.made >= 2;
+  def can_be_scored:
+    .count.extra as $extra
+    | ([.full[] | select(.word == "running" and (.run | IN($extra[]) | not))] | length) as $running
+    | .count.scored + $running + .count.allowed - .count.made >= 2;
   if .withdrawn then say("withdrawn"; "refused for the outage"; .withdrawn.run)
+  elif .doubt then say("wait"; "a person has to look at its third run"; .count.third)
   elif ($began | not) and .trial.say == "again" then say("trial"; "no trial of it says anything yet"; .trial.run)
   elif ($began | not) and .trial.say == "wait" then say("wait"; "its trial is running"; .trial.run)
   elif ($began | not) and .quiet.say == "again" then say("quiet trial"; "no quiet trial says anything yet"; .quiet.run)
@@ -154,13 +174,15 @@ def answer($others; $began; $over):
   then say("wait"; "another outage still needs its trial"; null)
   elif .running then say("wait"; "a run of it is running"; last(.full[] | select(.word == "running")).run)
   elif .count.made < .count.allowed then
-    if .accepted and any($others[]; (.accepted | not) and can_be_scored)
+    # A third that was made early gives no other run until it is known whether it was due.
+    if .count.third != null and ($over | not) then say("wait"; "the quiet runs are not over"; null)
+    elif .accepted and any($others[]; (.accepted | not) and can_be_scored)
     then say("wait"; "another outage has no accepted recording yet"; null)
     else say("run"; "\(.count.made) of its \(.count.allowed) runs are made";
       last(.full[] | select(.word | IN("machine", "overloaded"))).run // null) end
   elif ($over | not) and .count.scored >= 2 then say("wait"; "the quiet runs are not over"; null)
   # The third is asked only now, and only once.
-  elif $over and .count.scored >= 2 and (.count.third | not) and .accepted and third_missing(.id)
+  elif $over and .count.scored >= 2 and .count.third == null and .accepted and third_missing(.id)
   then say("run"; "a third recording is missing"; null)
   else say("done"; "no run of it can become due"; null)
   end;
@@ -179,9 +201,16 @@ def listed: if length > 1 then "\(.[:-1] | join(", ")) and \(.[-1])" else .[0] e
 | [$six[] as $id | outage($id; $full | map(select(.fault == $id)); $trials | map(select(.fault == $id));
     $trials | map(select(.fault == "quiet")); $scores)] as $outages
 | ($outages | map(select(.withdrawn | not))) as $left
-| quiet_answer($left; $lines | map(select(.kind == "full" and .fault == "quiet")); $scores) as $quiet
+| ($lines | map(select(.kind == "full" and .fault == "quiet"))) as $quiet_lines
+| quiet_answer($left; $quiet_lines; $scores) as $quiet
 | ($quiet.next == "over") as $over
-| [$outages[] | .id as $id | . + answer($left | map(select(.id != $id)); $began; $over)] as $answers
+| ([$quiet_lines[].run] | max) as $last_quiet
+| [$outages[] | .id as $id
+    | . + {doubt: ($over and (.withdrawn | not) and in_doubt($last_quiet))}
+    | . + answer($left | map(select(.id != $id)); $began; $over)] as $answers
+| [$answers[] | select(.doubt)
+    | "run \(.count.third) of outage \(.id) is a third one that may not have been due: a person has to look"]
+  as $doubts
 | [$answers[] | .id as $id | .extra[] | "run \(.) of outage \($id) is extra: a person has to look"] as $extra
 | def of($next): $answers | map(select(.next == $next) | .id);
   [(of("trial") | select(. != []) | "trials of \(listed)"),
@@ -192,13 +221,14 @@ def listed: if length > 1 then "\(.[:-1] | join(", ")) and \(.[-1])" else .[0] e
       ($answers[] | [.id, .next, .why + (if .run then " (run \(.run))" else "" end),
         (if .extra == [] then "-" else .extra | map(tostring) | join(",") end)]),
       ["quiet", $quiet.next, $quiet.why, "-"]] | map(join("\t")) | join("\n")),
-   due: (if $over and $extra == [] then [["fault", "state", "reason", "run"],
+   due: (if $over and $extra == [] and $doubts == [] then [["fault", "state", "reason", "run"],
       ($answers[] | [.id, (if .next | IN("withdrawn", "done") then .next else "due" end), .why,
         (.run // "-" | tostring)])] | map(join("\t")) | join("\n") else null end),
    screen: (["start now: \(if $start == [] then "nothing" else $start | join(", ") end)",
       ($quiet | select(.next == "ask") | "ask the owner: \(.why)"),
-      $extra[]] | join("\n")),
-   no_due: (if $over | not then "the quiet runs are not over" elif $extra != [] then "a run is extra" else "" end),
+      $extra[], $doubts[]] | join("\n")),
+   no_due: (if $over | not then "the quiet runs are not over" elif $extra != [] then "a run is extra"
+     elif $doubts != [] then "a third run may not have been due" else "" end),
    # The quiet runs that count have no check of an outage without an accepted full recording.
    no_check: (if $quiet.next | test("^[0-9]+$") then $outages | map(select(.accepted | not) | .id) else [] end
      | join(" "))}

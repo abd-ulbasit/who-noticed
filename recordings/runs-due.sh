@@ -9,7 +9,7 @@
 # It writes into .runs/milestone-N/:
 #   next.tsv  a line for each id and one for "quiet": what comes next, why, and the runs that are extra.
 #   due.tsv   a line for each id: withdrawn, due or done. recordings/alarms.sh and new-rules.sh write numbers
-#             from it, so it is there only if the quiet runs are over and no run is extra.
+#             from it, so it is there only if the quiet runs are over, no run is extra and no third run is in doubt.
 #
 # On the screen stands what to start now. No verdict, no alert, and not why a third recording is due,
 # because the owner may not have predicted yet.
