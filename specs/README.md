@@ -343,8 +343,9 @@ A run that meets both reasons gives one more run, not two.
 **A full run beyond those that an outage gets is extra.** The oldest count first. Within one run of GitHub, the order of
 its list decides. One that was started too early is not extra: it counts as the next one. A third that was due when it
 was started stays the third, also if the replay is mended later. An extra run is in none of **N**, **X**, **M**, **K** and
-**U**, and the page names it. What it shows still counts in **F**, **H** and **O**. *Why: else one more run could take the
-place of one that was lost.*
+**U**, and the page names it. What it shows still counts in **F**, **H** and **O**. It gives no other run, also
+if the machine was overloaded, and it withdraws no outage. *Why: else one more run could take the place of one that was
+lost.*
 
 **No other run is made again.** It still counts as one of the runs of its outage. So an outage can be left with too few
 scored recordings, or without its third. Then it could not be scored. It still gets every run that is due to it, its two
