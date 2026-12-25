@@ -68,7 +68,8 @@ else
 fi
 while IFS=$'\t' read -r _ _ path sha; do
   # 6 tries again take about a minute. GitHub's file server has answered 503 for longer than 3 take.
-  curl -fsSL --retry 6 --create-dirs -o "$dir/$path" \
+  # A server that does not answer at all would hold each try for 5 minutes without the timeout.
+  curl -fsSL --retry 6 --connect-timeout 20 --create-dirs -o "$dir/$path" \
     "https://raw.githubusercontent.com/aymen-nasri/blindspot/$commit/$path"
   echo "$sha  $path" >>"$dir/sha256sums"
 done <<<"$rows"
