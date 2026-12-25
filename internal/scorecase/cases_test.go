@@ -45,6 +45,7 @@ var allCases = strings.Fields(`
 	few-quiet-two few-quiet-twice few-quiet-trial few-quiet-overloaded few-quiet-differs
 	few-quiet-other-bed few-quiet-other-fault few-quiet-old-check few-quiet-other-set
 	scored-quiet-old-inject scored-compared-zero
+	injection-fires-through quiet-ended-at-healthy quiet-fires-at-end
 `)
 
 func TestEveryCaseLoads(t *testing.T) {
