@@ -288,7 +288,8 @@ refused "three jobs of one run" "run 1 has 3 jobs of outage 19"
 fresh
 runs
 says "nothing was made yet" \
-  "start now: trials of 19 and 20, one quiet trial"$'\n'"no due.tsv: the quiet runs are not over" \
+  "start now: trials of 19 and 20, one quiet trial in the same run or a later one
+no due.tsv: the quiet runs are not over" \
   "trial -" no
 # trials <line...>: trials, in the columns "run fault refused".
 trials() {
@@ -299,6 +300,9 @@ trials() {
     printf '%s\t%s\ttrial\tmain\tkept\tno\t%s-r%s\t%s\n' "$run" "$fault" "$fault" "$run" "$reason" >>"$x/case.tsv"
   done
 }
+trials "1 19 -" "2 20 -"
+says "the trials of the six are made, and the quiet one is not" \
+  "start now: one quiet trial"$'\n'"no due.tsv: the quiet runs are not over" "quiet trial -" no
 trials "1 19 -" "2 20 -" "3 quiet -"
 seen 's/^\(2.*\)kept\(.*\)20-r2/\1running\2-/'
 says "the trial of another outage is running" \

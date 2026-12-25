@@ -142,6 +142,8 @@ source scripts/closing.sh
 source scripts/closing-runs.sh
 source scripts/closing-sealed.sh
 sealed_points "$1"
+# What closing-opened.sh reads after it.
+echo "left: opening ${opening_at-}, runs ${github:+filled}"
 ((failed == 0))
 END
 chmod +x "$made/repo/scripts/caller.sh"
@@ -205,6 +207,7 @@ faults="FAIL: the fault files of the six are the sealed ones, and there is no ot
 
 passes "the history that passes" true
 [[ $(grep -c '^OK: ' <<<"$out") == 8 ]] || report "eight points"
+says "left: opening $(day 8), runs filled"
 # Four commits and two pages of runs, each asked once.
 [[ $(wc -l <../api/asked) -eq 6 && -z $(sort ../api/asked | uniq -d) ]] || report "asked: $(cat ../api/asked)"
 plant "a shallow clone" "$whole" eval 'git rev-parse HEAD >.git/shallow'

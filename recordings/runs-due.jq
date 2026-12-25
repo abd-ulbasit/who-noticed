@@ -229,7 +229,10 @@ def answer($others; $began; $over):
 | [$answers[] | .id as $id | .extra[] | "run \(.) of outage \($id) is extra: a person has to look"] as $extra
 | def of($next): $answers | map(select(.next == $next) | .id);
   [(of("trial") | select(. != []) | "trials of \(listed)"),
-   (select(($began | not) and any($left[]; .quiet.say == "again")) | "one quiet trial"),
+   # The closing script refuses a quiet run from before the first run of the six, and runs-seen.sh lists
+   # runs from that one on: with no line yet, none of the six was run.
+   (select(($began | not) and any($left[]; .quiet.say == "again"))
+     | "one quiet trial" + if lines_of_seen == [] then " in the same run or a later one" else "" end),
    (of("run") | select(. != []) | "a full run of \(listed)"),
    ($quiet.next | select(test("^[0-9]+$")) | "\(.) quiet run\(if . == "1" then "" else "s" end)")] as $start
 | {next: ([["what", "next", "why", "extra"],
