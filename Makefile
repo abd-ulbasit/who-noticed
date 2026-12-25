@@ -1,11 +1,11 @@
 SHELL := bash
 .DEFAULT_GOAL := help
-.PHONY: help check lint text affected healthy facts rulesets blindspot recordings closing fmt vet test fuzz mutate up facts-live down record
+.PHONY: help check lint text affected healthy facts rulesets blindspot rules recordings closing fmt vet test fuzz mutate up facts-live down record
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /\t/' | expand -t 14
 
-check: lint text affected healthy facts rulesets blindspot recordings closing fmt vet test fuzz mutate ## Every cheap check, no cluster needed (CI runs this)
+check: lint text affected healthy facts rulesets blindspot rules recordings closing fmt vet test fuzz mutate ## Every cheap check, no cluster needed (CI runs this)
 
 lint: ## shellcheck all shell scripts
 	@scripts/get-tools.sh shellcheck
@@ -32,6 +32,10 @@ blindspot: ## Try the check of the list of BlindSpot's files, then download them
 	scripts/blindspot_test.sh
 	scripts/blindspot.sh --download
 
+rules: ## Try the check of our own rules on made-up folders, then check the folder rules/
+	scripts/check-rules_test.sh
+	scripts/check-rules.sh
+
 recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/table_test.sh
 	recordings/score_test.sh
@@ -41,6 +45,7 @@ recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/alarms_test.sh
 	recordings/new-rules_test.sh
 	recordings/new-rules-seam_test.sh
+	recordings/runs-seen_test.sh
 	recordings/runs-due_test.sh
 	recordings/test.sh
 

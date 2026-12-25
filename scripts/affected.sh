@@ -10,6 +10,7 @@ targets=()
 while IFS= read -r path || [[ -n $path ]]; do
   case $path in
     */testdata/* | specs/*/*) everything=1 ;; # tests read these, whatever the end of the name
+    rules/*) targets+=(rules text) ;; # also a page there: their check refuses it
     *.md) targets+=(text) ;;
     # The packages that decide a verdict, what they import, and the program that plants mistakes in them.
     # Every Go file also runs "affected": a new import can make a rule here wrong.
