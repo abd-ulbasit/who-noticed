@@ -216,10 +216,12 @@ before that, to test them. This was written before the six were picked and befor
 ### False alarms
 
 - **A quiet run counts** if the scorer used it for every accepted recording of the six. All that count are used. More are
-  started until at least 10 count (`new_rules.quiet_runs`): whether one counts is decided by numbers and checks, never
-  by an alert. There is one stop. Once three full quiet runs that were not [overloaded](#another-run) have ended without
-  counting, and still fewer than 10 count, no more are started, and the owner is asked. *Why: a check that cannot be
-  changed any more could fail in every quiet run, and then 10 would never count.*
+  started until at least 10 count (`new_rules.quiet_runs`): as many as are missing, once none is running. Whether one
+  counts is decided by numbers and checks, never by an alert. There is one stop. Once three full quiet runs that were not
+  [overloaded](#another-run) have ended without counting, no more are started. A run that left nothing is one of these.
+  If then none is running and still fewer than 10 count, the owner is asked. *Why: a check that cannot be changed any
+  more could fail in every quiet run, and then 10 would never count.* A quiet run from a branch other than `main` never
+  counts, and is not one of the three.
 - **A false alarm:** an alert turns to firing while nothing is broken. That is
   - in a quiet run that counts, from the healthy bed, before the warm-up, to the end of the window,
   - in a scored recording of the six, from the healthy bed to the injection.
@@ -272,11 +274,11 @@ when the authors of the two sets have had the table for 7 days.
 | e | `Whether both other rule sets missed them is not published yet.` | at once, if N is over 0 and d does not stand |
 | f | `Both other rule sets missed M of them. Our rules named K of those.` | later, if N is over 0 |
 | g | `For U of them it is not known whether both missed them.` | later, if U is over 0 |
-| h | `Our rules raised F false alarms in H hours with nothing broken.` | always |
-| i | `Our rules raised O alerts about something else in the six outages.` | N or O is over 0 |
+| h | `False alarms of our rules in H hours with nothing broken: F.` | always |
+| i | `Alerts of our rules about something else in the six outages: O.` | N or O is over 0 |
 | j | `This is a bad result.` | F or O is over 0. Later also if N is at least 4, M is over 0, and K is less than half of M (`new_rules.named_at_least`) |
 | k | `The six do not show whether our rules are needed.` | later, if N is at least 4, and M and U are 0 |
-| l | `W outages were withdrawn before they were scored.` | always |
+| l | `Outages withdrawn before they were scored: W.` | always |
 | m | `Six outages prove little.` | always |
 
 No sentence says that a result is good. The cases in [new-rules.yaml](new-rules.yaml) are written by hand from this section.
@@ -304,13 +306,15 @@ first full run of any of the six there is no trial any more.
 - **An outage is withdrawn** if its trial, its part of the quiet trial, or a full recording is refused for a reason of the
   kind `outage`, and it has no accepted full recording yet.
 - **An outage with an accepted full recording is never withdrawn.** The second recordings start only when each outage
-  that is left has one, or cannot be scored any more.
+  that is left has one, or cannot be scored any more. So does each further run of an outage that has one, also if the
+  first was overloaded. After the trials, an outage that has none does not wait for the others.
 - **The quiet runs that count wait longer.** They start only when each outage that is left has an accepted full
   recording, or has had all its full runs, as [Another run](#another-run) counts them. *Why: an outage whose first run is
   lost still gets its second one, and if that one is accepted, the quiet runs need its check.*
 - **Some runs decide nothing:** a run whose injection was skipped, and a run started from a branch other than `main`.
-  Whatever their other reasons are, they neither withdraw an outage nor count as one of its runs. They still have their
-  lines in [recordings/runs.tsv](../recordings/runs.tsv).
+  Whatever their other reasons are, they neither withdraw an outage nor count as one of its runs or trials. What was due
+  is still due. They still have their lines in [recordings/runs.tsv](../recordings/runs.tsv). A run on `main` that left
+  nothing is lost, and not one of these, also if its injection was to be skipped. *Why: nothing is left that says so.*
 - Only the recorder decides. No alert is looked at, nothing of the outage is repaired, and no other one takes its place.
 - **The quiet runs that count have no check of an outage without an accepted full recording.** Before they start, the
   copy of each such outage in `specs/faults` is taken out, withdrawn or not. The sealed file stays as it is. *Why: such a
@@ -329,9 +333,18 @@ may add one or leave one out.
 2. **A third recording is missing,** and no third one was made yet. This is the third one that the PRD asks for when two
    recordings disagree. After it was made, only reason 1 gives another run. It is asked only when the quiet runs are
    over: at least 10 [count](#false-alarms) (`new_rules.quiet_runs`), none is still running, and none is started after
-   that. *Why: a later quiet run can still leave an alert out of both recordings, and then they agree.*
+   that. Until then no outage with two scored recordings is finished, also if they agree. *Why: a later quiet run can
+   still leave an alert out of both recordings. Two that disagreed can then agree, and two that agreed can disagree.*
 
 A run that meets both reasons gives one more run, not two.
+
+**A full run on `main` is not left out because it was not released.** *Why: else somebody could look at it first.*
+
+**A full run beyond those that an outage gets is extra.** The oldest count first. Within one run of GitHub, the order of
+its list decides. One that was started too early is not extra: it counts as the next one. A third that was due when it
+was started stays the third, also if the replay is mended later. An extra run is in none of **N**, **X**, **M**, **K** and
+**U**, and the page names it. What it shows still counts in **F**, **H** and **O**. *Why: else one more run could take the
+place of one that was lost.*
 
 **No other run is made again.** It still counts as one of the runs of its outage. So an outage can be left with too few
 scored recordings, or without its third. Then it could not be scored. It still gets every run that is due to it, its two
@@ -349,6 +362,9 @@ One that left nothing, or has reasons but none of the kind `outage`, says nothin
 again, before the first full run, and there are at most three of each. After a third that says nothing, the full runs
 start all the same: such a trial withdraws no outage. Any other trial decides nothing. Its run still has its line in
 [recordings/runs.tsv](../recordings/runs.tsv).
+
+The cases in [next-run.yaml](next-run.yaml) are written by hand from this section and from [Withdrawn](#withdrawn): what
+was made until now, and which run comes next.
 
 ## Do we agree with BlindSpot?
 

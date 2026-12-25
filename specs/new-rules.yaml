@@ -9,6 +9,7 @@ outages:
   hit: &hit [[silent, silent], [silent, silent], [named, named], 0]
   gap: &gap [[silent, silent], [misleading, misleading], [silent, silent], 0]
   seen: &seen [[named, named], [silent, silent], [silent, silent], 0]
+  both: &both [[named, named], [silent, silent], [named, named], 0]
   unknown: &unknown [[silent, silent], [unjudged, unjudged], [silent, silent], 0]
   lost: &lost [["-", "-"], ["-", "-"], ["-", "-"], 0]
   symptom: &symptom [[silent, silent], [silent, silent], [symptom, symptom], 0]
@@ -85,6 +86,11 @@ cases:
     withdrawn: 0
     false_alarms: [0, 0]
     want: {N: 6, X: 1, M: 2, K: 1, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhilm}
+  - asks: We named two that another set named too, and none of the two that both missed. Do those two make up for it?
+    six: [*both, *both, *gap, *gap, *seen, *seen]
+    withdrawn: 0
+    false_alarms: [0, 0]
+    want: {N: 6, X: 2, M: 2, K: 0, U: 0, F: 0, O: 0, at_once: acdhilm, all: acfhijlm}
   - asks: Our rules fired on a symptom of two outages. Is that "named"?
     six: [*symptom, *symptom, *hit, *seen, *seen, *seen]
     withdrawn: 0

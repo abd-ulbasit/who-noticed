@@ -38,6 +38,7 @@ recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/compare_test.sh
 	recordings/refusals_test.sh
 	recordings/missed_test.sh
+	recordings/alarms_test.sh
 	recordings/runs-seen_test.sh
 	recordings/test.sh
 
