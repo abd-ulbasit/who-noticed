@@ -107,6 +107,7 @@ want() {
   said+=$'\nthe table is in .runs/score/table.md'
 }
 table=$repo/.runs/score/table.md
+deleted='deleted the table of an earlier run: .runs/score/table.md'
 
 # Files from before: a score of a recording that is no longer taken, one of another rule set and a
 # table. And a score that "make table" made, which is not for "make score" to delete.
@@ -119,7 +120,7 @@ want "$tmp/my rules" 02-a 10-a -- quiet-1 quiet-2
 score "$tmp/my rules" "02 10"
 same "two faults: status" "$status" 0
 same "two faults: calls" "$calls" "$calls_wanted"
-same "two faults: output" "$out" "$said"
+same "two faults: output" "$out" "$deleted"$'\n'"$said"
 same "two faults: the table has the scores of yours alone, and no old one" "$(cat "$table")" \
   $'.runs/score/runs/02-a/yours.score.json\n.runs/score/runs/10-a/yours.score.json'
 [[ -e $repo/.runs/02-a/a.score.json ]] || { echo "FAIL: two faults: a score of make table is gone" >&2; failed=1; }
@@ -129,7 +130,7 @@ rm -rf "$repo/.recordings"
 want "$tmp/other-name" 02-a 10-a -- quiet-1 quiet-2
 score "$tmp/other-name" "02 10"
 same "another folder: calls" "$calls" "$calls_wanted"
-same "another folder: output" "$out" "$said"
+same "another folder: output" "$out" "$deleted"$'\n'"$said"
 
 # Ids that are pasted can stand apart by a tab. None of them may be lost.
 rm -rf "$repo/.recordings"
@@ -139,7 +140,9 @@ same "a tab between the ids: status" "$status" 0
 same "a tab between the ids: calls" "$calls" "$calls_wanted"
 
 # Without FAULTS: every fault that has an accepted recording, and the quiet runs of their beds.
+# There is no table from before, so none is said to be deleted.
 rm -rf "$repo/.recordings"
+rm "$table"
 want "$tmp/my rules" 02-a 10-a 03-a -- quiet-1 quiet-2 quiet-3
 score "$tmp/my rules"
 same "all faults: status" "$status" 0
@@ -147,12 +150,12 @@ same "all faults: calls" "$calls" "$calls_wanted"
 same "all faults: output" "$out" "$said"
 
 # refused <case> <words of the error> <RULES> [FAULTS]: an error before anything is called, and no
-# table is left.
+# table is left, which is said.
 refused() {
   mkdir -p "$repo/.runs/score"
   echo old >"$table"
   score "$3" "${4:-}"
-  [[ $status != 0 && $out == *"$2"* && -z $calls && ! -e $table ]] ||
+  [[ $status != 0 && $out == "$deleted"$'\n'*"$2"* && -z $calls && ! -e $table ]] ||
     { printf 'FAIL: %s: status %s, output:\n%s\ncalls:\n%s\n' "$1" "$status" "$out" "$calls" >&2; failed=1; }
 }
 refused "RULES not given" "FAIL: say which rules: make score RULES=folder" ""
