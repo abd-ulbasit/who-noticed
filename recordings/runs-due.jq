@@ -159,9 +159,20 @@ def third_missing($table; $id):
 # A third is asked only after the quiet runs, and only if one is missing. One that somebody made was due only
 # if the first two scored recordings disagree. $two has those two alone, as table.tsv compares all three at
 # once. If they disagree, it is the third, also if it was started too early. If not, it is in doubt, whenever
-# it was started. A replay that was mended since can change the answer, and this does not see that. Only
-# asked when the quiet runs are over.
-def in_doubt: .count.third != null and (third_missing($two; .id) | not);
+# it was started. Only asked when the quiet runs are over.
+# A mend of the replay since then can make two agree that disagreed. specs/README.md says that such a third
+# stays the third, but this sees the recordings only as they are replayed now, and puts it in doubt. A person
+# then looks in the pull request of the mend whether the two disagreed before it. If they did, this script has
+# to be taught that third, in a pull request of its own that links the mend. Until then there is no due.tsv.
+# If the second and the third scored recording are jobs of one run of GitHub, the order of its list says
+# which of the two is compared with the first, and seen.tsv does not have it. So the script stops.
+def in_doubt:
+  [.full[] | select(.word == "scored") | .run] as $made
+  | .count.third != null
+    and if $made[1] == $made[2]
+      then error("run \($made[1]) has the second and the third scored recording of outage \(.id), and the "
+        + "order of its list decides which two are compared")
+      else third_missing($two; .id) | not end;
 
 # What comes next for one outage that is not the quiet runs. $others are the rest that are left.
 # $began: one of the six had a full run, so there is no trial any more. $over: the quiet runs are over.

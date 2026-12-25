@@ -324,15 +324,17 @@ run 5 of outage 19 is extra: a person has to look
 no due.tsv: a run is extra" "withdrawn 4,5" no
 
 # A third recording. It is asked after the quiet runs, which are runs 7 to 16, and only if one is missing.
-# third <run> <state> <refused>: one more full run of 19.
+# third <run> <state> <refused> [recording]: one more full run of 19, or of the outage that the recording names.
 third() {
-  local recording=- set
-  [[ $2 != kept ]] || recording=19-r$1
-  printf '%s\t19\tfull\tmain\t%s\tno\t%s\t%s\n' "$1" "$2" "$recording" "$3" >>"$x/case.tsv"
+  local recording=${4:-19-r$1} fault like=19-r4 set
+  fault=${recording%-*}
+  [[ $fault != 20 ]] || like=20-r6
+  [[ $2 == kept ]] || recording=-
+  printf '%s\t%s\tfull\tmain\t%s\tno\t%s\t%s\n' "$1" "$fault" "$2" "$recording" "$3" >>"$x/case.tsv"
   [[ $2 != kept || $3 != - ]] || {
     mkdir "$x/runs/$recording"
     for set in stack-defaults awesome; do
-      "$jq" -c --arg id "$recording" '.recording = $id' "$x/runs/19-r4/$set.score.json" \
+      "$jq" -c --arg id "$recording" '.recording = $id' "$x/runs/$like/$set.score.json" \
         >"$x/runs/$recording/$set.score.json"
     done
   }
@@ -371,7 +373,7 @@ for set in stack-defaults awesome; do
   disagree "$set"
   says "the first two disagree for $set alone" "start now: a full run of 20" "done -"
 done
-for made in "kept machine" "kept other" "lost -"; do
+for made in "kept machine" "kept other" "lost -" "running -"; do
   for run in 6 17; do
     fresh
     # shellcheck disable=SC2086 # the state and the reason are two words
@@ -391,6 +393,38 @@ for recording in 19-r4 19-r5 20-r6; do
 done
 runs "1 19 kept 19-r4 -" "2 19 kept 19-r5 -" "3 20 kept 20-r6 -" "4 19 kept 19-r7 machine"
 says "a third on a slow machine, before any quiet run" "$both" "wait -" no
+
+# The first two are picked for each outage by itself: here 20 has the third.
+fresh
+third 17 kept - 20-r17
+third 18 kept - 20-r18
+says "20 has the third, and its first two agree" "start now: nothing
+run 18 of outage 20 is a third one that may not have been due: a person has to look
+no due.tsv: a third run may not have been due" "done -" no
+score 20-r6 '.verdict = "named it"'
+says "20 has the third, and its first two disagree" "start now: nothing" "done -"
+same "20 has the third: 20" "$(line 20)" "done -"
+
+# The second and the third scored recording in one run of GitHub: its list says which of the two is compared
+# with the first, so the script stops, whichever of them differs.
+tied="has the second and the third scored recording of outage 19"
+for odd in 19-r5 19-r99; do
+  fresh
+  third 5 kept - 19-r99
+  score "$odd" '.verdict = "named it"'
+  refused "the second and the third in one run, and $odd differs" "run 5 $tied"
+done
+# An accepted recording that is not scored is none of the three.
+fresh
+score 19-r5 '.scored = false | .verdict = "" | .problems = [{kind: "overload", text: "x"}]'
+third 17 kept -
+third 17 kept - 19-r99
+refused "one run again, after a second recording that is not scored" "run 17 $tied"
+fresh
+seen 's/^5	19/4	19/'
+third 17 kept -
+disagree
+says "the first two are of one run, which decides nothing" "start now: a full run of 20" "done -"
 
 # Live and replayed alerts that differ are not scored, so such a recording is none of the two that a third needs.
 differs() { score "$1" '.scored = false | .verdict = "" | .problems = [{kind: "agreement", text: "x"}]'; }
@@ -500,6 +534,12 @@ runs "4 19 kept 19-r4 -" "4 19 kept 19-r9 outage"
 refused "accepted, then refused for the outage, in one run" "$order"
 runs "4 19 kept 19-r9 outage" "4 19 kept 19-r4 -"
 refused "refused for the outage, then accepted, in one run" "$order"
+# The oldest run with an accepted recording is the one that counts here, not a later one.
+score 19-r4 '.scored = false | .verdict = "" | .problems = [{kind: "overload", text: "x"}]'
+runs "4 19 kept 19-r4 -" "4 19 kept 19-r9 outage" "5 19 kept 19-r5 -"
+refused "one run with both, and a later accepted one" "$order"
+runs "4 19 kept 19-r9 outage" "4 19 kept 19-r4 -" "5 19 kept 19-r5 -"
+refused "one run with both in the other order, and a later accepted one" "$order"
 # Not when its trial withdrew it already, and not when the whole run is extra.
 fresh
 seen 's/^1	19	trial\(.*\)	-$/1	19	trial\1	outage/'
