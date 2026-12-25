@@ -5,7 +5,7 @@
 # result or leaves out a run.
 #
 # Sourced, never run. It uses the functions of the test and its $scored, $asked, $skipped, $over, $repo,
-# $jq, $tmp, $out and $status.
+# $jq, $out and $status.
 # shellcheck disable=SC2016 # in single quotes, $ is read by awk, jq or grep, not by the shell
 # shellcheck disable=SC2154 # those are set by the test
 # shellcheck disable=SC2329 # many functions are called only through the arguments of another
@@ -123,7 +123,8 @@ page_cases() {
   RULES=elsewhere page_passes -published "the RULES of whoever runs it do not count" true
   grep -q 'fault 19 is withdrawn' "$repo/.runs/milestone-4/new-rules.log" || report_case "what new-rules.sh said"
   madeup
-  closing -published "$tmp/no-page.md"
+  # A relative path: the random name of $tmp can hold two digits that look like an id.
+  closing -published no-page.md
   [[ $status == 1 && $(grep -c '^FAIL.*no-page.md$' <<<"$out") == 11 ]] || report_case "no such page"
 
   # Nothing is hidden.

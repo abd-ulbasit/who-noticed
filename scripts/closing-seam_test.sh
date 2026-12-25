@@ -250,7 +250,9 @@ The 18 stand under "Written after seeing these".'
   fi
 }
 page later >"$tmp/published.md"
-page at-once >"$tmp/at-once.md"
+# Beside the repository, so that the checkout stays clean. The script is given a relative path, as the random
+# name of $tmp can hold two digits that look like an id.
+page at-once >"$made/at-once.md"
 cp "$tmp/published.md" docs/milestones/4.md
 commit
 
@@ -270,7 +272,7 @@ work=$made
 # Every point holds: 43 without a page, then 12 for the published page and 11 for the page at once.
 closing "published" -published docs/milestones/4.md
 [[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 55 ]] || report_case "published"
-closing "at once" -at-once "$tmp/at-once.md"
+closing "at once" -at-once ../at-once.md
 [[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 54 ]] || report_case "at once"
 # The story is the one that was meant: what alarms.sh found is in the sentences.
 for sentence in '3 of the six outages could be scored.' \
