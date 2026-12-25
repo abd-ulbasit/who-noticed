@@ -147,7 +147,7 @@ questions are "did it fire" and "when", and running it answers them better than 
 - **Two routes to the same answer:** live and replayed alerts must agree on every run.
 - **Mistakes on purpose:** a fault that is not injected, a wrong target, and a shifted injection time must each be caught. A clock that is wrong by more than 15 seconds is caught. A smaller error is not, so the table shows whole minutes, rounded down.
 - **Someone else's numbers:** two faults are shared with BlindSpot.
-- **No quiet repeats:** a run is repeated only if the machine was overloaded, by a limit written down beforehand, and decided without looking at the alerts. In milestone 4 also if it left no usable recording, and not because of the outage ([decision 5](#decisions)). Discarded runs are kept and listed.
+- **No quiet repeats:** a run is repeated only if the machine was overloaded, by a limit written down beforehand, and decided without looking at the alerts. In milestone 4 also if it left nothing, or was refused with no reason about the outage itself ([decision 5](#decisions)). Discarded runs are kept and listed.
 
 ## Your part and Claude's part
 
@@ -201,14 +201,21 @@ Taken by the owner on 2026-12-25.
 Taken by the owner on 2026-12-26.
 
 5. **In milestone 4 a run that left no usable recording is made again.** That is a run that left nothing,
-   because GitHub broke it or it was cancelled, or one that the recorder refused for something other than the outage,
-   such as wrong clocks. Before, such a run was not made again, and counted as one of the two of its outage.
+   whatever the cause, or one that the recorder refused with no reason about the outage itself, such as for wrong
+   clocks. Before, such a run was not made again, and counted as one of the two of its outage.
    - *Why:* otherwise one breakdown at GitHub can leave an outage with too few recordings to be scored.
-   - *How:* a program decides it, without looking at any alert. The page with the results names each such run with its
-     reason. [The judge](../specs/README.md#another-run) says how many there can be.
-   - *Drawback:* this loosens the rule "No quiet repeats". GitHub does not say who cancelled a run, so somebody could
-     cancel one to get another. Against that, our rules are tried on the recording afterwards. A run that left nothing
-     has shown nothing of them, and a run that left a good recording is not made again for this reason.
+   - *How:* a program decides it. It looks at no alert after the injection and at none of our rules. But a bed with an
+     alert other than Watchdog before the injection is not healthy, and such a run can end with nothing. The page with
+     the results names each such run with its reason. [The judge](../specs/README.md#another-run) says how many there
+     can be.
+   - *Drawbacks:* this loosens the rule "No quiet repeats". A program cannot tell why a run left nothing. GitHub may
+     have broken it, somebody may have cancelled it (GitHub does not say who), our recorder or test bed may have failed,
+     or the outage itself may have stopped the recorder. So an outage that often stops the recorder gets more tries, and
+     a run that gets through is scored. Against that, the judge limits these repeats, and the page names each. Our rules
+     are tried on a recording only afterwards, so a run that left nothing has shown nothing of them. A refused run does
+     leave a recording, and our rules could be tried on it. But the recorder writes its reasons during the run, before
+     anybody can do that, and our rules are not in the cluster it records. A run that left a good recording is not made
+     again for this reason.
 
 ## Evidence
 
