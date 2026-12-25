@@ -31,6 +31,14 @@ expect "the program that plants mistakes" "$deciding" scripts/mutate/find.go
 expect "the limits" check specs/limits.yaml
 expect "an expected score" check specs/scores/cases/named.yaml
 expect "a script" check scripts/coverage.sh
+expect "a rule of ours" "rules text" rules/missing-alerts.yaml
+expect "a test of a rule of ours" "rules text" rules/tests/a.yaml
+expect "a page among our rules, which their check refuses" "rules text" rules/README.md
+# Their check, and what it reads, run everything: the rules target among it.
+for read in scripts/check-rules.sh scripts/check-rules_test.sh rulesets/get.sh specs/rulesets.tsv \
+  scripts/blindspot.sh specs/blindspot.tsv specs/faults/01.yaml bed/chart.env scripts/tools.txt; do
+  expect "$read, which the check of our rules reads" check "$read"
+done
 expect "a workflow" check .github/workflows/check.yml
 expect "the Go version" check go.mod
 expect "data that a test reads" check internal/spec/testdata/limits.yaml
@@ -65,7 +73,7 @@ done
 
 # Before a merge everything runs. So what a draft runs must be a part of it.
 all=$(sed -n 's/^check: \([^#]*\)##.*/\1/p' Makefile)
-for target in $deciding recordings; do has "$all" "$target" || fail "make check does not run $target"; done
+for target in $deciding recordings rules; do has "$all" "$target" || fail "make check does not run $target"; done
 
 ((!failed)) || exit 1
 echo "OK: affected.sh"
