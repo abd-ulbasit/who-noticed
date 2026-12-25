@@ -91,8 +91,8 @@ answered it well.
 
 ## The 18 faults
 
-The list says what breaks, not what we expect, so you can predict first. You have seen early results for 1, 2, 6, 9 and
-10, so predictions for those five do not count.
+The list says what breaks, not what we expect, so a reader can predict first. The owner made no predictions
+([decision 6](#decisions)).
 
 | Area | Faults |
 |---|---|
@@ -128,7 +128,7 @@ this project alone, and are a guess.
 |---|---|---|---|
 | **0. Test bed** (setup, now) | `make up` gives a healthy cluster; `make facts` prints the rule counts | Counts match the numbers in this document | now |
 | **1. One outage, end to end** | Fault 2 recorded, and both rule sets scored on it. Three quiet runs recorded | At least one alert is compared, and live and replayed alerts are the same set, within 60 seconds. Skipping the injection is rejected. Hand-written expected scores come out right, including one with a wrong target | weeks 1 to 2 |
-| **2. First public table** | Six outages (1, 2, 3, 6, 9, 10), two rule sets, your predictions beside them | Each fault is recorded twice. If the two disagree, a third is made and all three are shown | week 3 |
+| **2. First public table** | Six outages (1, 2, 3, 6, 9, 10), two rule sets | Each fault is recorded twice. If the two disagree, a third is made and all three are shown | week 3 |
 | **3. All 18** | The full table and all recordings | On faults 7 and 17 we [agree](../specs/README.md#do-we-agree-with-blindspot) with BlindSpot, or can say why not. A stranger can score their own rule file by following the README | weeks 4 to 5 |
 | **4. The missing alerts** (optional) | Rules for outages that **both** sets missed, offered to both projects | See below | week 6 |
 
@@ -155,10 +155,10 @@ Claude writes all the code. You own what it measures and whether to believe it.
 
 | You | Claude |
 |---|---|
-| Write a prediction for each fault and rule set before its first run | Builds the recorder, the replay and the scorer |
-| Approve each fault file: is the target right, are the consequences fair? Not for the six of milestone 4: you see them when the list is opened, and they do not change any more | Writes fault files and the proofs |
-| Explain each surprise in your own words in [the notebook](NOTEBOOK.md) | Shows the query, the raw data and the rule behind each verdict |
-| Find the planted mistake: once per milestone, a separate session hides one error | Reveals it after your answer |
+| Decide what is built and what is not | Builds the recorder, the replay and the scorer |
+| Decide whether a letter to other people is sent | Writes fault files and the proofs. A reviewer who has seen no verdict checks each target ([decision 6](#decisions)) |
+| If you like, explain each surprise in your own words in [the notebook](NOTEBOOK.md) | Shows the query, the raw data and the rule behind each verdict |
+| If you like, find the planted mistake: once per milestone, a separate session hides one error | Reveals it after your answer |
 
 **What you will learn:** what each part of the control plane does when it fails, how Prometheus decides that an alert
 fires, what kube-state-metrics can and cannot see, and how to write a rule that names a cause.
@@ -217,6 +217,18 @@ Taken by the owner on 2026-12-26.
      them. A refused run does leave a recording, and our rules could be tried on it. But the recorder writes its reasons
      during the run, before anybody can do that, and our rules are not in the cluster it records. A run that left a good
      recording is not made again for this reason.
+
+6. **The owner makes no predictions, and does not check the targets personally.** Before, this page asked the owner to
+   predict each outage before its first run, and to approve each fault file.
+   - *What this changes:* nothing waits for either any more. The tables say "not written", and nobody else fills the
+     predictions in. Claude has seen the results, so what it wrote now would not be a prediction. The planted mistakes
+     and the notebook stay, for whoever wants them, and hold nothing up. This also ends what decision 4 says about
+     predicting the six.
+   - *The order of events:* no prediction was ever written, and all 18 outages were recorded before this decision.
+   - *Why:* no verdict depends on a prediction. It was an exercise.
+   - *Drawback:* no person has checked whether the targets are fair, and a wrong target makes a wrong verdict. Against
+     that, a fresh reviewer who has seen no verdict checks each target once more, and what it finds is published. The
+     authors of the rule sets can object. The pages with the results say that the owner did not check the targets.
 
 ## Evidence
 
