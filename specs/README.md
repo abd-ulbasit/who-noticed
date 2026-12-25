@@ -218,9 +218,10 @@ before that, to test them. This was written before the six were picked and befor
 - **A quiet run counts** if the scorer used it for every accepted recording of the six. All that count are used. More are
   started until at least 10 count (`new_rules.quiet_runs`): as many as are missing, once none is running. Whether one
   counts is decided by numbers and checks, never by an alert. There is one stop. Once three full quiet runs that were not
-  [overloaded](#another-run) have ended without counting, no more are started. A run that left nothing is one of these,
-  and a run from a branch other than `main` is not. If then none is running and still fewer than 10 count, the owner is
-  asked. *Why: a check that cannot be changed any more could fail in every quiet run, and then 10 would never count.*
+  [overloaded](#another-run) have ended without counting, no more are started. A run that left nothing is one of these.
+  If then none is running and still fewer than 10 count, the owner is asked. *Why: a check that cannot be changed any
+  more could fail in every quiet run, and then 10 would never count.* A quiet run from a branch other than `main` never
+  counts, and is not one of the three.
 - **A false alarm:** an alert turns to firing while nothing is broken. That is
   - in a quiet run that counts, from the healthy bed, before the warm-up, to the end of the window,
   - in a scored recording of the six, from the healthy bed to the injection.
@@ -306,13 +307,14 @@ first full run of any of the six there is no trial any more.
   kind `outage`, and it has no accepted full recording yet.
 - **An outage with an accepted full recording is never withdrawn.** The second recordings start only when each outage
   that is left has one, or cannot be scored any more. So does each further run of an outage that has one, also if the
-  first was overloaded.
+  first was overloaded. An outage that has none does not wait for the others.
 - **The quiet runs that count wait longer.** They start only when each outage that is left has an accepted full
   recording, or has had all its full runs, as [Another run](#another-run) counts them. *Why: an outage whose first run is
   lost still gets its second one, and if that one is accepted, the quiet runs need its check.*
 - **Some runs decide nothing:** a run whose injection was skipped, and a run started from a branch other than `main`.
   Whatever their other reasons are, they neither withdraw an outage nor count as one of its runs or trials. What was due
-  is still due. They still have their lines in [recordings/runs.tsv](../recordings/runs.tsv).
+  is still due. They still have their lines in [recordings/runs.tsv](../recordings/runs.tsv). A run on `main` that left
+  nothing is lost, and not one of these, also if its injection was to be skipped. *Why: nothing is left that says so.*
 - Only the recorder decides. No alert is looked at, nothing of the outage is repaired, and no other one takes its place.
 - **The quiet runs that count have no check of an outage without an accepted full recording.** Before they start, the
   copy of each such outage in `specs/faults` is taken out, withdrawn or not. The sealed file stays as it is. *Why: such a
@@ -335,6 +337,12 @@ may add one or leave one out.
    still leave an alert out of both recordings. Two that disagreed can then agree, and two that agreed can disagree.*
 
 A run that meets both reasons gives one more run, not two.
+
+**A full run on `main` counts, released or not.** *Why: else somebody could look at it first.*
+
+**A full run of an outage that was started when none was due decides nothing.** If more were started than were due, the
+oldest count. What the others recorded is in no number, and the page names them. *Why: else one more run could take the
+place of one that was lost.*
 
 **No other run is made again.** It still counts as one of the runs of its outage. So an outage can be left with too few
 scored recordings, or without its third. Then it could not be scored. It still gets every run that is due to it, its two

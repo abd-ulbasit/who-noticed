@@ -8,7 +8,7 @@
 #     outage, machine, other   refused, with reasons of these kinds. In a quiet trial, "outage" is about it, and
 #                          "outage of another" about another one
 #     lost, running        its job left nothing, or has not ended
-#     skipped, branch      its injection was skipped, or it was started from a branch other than main
+#     skipped, branch      its injection was skipped, or it was to be, or it was started from a branch other than main
 #     A plus joins two that hold for the same run.
 #   others   the rest of the six that are left:
 #     trials   one still needs its trial, and none had a full run
@@ -21,6 +21,7 @@
 #   Where a case does not say it: trials [fine], quiet_trials [fine], runs [], others ready, quiet not over, third false.
 #   want: "trial" is made, also if the quiet one is due too, "quiet trial" if that alone is, "run" is one more full run,
 #   "withdrawn", "wait" if nothing is due now but something can be later, "done" if no run can become due any more.
+#   not_due: the place in "runs" of one that was started when none was due. It is in no number.
 #
 # quiet: each case asks how many quiet runs are started. outages: the full runs of the six that are left.
 #   Then how many quiet runs count, are running, or ended without counting: refused (for more than a slow etcd, or not
@@ -45,6 +46,7 @@ outage:
   - {asks: "The third trial is refused for the outage.", trials: [lost, lost, outage], others: first, want: withdrawn}
   - {asks: "Its trial left nothing, and somebody made a full run of another one. There is no trial any more.", trials: [lost], others: began, want: run}
   - {asks: "The quiet trial left nothing.", quiet_trials: [lost], others: first, want: quiet trial}
+  - {asks: "The quiet trial is still running.", quiet_trials: [running], others: first, want: wait}
   - {asks: "Three quiet trials say nothing.", quiet_trials: [lost, lost, machine], others: first, want: run}
   - {asks: "A trial without its injection is no trial of it.", trials: [skipped+outage], others: first, want: trial}
   - {asks: "Three trials from another branch, all refused for the outage. They decide nothing.", trials: [branch+outage, branch+outage, branch+outage], others: first, want: trial}
@@ -60,9 +62,13 @@ outage:
   - {asks: "One is accepted, so it stays. The refused one counts as its second run.", runs: [accepted, outage], quiet: over, want: done}
   - {asks: "The accepted one is not scored. It stays all the same.", runs: [differs, outage], quiet: over, want: done}
   - {asks: "The first run left nothing. It still gets its second.", runs: [lost], want: run}
+  - {asks: "It has no accepted recording, so it does not wait for the other one that has none.", runs: [lost], others: first, want: run}
   - {asks: "The first run was refused for the clocks. It still gets its second.", runs: [other], want: run}
   - {asks: "Both runs left nothing.", runs: [lost, lost], quiet: over, want: done}
   - {asks: "The second was cancelled. Nobody gets another run for that.", runs: [accepted, lost], quiet: over, want: done}
+  - {asks: "The same, and the quiet runs are not over. One recording cannot disagree with itself.", runs: [accepted, lost], want: done}
+  - {asks: "Somebody made one more run all the same.", runs: [accepted, lost, accepted], quiet: over, want: done, not_due: 3}
+  - {asks: "Its injection was to be skipped, but it left nothing that says so. On main that is a lost run.", runs: [accepted, skipped+lost], quiet: over, want: done}
   - {asks: "The second was refused for the files. The cause is found, and the run is not made again.", runs: [accepted, other], quiet: over, want: done}
   - {asks: "Live and replayed alerts of the second differ. The replay is mended, not the run.", runs: [accepted, differs], quiet: over, want: done}
   - {asks: "The full run is still running.", runs: [running], others: first, want: wait}
@@ -105,11 +111,13 @@ quiet:
   - {asks: "The first run of one is running.", outages: [[accepted], [running]], want: wait}
   - {asks: "The machine was too slow for one.", outages: [[accepted], [machine]], want: wait}
   - {asks: "One lost its first run, and its second is still to come. If that is accepted, its check is needed.", outages: [[accepted], [lost]], want: wait}
+  - {asks: "One lost its first run, and its second is running.", outages: [[accepted], [lost, running]], want: wait}
   - {asks: "One lost both of its runs.", outages: [[accepted], [lost, lost]], want: 10}
   - {asks: "One lost a run, and the machine was too slow for the other. That one is made again.", outages: [[accepted], [lost, machine]], want: wait}
   - {asks: "One was overloaded. That is an accepted recording.", outages: [[accepted], [overloaded]], want: 10}
   - {asks: "All ten are running.", running: 10, want: wait}
   - {asks: "Seven count, two were refused.", count: 7, refused: 2, want: 3}
+  - {asks: "Seven count, two were refused, and one is running.", count: 7, refused: 2, running: 1, want: wait}
   - {asks: "Three ended without counting, and nine count.", count: 9, refused: 3, want: ask}
   - {asks: "A run that left nothing ended without counting too.", count: 9, refused: 2, lost: 1, want: ask}
   - {asks: "Five were overloaded. They are not among the three.", count: 8, refused: 2, overloaded: 5, want: 2}
