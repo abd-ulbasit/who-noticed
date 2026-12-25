@@ -4,11 +4,11 @@ Not sent. All three projects have a private way, so this is needed only if a mai
 
 ---
 
-**Title:** A private way to send you a question about your alert rules?
+**Title:** A private way to send you a question about PROJECT?
 
 Hello,
 
-I am the owner of https://github.com/abd-ulbasit/who-noticed. There, two public sets of alert rules are replayed over recorded outages of small Kubernetes clusters. PROJECT is part of it.
+I am the owner of https://github.com/abd-ulbasit/who-noticed. There, two public sets of alert rules are replayed over recorded outages of small Kubernetes clusters. PROJECT is part of that work.
 
 Before we publish our results, I would like to show them to you and ask whether we use your work fairly. I do not want to do that in public first. Is there an address or a chat where I can send them?
 
