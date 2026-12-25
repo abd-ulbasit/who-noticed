@@ -135,8 +135,9 @@ this project alone, and are a guess.
 **How milestone 4 avoids fooling us.** Rules written after seeing an outage will always catch it. So before any rule is
 written, a separate session picks six new outages, tries them, and publishes only a checksum of its list. The rules are
 finished and tagged. Then the list is opened, the six are recorded in public, and every run that passes its checks is
-scored, including false alarms on new quiet runs. The rule "No quiet repeats" below holds here too, and a program
-applies it. The result is published even if it is bad. It is still a home-made test, and the README says so.
+scored, including false alarms on new quiet runs. The rule "No quiet repeats" below holds here too, with the addition
+of [decision 5](#decisions), and a program applies it. The result is published even if it is bad. It is still a
+home-made test, and the README says so.
 
 ## How we know it is right
 
@@ -146,7 +147,7 @@ questions are "did it fire" and "when", and running it answers them better than 
 - **Two routes to the same answer:** live and replayed alerts must agree on every run.
 - **Mistakes on purpose:** a fault that is not injected, a wrong target, and a shifted injection time must each be caught. A clock that is wrong by more than 15 seconds is caught. A smaller error is not, so the table shows whole minutes, rounded down.
 - **Someone else's numbers:** two faults are shared with BlindSpot.
-- **No quiet repeats:** a run is repeated only if the machine was overloaded, by a limit written down beforehand, and decided without looking at the alerts. Discarded runs are kept and listed.
+- **No quiet repeats:** a run is repeated only if the machine was overloaded, by a limit written down beforehand, and decided without looking at the alerts. In milestone 4 also if it left no usable recording, and not because of the outage ([decision 5](#decisions)). Discarded runs are kept and listed.
 
 ## Your part and Claude's part
 
@@ -196,6 +197,18 @@ Taken by the owner on 2026-12-25.
      away and made again. Against that, a program decides on repeats, by the rule "No quiet repeats" above, and every
      run on GitHub is listed. Also, the owner cannot approve the targets of the six beforehand. The owner can still
      predict them, after the list is opened and before the first run on GitHub.
+
+Taken by the owner on 2026-12-26.
+
+5. **In milestone 4 a run that left no usable recording is made again.** That is a run that left nothing,
+   because GitHub broke it or it was cancelled, or one that the recorder refused for something other than the outage,
+   such as wrong clocks. Before, such a run was not made again, and counted as one of the two of its outage.
+   - *Why:* otherwise one breakdown at GitHub can leave an outage with too few recordings to be scored.
+   - *How:* a program decides it, without looking at any alert. The page with the results names each such run with its
+     reason. [The judge](../specs/README.md#another-run) says how many there can be.
+   - *Drawback:* this loosens the rule "No quiet repeats". GitHub does not say who cancelled a run, so somebody could
+     cancel one to get another. Against that, our rules are tried on the recording afterwards. A run that left nothing
+     has shown nothing of them, and a run that left a good recording is not made again for this reason.
 
 ## Evidence
 
