@@ -45,6 +45,7 @@ recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/alarms_test.sh
 	recordings/new-rules_test.sh
 	recordings/new-rules-seam_test.sh
+	recordings/runs-seen_test.sh
 	recordings/test.sh
 
 closing: ## Try the scripts that close the milestones on made-up runs
