@@ -374,10 +374,12 @@ for line in 'quite	a	1' 'quiet	a' 'quiet	a	' 'quiet	a	-1' 'quiet	a	1h'; do
   echo "$line" >>"$given/hours.tsv"
   refused "hours.tsv has: $line" "FAIL: .runs/new-rules/hours.tsv has a line that this script does not read"
 done
+too_few="FAIL: .runs/new-rules/hours.tsv has fewer quiet runs than new_rules.quiet_runs asks for."
+too_few+=" recordings/runs-due.sh says what comes next"
 one_outage
 sed -i.old '/quiet-9	/d' "$given/hours.tsv"
 refused "nine quiet runs" \
-  "FAIL: .runs/new-rules/hours.tsv has fewer quiet runs than new_rules.quiet_runs asks for. recordings/runs-due.sh says what comes next"
+  "$too_few"
 other="FAIL: .runs/new-rules/hours.tsv does not have one \"before\" line for each scored recording of the six,"
 other+=" and no other."
 one_outage
@@ -458,7 +460,7 @@ limits_back() {
 }
 other_limits quiet_runs 11
 refused "a limit of 11 quiet runs" \
-  "FAIL: .runs/new-rules/hours.tsv has fewer quiet runs than new_rules.quiet_runs asks for. recordings/runs-due.sh says what comes next"
+  "$too_few"
 limits_back
 other_limits scored_at_least 2
 new_rules 9 19
