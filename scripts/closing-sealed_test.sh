@@ -292,6 +292,10 @@ no_time() { add_run 13 15 "$(titled '["quiet"]')" && sed 's/2030-01-15T00:00:00Z
   mv ../api/new ../api/runs-1.json; }
 plant "a run without a time" "$order" no_time
 passes "an old run without a list, up to run 10" add_run 10 1 record
+bare_11() { "$jq" -c '(.workflow_runs[] | select(.run_number == 11)).display_title = "record"' ../api/runs-1.json \
+  >../api/new && mv ../api/new ../api/runs-1.json; }
+plant "a run without a list, from run 11 on" "$order" bare_11
+says "run 11 of record.yml has a title or a time that cannot be read"
 passes "a run of nothing sealed before the opening" add_run 13 1 "$(titled '["02","quiet"]')"
 madeup rules=
 expect "no commit changed rules/" "$order"$'\n'"$ruled"

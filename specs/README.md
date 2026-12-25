@@ -380,7 +380,8 @@ milestone cannot be closed, whatever is written about it later:
 - a trial of one of the six, or a quiet one, once the first full run of any of the six was started;
 - a quiet run on `main` after the list of the six was opened and before the first run that names one of them. So the quiet
   trial is in the same run as the first trials of the six, or in a later one;
-- a run whose title does not give its list as in `["quiet","19"]`: in double quotes, each name `quiet` or two digits.
+- a run after run 10 whose title does not give its list as in `["quiet","19"]`: in double quotes, each name `quiet` or
+  two digits. Runs 1 to 10 of `record.yml` are from before the titles said what was run.
 
 *Why: from outside, a mistake looks like a run that was tried in private, or made again until it looked right. The closing
 script of the milestone reads GitHub's list of the runs and of their jobs. Those show each of these but a skipped
