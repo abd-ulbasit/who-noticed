@@ -107,6 +107,14 @@ selectors=$(yq -o=json -I=0 . specs/faults/0[1-9].yaml specs/faults/1[0-8].yaml 
   jq -s '[.. | strings | scan("alertname *(=~|!~|!=|=) *\"([^\"]*)\"")]')
 faults=$(cd specs/faults && printf '%s\n' *.yaml | jq -Rn '[inputs | rtrimstr(".yaml")]')
 
+# run_tests: promtool runs each test file, and says what is wrong with it.
+run_tests() {
+  local file out
+  for file in ${tests[@]+"${tests[@]}"}; do
+    out=$(promtool test rules "$file" 2>&1) || fail "promtool test rules failed on ${file#"$folder"/}:"$'\n'"$out"
+  done
+}
+
 # Through files, not arguments: Linux refuses an argument over 128 KiB.
 wrong=$(jq -rn --slurpfile file <(echo "$rule_file") --slurpfile tests <(echo "$all_tests") \
   --slurpfile comments <(echo "$comments") --slurpfile taken <(echo "$taken") \
@@ -181,13 +189,18 @@ wrong=$(jq -rn --slurpfile file <(echo "$rule_file") --slurpfile tests <(echo "$
   def kinds: ["outage", "healthy", "rollout", "repair", "meant"];
 
   # What is wrong with the test group of one kind. A series must be one that the query reads, often
-  # enough to be seen: else a quiet test is quiet for that reason alone. $healthy holds the series of
-  # the healthy test. $asked holds the times asked, in seconds, and whether an alert is expected then.
-  # promtool looks at the last evaluation before a time.
-  def five($rule; $kind; $healthy):
+  # enough to be seen: else a quiet test is quiet for that reason alone. A rollout changes other objects
+  # than a rule may read, so there one series that is read is enough. An outage may have no series, as
+  # absent() fires without one. $others holds the series of the tests that this one must not copy.
+  # $asked holds the times asked, in seconds, and whether an alert is expected then. promtool looks at
+  # the last evaluation before a time.
+  def five($rule; $kind; $others):
     "the \($kind) test" as $group
     | $rule.alert as $name
     | ($rule.for // "0" | seconds) as $for
+    # The query sees no sample before its offset. Added up, as in query(). A negative one hides nothing.
+    | ([$rule.expr | tostring | unquoted | scan("(?i:\\boffset\\b)\\s*\\+?\\s*([0-9a-z]+)")[0] | seconds // 0]
+        | add // 0) as $offset
     | ([.every, (.interval // empty), (.alert_rule_test[]?.eval_time // empty)] | map(select(seconds == null))) as $bad
     | if $bad != [] then "\($group): not a duration: \($bad[0])"
       else
@@ -202,14 +215,15 @@ wrong=$(jq -rn --slurpfile file <(echo "$rule_file") --slurpfile tests <(echo "$
         | [.input_series[]?.series | (capture("^\\s*(?<name>[A-Za-z_][A-Za-z0-9_]*)").name // .)
             | select(IN($read[]) | not)] as $unread
         | (.input_series // []) as $series
+        | ([$others[] | select(.series == $series) | .kind] | first) as $copied
         | "(a time counts as the last evaluation at or before it, one each \($every)s)" as $as_asked
         | if $asked == [] then "\($group) has no alert_rule_test for \($name)"
-          elif $series == [] then "\($group) has no input_series, so it tests nothing"
-          elif $unread != [] then "\($group) has a series that the rule does not read: \($unread[0])"
+          elif $series == [] and $kind != "outage" then "\($group) has no input_series, so it tests nothing"
+          elif $unread != [] and ($kind != "rollout" or ($unread | length) == ($series | length)) then
+            "\($group) has a series that the rule does not read: \($unread[0])"
           # promtool, like Prometheus, does not see a sample that is 5 minutes old.
           elif $apart > 300 then "\($group) has its samples more than 5m apart, so the rule may not see them"
-          elif ($kind == "rollout" or $kind == "meant") and any($healthy[]; . == $series) then
-            "\($group) has the same input_series as the healthy test"
+          elif $copied then "\($group) has the same input_series as the \($copied) test"
           elif $kind == "outage" then
             select(any($asked[] | select(.fires); .t as $t
                 | any($asked[]; (.fires | not) and .t < $t and $t - .t <= $for)) | not)
@@ -218,8 +232,9 @@ wrong=$(jq -rn --slurpfile file <(echo "$rule_file") --slurpfile tests <(echo "$
             select(any($asked[] | select(.fires); .t as $t | any($asked[]; (.fires | not) and .t > $t)) | not)
             | "\($group) must expect the alert, and no alert at a later time \($as_asked)"
           else
-            select(any($asked[]; .fires) or (any($asked[]; .t > $for) | not))
-            | "\($group) must expect no alert at every time, and ask once later than \($for / 60)m \($as_asked)"
+            select(any($asked[]; .fires) or (any($asked[]; .t > $for + $offset) | not))
+            | "\($group) must expect no alert at every time, and ask once later than \(($for + $offset) / 60)m"
+              + (if $offset > 0 then ", the waiting time and the offsets" else "" end) + " \($as_asked)"
           end
       end;
 
@@ -241,7 +256,8 @@ wrong=$(jq -rn --slurpfile file <(echo "$rule_file") --slurpfile tests <(echo "$
       | ($comment | test("(^|\n)# Cannot tell: *[^ \n]")) as $cannot
       | kinds[] as $kind
       | [$groups[] | select(.name == "\($name): \($kind)")] as $found
-      | [$groups[] | select(.name == "\($name): healthy") | .input_series // []] as $healthy
+      | [{rollout: ["healthy"], meant: ["healthy", "rollout"]}[$kind][]? as $other
+          | $groups[] | select(.name == "\($name): \($other)") | {kind: $other, series: (.input_series // [])}] as $others
       | (if $kind == "meant" and $cannot then
            select($found != []) | "has a meant test and \"# Cannot tell\": only one of the two"
          elif $found == [] then
@@ -250,16 +266,18 @@ wrong=$(jq -rn --slurpfile file <(echo "$rule_file") --slurpfile tests <(echo "$
                ", and \"# Cannot tell\" needs \": \" and its reason on the same line"
              else "" end
          elif ($found | length) > 1 then "the test group \"\($name): \($kind)\" is there \($found | length) times"
-         else $found[0] | five($rule; $kind; $healthy)
+         else $found[0] | five($rule; $kind; $others)
          end)
       | "\($name): \(.)"),
     ([$rules[] | .alert | strings | . as $name | kinds[] | "\($name): \(.)"] as $known
       | $groups[] | .name | select(IN($known[]) | not)
       | "the test group \"\(.)\" is not one of the five of a rule")
-')
+') || {
+  # jq stops at a test file of another shape, such as "serie" for "series", and names no file.
+  run_tests
+  fail "jq cannot read the rules and their tests (its message is above), though promtool can"
+}
 [[ -z $wrong ]] || fail "the rules are not right:"$'\n'"$wrong"
 
-for file in ${tests[@]+"${tests[@]}"}; do
-  out=$(promtool test rules "$file" 2>&1) || fail "promtool test rules failed on ${file#"$folder"/}:"$'\n'"$out"
-done
+run_tests
 echo "OK: $folder: $(jq '.groups[0].rules | length' <<<"$rule_file") rules"
