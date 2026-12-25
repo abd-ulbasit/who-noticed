@@ -3,16 +3,17 @@
 # from close-milestone-3.sh so that a later milestone compares in the same way. If it were wrong, a
 # milestone would be closed with a run of the recording workflow left out.
 #
-# Sourced, never run: after closing.sh, which gives $jq and $index.
-# recording_runs gives the runs. The caller keeps them in $github, which the other functions read. Each of
-# those takes one argument, the number of the first run that counts.
-# shellcheck disable=SC2154 # $github, $jq and $index are set by the script that sources this
+# Sourced, never run: after closing.sh, which gives $jq, $index and $beds.
+# recording_runs gives the runs. The caller keeps them in $github, which the other functions read. The
+# first argument of those that check them is the number of the first run that counts.
+# shellcheck disable=SC2154 # $github, $jq, $index and $beds are set by the script that sources this
 log=recordings/runs.tsv
 
-# Every run of the recording workflow, on every branch, as "number, attempts, status, title, created_at",
-# with tabs. From the public API, with no token, page after page until an empty one.
+# Every run of the recording workflow, on every branch, as "number, attempts, status, title, created_at,
+# branch, id", with tabs. From the public API, with no token, page after page until an empty one. It prints
+# nothing unless it got them all, so that a part of the list cannot pass for the whole.
 recording_runs() {
-  local number=1 answer count found=0
+  local number=1 answer count rows=''
   local api='https://api.github.com/repos/abd-ulbasit/who-noticed/actions/workflows/record.yml/runs?per_page=100&page='
   while :; do
     answer=$(curl -fsSL --retry 3 "$api$number") ||
@@ -21,12 +22,24 @@ recording_runs() {
       <<<"$answer" 2>/dev/null) || count=
     [[ -n $count ]] || { echo "page $number of the runs is not a list" >&2; return 1; }
     [[ $count != 0 ]] || break
-    "$jq" -r '.workflow_runs[] | [.run_number, .run_attempt, .status, .display_title, .created_at] | @tsv' \
-      <<<"$answer" || return 1
+    rows+=$("$jq" -r '.workflow_runs[] |
+      [.run_number, .run_attempt, .status, .display_title, .created_at, .head_branch, .id] | @tsv' \
+      <<<"$answer")$'\n' || return 1
     number=$((number + 1))
-    found=1
   done
-  ((found)) || { echo "GitHub has no run of the recording workflow" >&2; return 1; }
+  [[ -n $rows ]] || { echo "GitHub has no run of the recording workflow" >&2; return 1; }
+  printf %s "$rows"
+}
+# first_run_after <milestone>...: the number of the run after the newest one whose recordings are on the
+# test bed of one of these milestones. Nothing, and a failure, if the index names no such run.
+first_run_after() {
+  awk -F'\t' -v milestones=" $* " '
+    NR == FNR {if (index(milestones, " " $1 " ")) earlier[$2] = 1; next}
+    $8 in earlier && match($7, /\/recordings-[0-9]+\//) {
+      number = substr($7, RSTART + 12, RLENGTH - 13) + 0
+      if (number > last) last = number
+    }
+    END {if (!last) exit 1; print last + 1}' "$beds" "$index"
 }
 no_run_missing() {
   awk -F'\t' -v begin="$1" '
@@ -74,13 +87,14 @@ released_as_index() {
   local logged listed
   logged=$(logged_releases "$1") && listed=$(index_releases "$1") && [[ $logged == "$listed" ]]
 }
-# "publish true" in the title of a full run: its recordings were meant to be released.
+# "publish true" in the title of a full run: its recordings were meant to be released. The second argument
+# names runs that need no release, one on each line.
 asked_are_released() {
   local number logged asked
   logged=$(logged_releases "$1") &&
     asked=$(awk -F'\t' -v begin="$1" '$1 >= begin + 0 && $4 ~ /^record, full, publish true, / {print $1}' \
       <<<"$github") || return 1
   while read -r number; do
-    [[ -z $number ]] || grep -qx "$number" <<<"$logged" || return 1
+    [[ -z $number ]] || grep -qx "$number" <<<"$logged"$'\n'"${2-}" || return 1
   done <<<"$asked"
 }

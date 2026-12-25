@@ -4,8 +4,8 @@
 #
 # Sourced, never run: by a script that has set -euo pipefail, stands in the repository root, and has set
 # $out to the folder that "make table" left, such as .runs/milestone-2.
-# It gives: point, holds, release_points, bed_point, number_points, recording_points, page_points, and
-# $failed, which is 1 after a point that failed.
+# It gives: point, holds, release_points, bed_point, number_points, recording_points, stranger_points,
+# page_points, and $failed, which is 1 after a point that failed.
 # No output of a point names a fault, a verdict, an alert or a recording, so that it can be passed on.
 # shellcheck disable=SC2016 # in single quotes, $ is read by awk or jq, not by the shell
 # shellcheck disable=SC2034 # $failed is read by the scripts that source this
@@ -231,6 +231,20 @@ recording_points() {
   point "every scored recording looked at every accepted quiet run of the bed" "$runs" each_score \
     '.scored != true or ($quiets | split("\n") - [""]) - (.quiet_used + [.quiet_refused[]?.id]) == []'
   point "the score, the manifest and the index name the same test bed" "$out" same_bed
+}
+
+# The same file twice, also through a link, would compare our table with itself.
+same_table() { [[ ! $1 -ef $2 ]] && cmp -s "$1" "$2"; }
+# row_for_each <table> <faults>. "yours" is the rule set of "make score", so that this is not another table.
+row_for_each() {
+  local fault
+  [[ -n $2 ]] || return 1
+  for fault in $2; do grep -q "^| $fault | yours |" "$1" 2>/dev/null || return 1; done
+}
+# stranger_points <theirs> <ours> <faults>: two table.md files of "make score".
+stranger_points() {
+  point "the stranger's table is ours, byte for byte, and another file" "$1" same_table "$1" "$2"
+  point "the table of make score has a row for each fault" "$2" row_for_each "$2" "$3"
 }
 
 has_table() { grep -q '^| fault | rule set |' <<<"$part"; }

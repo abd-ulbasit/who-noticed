@@ -13,6 +13,13 @@
 
 # A time as GitHub writes it. Two of them compare as texts.
 is_time='def time: type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$");'
+# What the title of a run of record.yml says, as {kind, publish, list}: whether it was a trial, whether it
+# was to publish, and the names it ran. null if it is not of that form. A name that is more than letters and
+# digits, such as ./NN, could be the file of one of the six, so such a list cannot be read either.
+read_title='def read_title:
+  [capture("^record, (?<kind>trial|full), publish (?<publish>true|false), (?<list>.*)$")
+    | .list |= (try fromjson catch null)
+    | select(.list | type == "array" and all(.[]; type == "string" and test("^[a-z0-9]+$")))] | .[0];'
 # The first run of record.yml has number 1. Up to this one they have the title "record", which does not say
 # what was run: the workflow got its run-name with pull request 108, before the six were picked.
 last_untitled=10
@@ -96,15 +103,12 @@ order_by_github() {
       { echo "the pull request of $commit is not between the checksum and the opening" >&2; return 1; }
   done
   github=$(recording_runs) || return 1
-  # One line for each run that names one of the six, or whose list cannot be read. A name that is more than
-  # letters and digits, such as ./NN, could be the file of one of the six.
-  named=$("$jq" -Rnr --arg six "^($six)\$" --argjson last "$last_untitled" "$is_time"'
+  # One line for each run that names one of the six, or whose title cannot be read.
+  named=$("$jq" -Rnr --arg six "^($six)\$" --argjson last "$last_untitled" "$is_time$read_title"'
     inputs | split("\t") as [$number, $attempts, $status, $title, $created] |
     select($title != "record" or ($number | tonumber) > $last) |
-    ([$title | capture("^record, (trial|full), publish (true|false), (?<list>.*)$").list |
-      try fromjson catch null] | .[0]) as $list |
-    if ($created | time) and ($list | type == "array" and all(.[]; type == "string" and test("^[a-z0-9]+$")))
-    then select(any($list[]; test($six))) | "\($created) \($number)"
+    ($title | read_title) as $run |
+    if ($created | time) and $run != null then select(any($run.list[]; test($six))) | "\($created) \($number)"
     else "unreadable \($number)" end' <<<"$github") || return 1
   [[ -n $named ]] || { echo "no run of record.yml names one of the six" >&2; return 1; }
   while read -r created number; do
