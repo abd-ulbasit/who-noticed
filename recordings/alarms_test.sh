@@ -323,6 +323,13 @@ done
 made_up
 awk -F'\t' -v OFS='\t' '$1 == "q-some" {$3 = "no"} {print}' "$table/index.tsv" >"$repo/recordings/index.tsv"
 differ "a quiet run that is not accepted any more" q-some
+# One index can accept nothing of what is read here. An empty list differs too, from either side.
+made_up
+awk -F'\t' -v OFS='\t' '{$3 = "no"} {print}' "$table/index.tsv" >"$repo/recordings/index.tsv"
+differ "recordings/index.tsv accepts none of them" 31-a
+made_up
+head -n 1 "$table/index.tsv" >"$table/header" && mv "$table/header" "$table/index.tsv"
+differ "the table's index accepts none of them" 31-a
 
 made_up
 refused "a fault without a file" "FAIL: no fault file specs/faults/34.yaml" 4 31 34

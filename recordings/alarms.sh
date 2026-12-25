@@ -48,9 +48,12 @@ read_here() { # <an index>
 }
 in_table=$(read_here "$index")
 in_repo=$(read_here recordings/index.tsv)
-differs=$(comm -3 <(echo "$in_table") <(echo "$in_repo") | awk -F'\t' 'NR == 1 {print ($1 == "" ? $2 : $1)}')
-[[ -z $differs ]] ||
+if [[ $in_table != "$in_repo" ]]; then
+  # For the message alone. An empty list is one empty line here, which names no run.
+  differs=$(comm -3 <(echo "$in_table") <(echo "$in_repo") |
+    awk -F'\t' '$1 $2 != "" && !n++ {print ($1 == "" ? $2 : $1)}')
   fail "$index and recordings/index.tsv differ on the run $differs. Run make table MILESTONE=$milestone first"
+fi
 compgen -G "$rules/*.yaml" >/dev/null || fail "no *.yaml file in $rules"
 scripts/get-tools.sh jq yq
 jq=.tools/bin/jq
