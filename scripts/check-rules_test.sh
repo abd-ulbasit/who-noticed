@@ -25,8 +25,17 @@ taken NameOfBlindSpot >"$repo/.tools/blindspot/rules/blindspot.rules.yml"
 # The pin of the made-up BlindSpot file, so that the check takes it and downloads nothing.
 printf -- '-\t-\trules/blindspot.rules.yml\t%s\n' \
   "$(shasum -a 256 "$repo/.tools/blindspot/rules/blindspot.rules.yml" | awk '{print $1}')" >"$repo/specs/blindspot.tsv"
-printf 'target:\n  - %s\n' "'{alertname=\"NameOfTarget\"}'" >"$repo/specs/faults/91.yaml"
-printf 'target:\n  - %s\n' "'{job=\"x\", alertname!~\"LeftOut.*\"}'" >"$repo/specs/faults/92.yaml"
+# fault <number> <selector>...: a made-up fault file with these targets.
+fault() {
+  local file=$repo/specs/faults/$1.yaml
+  shift
+  { echo 'target:' && printf "  - '{%s}'\n" "$@"; } >"$file"
+}
+# Faults 01 and 18 are of the eighteen that were there when our rules were written, 19 came later.
+# "UpQueue" is only a part of a made-up name, so it takes no name of ours.
+fault 01 'alertname="NameOfTarget"' 'alertname!="NameNotThis"' 'alertname=~"UpQueue"'
+fault 18 'job="x", alertname!~"LeftOut.*"' 'alertname=~"NameLet.*"'
+fault 19 'alertname=~"MadeUp.*"'
 
 # The good folder: two rules and their tests.
 good=$tmp/good
@@ -35,7 +44,7 @@ cat >"$good/missing-alerts.yaml" <<'END'
 groups:
   - name: missing-alerts
     rules:
-      # Written for fault 91. The threshold is 10 items: a made-up queue that works holds fewer. The
+      # Written for fault 01. The threshold is 10 items: a made-up queue that works holds fewer. The
       # waiting time of 10 minutes lets a short burst pass.
       - alert: MadeUpQueueStuck
         expr: made_up_queue_length > 10
@@ -45,7 +54,7 @@ groups:
         annotations:
           summary: Queue stuck
           description: Too many wait.
-      # Written for fault 92. The threshold is one open door. The waiting time lets it fall shut.
+      # Written for fault 18. The threshold is one open door. The waiting time lets it fall shut.
       # Cannot tell: nothing says that somebody holds the door open on purpose.
       - alert: MadeUpDoorOpen
         expr: made_up_door_open == 1
@@ -134,7 +143,7 @@ cp -R "$good" "$repo/rules"
 passes "rules/ without an argument" "OK: rules: 2 rules"
 
 r=missing-alerts.yaml q=tests/queue.yaml d=tests/door.yaml
-first='# Written for fault 91.' alert='- alert: MadeUpQueueStuck' expr='expr: made_up_queue_length > 10'
+first='# Written for fault 01.' alert='- alert: MadeUpQueueStuck' expr='expr: made_up_queue_length > 10'
 
 # The folder and its files.
 fresh
@@ -152,6 +161,18 @@ done
 caught "two documents in the rule file" "$r holds 2 YAML documents" $r 'groups:' $'{}\n---\ngroups:'
 caught "two documents in a test file" "$q holds 2 YAML documents" $q "$header" "$header"$' []\n---\n'"$header"
 
+# What yq and Prometheus do not read the same way. yq lets a merge key replace a key that was there.
+odd="has an anchor, an alias, a merge key or a tag"
+caught "a merge key that hides a severity" "$r $odd" $r $'severity: critical' $'severity: info\n          <<: {severity: critical}'
+caught "an anchor" "$r $odd (line 10)" $r 'severity: warning' 'severity: &s warning'
+caught "a binary expression" "$r $odd" $r "$expr" 'expr: !!binary bWFkZTp1cCA+IDE='
+caught "a tag of one's own" "$r $odd" $r "$expr" 'expr: !x made_up_queue_length > 10'
+caught "the tag !" "$r $odd" $r "$expr" 'expr: ! made_up_queue_length > 10'
+caught "a tag on a quoted value" "$r $odd" $r "$expr" "expr: !!str 'made_up_queue_length > 10'"
+# promtool would load ../other.yaml here, and yq would show the rule file of ours.
+caught "a merge key in a test file" "$q $odd" $q 'rule_files: [../missing-alerts.yaml]' \
+  $'rule_files: [../other.yaml]\n<<: {rule_files: [../missing-alerts.yaml]}'
+
 # The rule file.
 caught "promtool check" "promtool check rules failed" $r "$expr" 'expr: made_up_queue_length >'
 caught "no group" "0 groups, want one" $r "$(<"$good/$r")" 'groups: []'
@@ -164,6 +185,7 @@ caught "a recording rule" "made_up_total: a recording rule" $r '    rules:' \
 caught "another label" "MadeUpQueueStuck: a label other than severity: team" \
   $r 'severity: warning' $'severity: warning\n          team: x'
 caught "severity info" "MadeUpQueueStuck: severity is info, want warning or critical" $r 'severity: warning' 'severity: info'
+caught "no severity" "MadeUpQueueStuck: severity is not set" $r $'        labels:\n          severity: warning\n' ''
 caught "no for" "MadeUpQueueStuck: no \"for\"" $r 'for: 10m' 'keep_firing_for: 1m'
 caught "for of nothing" "MadeUpDoorOpen: no \"for\"" $r 'for: 5m' 'for: 0s'
 caught "no summary" "MadeUpQueueStuck: no summary in the annotations" $r 'summary: Queue stuck' 'title: Queue stuck'
@@ -173,7 +195,7 @@ caught "a name through __name__" "MadeUpQueueStuck: a metric name in quotes or t
   $r "$expr" "expr: '{__name__=\"made:up\"} > 10'"
 caught "a name in quotes" "MadeUpQueueStuck: a metric name in quotes or through __name__" \
   $r "$expr" "expr: '{\"made:up\"} > 10'"
-for range in 1d 24h 1440m 23h60m; do
+for range in 1d 24h 1440m 23h60m 1w 1y; do
   caught "a range of $range" "MadeUpQueueStuck: a range or an offset of a day or more: $range" \
     $r "$expr" "expr: max_over_time(made_up_queue_length[$range]) > 10"
 done
@@ -183,21 +205,41 @@ caught "an offset of a day" "a range or an offset of a day or more: 24h" \
   $r "$expr" 'expr: made_up_queue_length{job!="x"}OFFSET -24h > 10'
 caught "an offset as a number" "write the range or offset as a duration: 86400" \
   $r "$expr" 'expr: made_up_queue_length offset 86400 > 10'
+for offset in '(1d)' '(24h)' '(7d)' '-(1d)' '(86400)' '(12h*2)' 'step()'; do
+  shown=${offset#-}
+  caught "an offset of $offset" "write the range or offset as a duration: ${shown%()}" \
+    $r "$expr" "expr: made_up_queue_length offset $offset > 10"
+done
+caught "an offset in brackets with spaces" "write the range or offset as a duration: (" \
+  $r "$expr" 'expr: made_up_queue_length offset ( 1d ) > 10'
+sum="the ranges and offsets add up to a day or more"
+for far in 'max_over_time(made_up_queue_length[23h] offset 1h)' \
+  'max_over_time(made_up_queue_length[23h] offset 23h)' \
+  'max_over_time(max_over_time(made_up_queue_length[23h])[23h:1h])' \
+  'made_up_queue_length offset 12h - made_up_queue_length offset -12h'; do
+  caught "too far back: $far" "$sum" $r "$expr" "expr: $far > 10"
+done
 caught "a fixed time" "MadeUpQueueStuck: a fixed time (@)" $r "$expr" 'expr: made_up_queue_length @ 100 > 10'
 
-# What must not be taken for a mistake: a colon or a long range in a string or a comment, and a
-# subquery and an offset under a day. There is no made_up_other, so the tests still hold.
+# What must not be taken for a mistake: a colon or a long range in a string or a comment, a subquery
+# and offsets that add up to less than a day, what may follow an offset, and a label named offset.
+# There is no made_up_other, so the tests still hold.
 fresh
 plant $r "$expr" "expr: |
           # offset 2d [2d] : don't
           made_up_queue_length > 10 unless on ()
-            max_over_time(made_up_other{zone=\"a:b[2d] @\"}[23h:5m] offset 1h)"
+            (max_over_time(made_up_other{zone=\"a:b[2d] @\"}[22h:5m] offset 1h)
+            or clamp_min(made_up_other offset 5m, 1)
+            or made_up_other offset 5m>10
+            or made_up_other offset 5m-made_up_other
+            or sum by (offset, job) (made_up_other)
+            or label_replace(made_up_other, 'shelf', 'a:b[2d] @', '', ''))"
 passes "a colon and a range in a string and a comment" "OK: $case_dir: 2 rules" "$case_dir"
 
 # The names.
 caught "a name twice" "MadeUpQueueStuck: the name is there twice" $r 'alert: MadeUpDoorOpen' 'alert: MadeUpQueueStuck'
 for name in first:NameOfFirstSet second:NameOfSecondSet BlindSpot:NameOfBlindSpot \
-  "a target:NameOfTarget" "a target:LeftOutToo"; do
+  "a target:NameOfTarget" "a target:NameNotThis" "a target:LeftOutToo" "a target:NameLetIn"; do
   caught "the name ${name#*:}" "${name#*:}: the name is used by ${name%%:*}" $r "$alert" "- alert: ${name#*:}"
 done
 
@@ -210,17 +252,34 @@ printf '#!/usr/bin/env bash\necho "made-up: the set is not the pinned one" >&2\n
 check "a rule set that does not verify" "$repo/scripts/check-rules.sh" "the set is not the pinned one"
 printf '#!/usr/bin/env bash\n' >"$repo/rulesets/get.sh"
 
+# A copy of BlindSpot's file that is not the pinned one is not read: it is downloaded again.
+fresh
+printf '#!/usr/bin/env bash\necho "made-up: asked to download" >&2\nexit 1\n' >"$repo/scripts/blindspot.sh"
+chmod +x "$repo/scripts/blindspot.sh"
+blindspot=$repo/.tools/blindspot/rules/blindspot.rules.yml
+taken NameOfAnotherCopy >"$blindspot"
+check "a copy of BlindSpot's file that was changed" "$repo/scripts/check-rules.sh" "made-up: asked to download"
+taken NameOfBlindSpot >"$blindspot"
+
 # The comment above a rule.
 comment="MadeUpQueueStuck: no comment directly above it that begins with \"# Written for fault NN.\""
-caught "no comment" "$comment" $r "$first" '# Written for the fault 91.'
-caught "a comment that does not begin so" "$comment" $r "$first" $'# A queue.\n      # Written for fault 91.'
+caught "no comment" "$comment" $r "$first" '# Written for the fault 01.'
+caught "a comment that does not begin so" "$comment" $r "$first" $'# A queue.\n      # Written for fault 01.'
 caught "a blank line under the comment" "$comment" $r "      $alert" $'\n'"      $alert"
+# A line of the rule before that begins with # is text of that rule, and no comment.
+fresh
+plant $r '      # Written for fault 18. The threshold is one open door. The waiting time lets it fall shut.
+      # Cannot tell: nothing says that somebody holds the door open on purpose.
+' ''
+plant $r 'description: Too many wait.' $'description: |\n            d\n            # Written for fault 18. The threshold and the waiting time.'
+check "a comment that is text of the rule before" "$repo/scripts/check-rules.sh" \
+  "the lines that begin with # above alert: MadeUpDoorOpen are text of the rule before, not a comment"
 caught "a fault that there is not" "MadeUpQueueStuck: fault 77 is not in specs/faults" $r "$first" '# Written for fault 77.'
 why="MadeUpDoorOpen: the comment gives no reason that names the threshold and the waiting time"
 caught "no reason for the threshold" "$why" $r 'The threshold is one open door.' ''
 caught "no reason for the waiting time" "$why" $r 'The waiting time lets it fall shut.' ''
-caught "two rules for one fault" "two rules for fault 91: MadeUpQueueStuck, MadeUpDoorOpen" \
-  $r '# Written for fault 92.' '# Written for fault 91.'
+caught "two rules for one fault" "two rules for fault 01: MadeUpQueueStuck, MadeUpDoorOpen" \
+  $r '# Written for fault 18.' '# Written for fault 01.'
 
 # A test file that promtool accepts but that tests nothing: it loads no rule, or it has no test.
 for nothing in $'rule_files: [../other.yaml]\ntests: [{interval: 1m}]' 'rule_files: [../missing-alerts.yaml]'; do
@@ -238,13 +297,17 @@ caught "a test that fails" "promtool test rules failed on tests/door.yaml" \
   $d "{eval_time: 6m, alertname: MadeUpDoorOpen, exp_alerts: $door}" \
   "{eval_time: 6m, alertname: MadeUpDoorOpen, exp_alerts: ${door/Door open/Door shut}}"
 
+caught "a test that fails in the second file" "promtool test rules failed on tests/queue.yaml" \
+  $q "{eval_time: 10m, alertname: MadeUpQueueStuck, exp_alerts: $queue}" \
+  "{eval_time: 10m, alertname: MadeUpQueueStuck, exp_alerts: ${queue/Queue stuck/Queue free}}"
+
 # The real repository: its rule sets, its BlindSpot file and its faults, read while this runs, so
 # that no name of them is written here.
 real=$root/scripts/check-rules.sh
 read -r one two <<<"$(cd "$root/specs/faults" && echo [0-9]*.yaml | tr ' ' '\n' | sed -n 's/\.yaml$//; 1,2p' | tr '\n' ' ')"
 fresh
 plant $r "$first" "# Written for fault $one."
-plant $r '# Written for fault 92.' "# Written for fault $two."
+plant $r '# Written for fault 18.' "# Written for fault $two."
 out=$("$real" "$case_dir" 2>&1) || report "the good folder in the real repository" $? "$out"
 # name_in <file>...: the first alert name in them.
 name_in() { "$root/.tools/bin/yq" -N '.groups[].rules[].alert // ""' "$@" | awk 'NF && !n++'; }
