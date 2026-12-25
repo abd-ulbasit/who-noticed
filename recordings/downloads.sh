@@ -4,10 +4,9 @@
 #
 # Why: a download server can be away for minutes (raw.githubusercontent.com answered 503 for about two:
 # https://github.com/abd-ulbasit/who-noticed/actions/runs/51825611855/attempts/1), and "curl --retry 3"
-# in bed/ gives up after seconds. A full run that left nothing still counts as a run of its outage and
-# gives no other ("Another run" in specs/README.md). So without this step, a short failure of a server
-# loses that recording for good. Waiting here cannot change a result: nothing is broken or recorded yet,
-# and no alert is looked at.
+# in bed/ gives up after seconds. A full run that left nothing is made again, but an outage gets only a
+# few such runs (decision 5 in docs/PRD.md). So without this step, a short failure of a server uses one
+# up. Waiting here cannot change a result: nothing is broken or recorded yet, and no alert is looked at.
 #
 # Not covered: the images that the nodes pull inside the cluster. For those Kubernetes tries again by
 # itself, up to the time limits in bed/up.sh. Nor what the workflow gets before this step, such as Go.
