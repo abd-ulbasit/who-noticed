@@ -179,6 +179,16 @@ O=$(count else)
 # Rounded down to one decimal: 360 seconds are a tenth of an hour.
 H=$(awk -F'\t' 'NR > 1 {sum += $3} END {printf "%.1f", int(sum / 360) / 10}' "$hours")
 
+# last_line: the commit, for all three pages. RULES is what alarms.sh read. With other rules than ours, no
+# page can be taken for the result.
+last_line() {
+  if [[ ${RULES:-rules} == rules ]]; then
+    echo "Scored at commit $commit."
+  else
+    echo "A rehearsal with other rules than ours, at commit $commit."
+  fi
+}
+
 # page <yes for later, or nothing for at once>: the sentences of "The sentences" in specs/README.md, in
 # its order, each if its condition holds. The test compares them with that table.
 page() {
@@ -208,12 +218,7 @@ page() {
   fi
   echo "Outages withdrawn before they were scored: $withdrawn."
   echo "$Six outages prove little."
-  # RULES is what alarms.sh read. With other rules than ours, no page can be taken for the result.
-  if [[ ${RULES:-rules} == rules ]]; then
-    echo "Scored at commit $commit."
-  else
-    echo "A rehearsal with other rules than ours, at commit $commit."
-  fi
+  last_line
 }
 
 # section <title> <lines>: as a code block, so that no character of a label or a summary is Markdown.
@@ -235,6 +240,8 @@ details() {
   section 'False alarms of our rules' "$(of false)"
   section 'Alerts of our rules about something else' "$(of else)"
   section 'False alarms in quiet runs of earlier milestones, in no number' "$(of earlier)"
+  echo
+  last_line
 }
 
 # All three are made before one is written, so that a step that fails leaves none.

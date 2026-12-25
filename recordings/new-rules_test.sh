@@ -34,7 +34,7 @@ cat >"$repo/recordings/alarms.sh" <<'END'
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-echo "$*" >.runs/given/asked
+echo "$*, RULES: ${RULES-not set}" >.runs/given/asked
 if [[ -f .runs/given/fails ]]; then cat .runs/given/fails >&2; exit 1; fi
 rm -rf .runs/new-rules/{alarms,hours}.tsv
 mkdir -p .runs/new-rules
@@ -110,7 +110,7 @@ quiet() {
 
 # new_rules <arguments>: run it. It sets status and said (stdout and stderr).
 new_rules() {
-  status=0 asked=$*
+  status=0 asked="$*, RULES: ${RULES-not set}"
   said=$("$repo/recordings/new-rules.sh" "$@" 2>&1) || status=$?
 }
 failed=0
@@ -322,7 +322,9 @@ and from the injection for an alert about something else.
 ## False alarms in quiet runs of earlier milestones, in no number
 
     $columns
-    $before"
+    $before
+
+Scored at commit $(in_repo rev-parse HEAD)."
 same "details.md" "$(cat "$new/details.md" 2>/dev/null)" "$want"
 in_repo reset -q --hard HEAD~1
 pushed
@@ -502,14 +504,15 @@ outage 20 withdrawn no silent,silent silent,silent named,named
 withdrawn="FAIL: fault 20 is withdrawn but has an accepted recording. The judge never withdraws one. See $due"
 refused "a withdrawn outage with an accepted recording" "$withdrawn" 9 19 20
 
-# With other rules than ours it is a rehearsal, and the last line of each page says so.
+# With other rules than ours it is a rehearsal, and the last line of each page says so. went_through also
+# compares the folder that alarms.sh was given.
 # last_lines <case> <RULES> <what the line says before the commit>
 last_lines() {
   local page
   one_outage
   RULES=$2 new_rules 9 19
   went_through "$1"
-  for page in at-once later; do
+  for page in at-once later details; do
     same "$1: the last line of $page.md" "$(tail -n 1 "$new/$page.md" 2>/dev/null)" "$3 $commit."
   done
 }
