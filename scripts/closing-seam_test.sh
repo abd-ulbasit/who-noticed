@@ -267,10 +267,11 @@ closing() {
     report_case "$1: an outage, a verdict or an alert is printed"
 }
 work=$made
+# Every point holds: 43 without a page, then 12 for the published page and 11 for the page at once.
 closing "published" -published docs/milestones/4.md
-[[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 48 ]] || report_case "published"
+[[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 55 ]] || report_case "published"
 closing "at once" -at-once "$tmp/at-once.md"
-[[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 47 ]] || report_case "at once"
+[[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 54 ]] || report_case "at once"
 # The story is the one that was meant: what alarms.sh found is in the sentences.
 for sentence in '3 of the six outages could be scored.' \
   'False alarms of our rules in [0-9.]+ hours with nothing broken: 1.' \
