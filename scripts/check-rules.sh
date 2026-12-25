@@ -113,11 +113,11 @@ wrong=$(jq -rn --slurpfile file <(echo "$rule_file") \
           | (.[0] | tonumber) * {ms: 0.001, s: 1, m: 60, h: 3600, d: 86400, w: 604800, y: 31536000}[.[1]]] | add
       else null end;
 
-  # What is wrong with the query. Each string becomes S and each comment goes first, so that a colon
-  # or a bracket in them says nothing.
+  # What is wrong with the query. Each string becomes "" and each comment a space, first, so that a
+  # colon or a bracket in them says nothing. The quotes stay, as no name can begin with one.
   def query:
-    gsub("(?<s>\"(\\\\.|[^\"\\\\])*\"|\u0027(\\\\.|[^\u0027\\\\])*\u0027|`[^`]*`)|#[^\n]*"; if .s then "S" else " " end)
-    | (select(test("__name__") or any(scan("\\{[^{}]*\\}"); test("[{,]\\s*S")))
+    gsub("(?<s>\"(\\\\.|[^\"\\\\])*\"|\u0027(\\\\.|[^\u0027\\\\])*\u0027|`[^`]*`)|#[^\n]*"; if .s then "\"\"" else " " end)
+    | (select(test("__name__") or any(scan("\\{[^{}]*\\}"); test("[{,]\\s*\"")))
         | "a metric name in quotes or through __name__: write it plainly, so that a colon is seen"),
       (gsub("\\{[^{}]*\\}"; "{}")
         | (select(gsub("\\[[^\\]]*\\]"; "") | test(":"))

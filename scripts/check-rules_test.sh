@@ -152,6 +152,10 @@ check "a named folder that is not there" "$repo/scripts/check-rules.sh" "not a f
 fresh
 rm "$case_dir/$r"
 check "no rule file" "$repo/scripts/check-rules.sh" "no missing-alerts.yaml"
+fresh
+mv "$case_dir/$r" "$tmp/outside.yaml"
+ln -s "$tmp/outside.yaml" "$case_dir/$r"
+check "a rule file that is a link" "$repo/scripts/check-rules.sh" "may hold only missing-alerts.yaml and tests/*.yaml"
 for extra in other.yaml tests/more.yml tests/sub/a.yaml tests/.a.yaml; do
   fresh
   mkdir -p "$(dirname "$case_dir/$extra")"
@@ -203,6 +207,7 @@ caught "no severity" "MadeUpQueueStuck: severity is not set" $r $'        labels
 caught "no for" "MadeUpQueueStuck: no \"for\"" $r 'for: 10m' 'keep_firing_for: 1m'
 caught "for of nothing" "MadeUpDoorOpen: no \"for\"" $r 'for: 5m' 'for: 0s'
 caught "no summary" "MadeUpQueueStuck: no summary in the annotations" $r 'summary: Queue stuck' 'title: Queue stuck'
+caught "an empty summary" "MadeUpQueueStuck: no summary in the annotations" $r 'summary: Queue stuck' 'summary: ""'
 caught "no description" "MadeUpDoorOpen: no description in the annotations" $r 'description: It stays open.' 'text: x'
 caught "a colon" "MadeUpQueueStuck: a metric name with a colon" $r "$expr" 'expr: made:up:queue_length > 10'
 caught "a name through __name__" "MadeUpQueueStuck: a metric name in quotes or through __name__" \
@@ -214,6 +219,9 @@ caught "a name in quotes after a matcher" "MadeUpQueueStuck: a metric name in qu
 # Read as the start of a string, the quote between the backticks would hide the colon.
 caught "a colon after a quote in backticks" "MadeUpQueueStuck: a metric name with a colon" \
   $r "$expr" "expr: made_up_queue_length{x=\`\"\`} > 10 or made:up{y=\`\"\`} > 1"
+# Read as the end of the string, the escaped quote would hide the colon in the same way.
+caught "a colon after an escaped quote" "MadeUpQueueStuck: a metric name with a colon" \
+  $r "$expr" 'expr: made_up_queue_length{x!="\""} > 10 or made:up{y="\""} > 1'
 for range in 1d 24h 1440m 23h60m 1w 1y; do
   caught "a range of $range" "MadeUpQueueStuck: a range or an offset of a day or more: $range" \
     $r "$expr" "expr: max_over_time(made_up_queue_length[$range]) > 10"
@@ -243,7 +251,8 @@ done
 caught "a fixed time" "MadeUpQueueStuck: a fixed time (@)" $r "$expr" 'expr: made_up_queue_length @ 100 > 10'
 
 # What must not be taken for a mistake: a colon or a long range in a string or a comment, a subquery
-# and offsets that add up to less than a day, what may follow an offset, and a label named offset.
+# and offsets that add up to less than a day, what may follow an offset, a label named offset, and
+# labels that begin with a capital S.
 # There is no made_up_other, so the tests still hold.
 fresh
 plant $r "$expr" "expr: |
@@ -254,6 +263,7 @@ plant $r "$expr" "expr: |
             or made_up_other offset 5m>10
             or made_up_other offset 5m-made_up_other
             or sum by (offset, job) (made_up_other)
+            or made_up_other{Status=\"x\",StatefulSet=\"b\"}
             or label_replace(made_up_other, 'shelf', 'a:b[2d] @', '', ''))"
 passes "a colon and a range in a string and a comment" "OK: $case_dir: 2 rules" "$case_dir"
 
