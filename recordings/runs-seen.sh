@@ -2,14 +2,19 @@
 # What GitHub and the recorder say about each run of some outages, for the script that works out which
 # run is due. It asks GitHub's public API, with no token, reads the reports of the recorder, and writes
 # .runs/milestone-N/seen.tsv: a line for each job of the recording workflow that names one of the outages
-# or a quiet run, from the first run that names one of the outages on, oldest first. It is apart so that
-# what GitHub says is not mixed with what follows from it. If it were wrong, an outage would be withdrawn
-# or kept, or run once more or once less.
+# or a quiet run, from the first run that names one of the outages on, oldest run first. It is apart so
+# that what GitHub says is not mixed with what follows from it. If it were wrong, an outage would be
+# withdrawn or kept, or run once more or once less.
 #
 #   recordings/runs-seen.sh 4 19 20 21 22 23 24
 #
 # It decides nothing and reads no score, so it shows no verdict and no alert. In the line of a job without
 # a recording, "no", "-" and "-" stand in the last three columns and say nothing: read the state first.
+# A full run from a branch other than main is never released and decides nothing: a job of it that kept a
+# recording is "kept" with these three.
+# Within one run, the order of the lines is not that of its list, which GitHub's jobs do not show. The list
+# decides which of two full runs of an outage in one run is extra, so a program that reads this file has to
+# stop if one of the two is.
 # shellcheck disable=SC2016 # in single quotes, $ is read by jq, not by the shell
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -52,23 +57,54 @@ all_pages() {
   done
 }
 
+# jobs_of <run number> <id>: the jobs of its first attempt, in $answer. A second attempt of a recording
+# ends in its first step.
+jobs_of() {
+  ask "actions/runs/$2/attempts/1/jobs?per_page=100"
+  part '. as $page | .jobs | arrays | select(length == $page.total_count)' >/dev/null ||
+    fail "run $1: the answer about its jobs does not hold all its jobs (a page holds 100 at most)"
+}
+
 all_pages actions/workflows/record.yml/runs .workflow_runs
 [[ $all != '[]' ]] || fail "GitHub has no run of the recording workflow"
-# The runs that count: from the first whose title names one of the outages, to the newest. The workflow
-# writes the title, and GitHub makes the jobs from its list. A list that is no JSON makes no job.
-runs=$("$jq" -c --argjson wanted "$wanted" '
-  map({number: .run_number, id, branch: .head_branch, status, conclusion}
-    + ([.display_title | capture("^record, (?<kind>trial|full), publish (?<publish>true|false), (?<list>.*)$")]
+# Each run has its number, so a run that was deleted, or that the answers left out, shows as a gap. The
+# newest one cannot be missed in this way.
+wrong=$("$jq" -r 'map(.run_number) | . as $has
+  | [(range(1; max + 1) | select(IN($has[]) | not) | "\(.) is missing"),
+     (group_by(.)[] | select(length > 1) | "\(.[0]) is there twice")] | join(", ")' <<<"$all")
+[[ -z $wrong ]] || fail "the list of runs of GitHub does not have each number once: $wrong"
+
+# The workflow writes the title, and GitHub makes the jobs from its list. "old" is the title that says
+# nothing, from before. The faults are null if the title or the list cannot be read here.
+listed=$("$jq" -c '
+  map({number: .run_number, id, branch: .head_branch, status, conclusion, old: (.display_title == "record")}
+    + ([.display_title
+        | capture("^record, (?<kind>trial|full), publish (?<publish>true|false), (?<list>.*)$"; "p")]
       | first // {}))
-  | map(.faults = (.list // "" | try (fromjson | map(tostring)) catch []))
-  | sort_by(.number)
+  | map(.faults = ([.list // empty | fromjson? | arrays | select(all(type | IN("string", "number")))
+      | map(tostring)] | first))
+  | sort_by(.number)' <<<"$all")
+# GitHub reads lists that jq does not, such as one in single quotes. So a run whose list cannot be read
+# here is passed over only if GitHub made no job from it: it ended, nobody cancelled it, and no job of it
+# is called "record (...)".
+while read -r number id status conclusion; do
+  unread="run $number has a title that cannot be read, and jobs may have been made from it"
+  [[ $status == completed && $conclusion != cancelled ]] || fail "$unread"
+  jobs_of "$number" "$id"
+  part '.jobs | all(.name | startswith("record (") | not)' >/dev/null || fail "$unread"
+done < <("$jq" -r '.[] | select(.faults == null and (.old | not))
+  | [.number, .id, .status, .conclusion] | join(" ")' <<<"$listed")
+
+# The runs that count: from the first whose title names one of the outages, to the newest.
+runs=$("$jq" -c --argjson wanted "$wanted" '
+  map(.faults //= [])
   | (map(.faults | any(IN($wanted[] | select(. != "quiet")))) | index(true)) as $first
   | if $first == null then [] else .[$first:] end
-  | map(if .kind then . else error("run \(.number) has a title that cannot be read") end)' <<<"$all")
+  | map(if .kind then . else error("run \(.number) has a title that cannot be read") end)' <<<"$listed")
 others=$("$jq" --argjson wanted "$wanted" '[.[].faults[] | select(IN($wanted[]) | not)] | length' <<<"$runs")
 
-# The jobs of one run, from its first attempt. A second attempt of a recording ends in its first step.
-# A run that goes on has no release yet, so a recording of it cannot be read: such a job is still running.
+# The jobs of one run. A run that goes on has no release yet, so a recording of it cannot be read: such a
+# job is still running.
 # What the title names and has no job: the jobs are not made yet, or the run ended before they were.
 jobs_of_run='
   .[0] as $run | .[1]
@@ -103,7 +139,8 @@ report() {
 
 # The lines of one run, from its jobs and from $reports on standard input. A report belongs to a job of its
 # fault that kept a recording and ran at the time in the id. Several quiet jobs can fit one report: the job
-# that ended first takes the earliest, which finds a place for each if there is one. specs/refusals.tsv
+# that ended first takes the earliest, which finds a place for each if there is one. A full run from another
+# branch has no release, so its jobs may be left without a report: they are "bare". specs/refusals.tsv
 # gives each reason its kind. In a quiet run a reason of the kind outage says which fault it is about.
 lines_of_run='
   def taken: .id / "-" | .[1];
@@ -121,25 +158,27 @@ lines_of_run='
       | unique | sort_by((split(":")[0]) as $kind | ["outage", "machine", "other"] | index($kind))
       | if . == [] then "-" else join(",") end;
     sort_by(taken) as $reports
-  | (reduce ($jobs | map(select(.state == "kept")) | sort_by(.ended))[] as $job ($reports;
-      (map(.fault == $job.fault and taken >= ($job.started | compact) and taken <= ($job.ended | compact))
+  | ($run.kind == "full" and $run.branch != "main") as $unreleased
+  | (reduce ($jobs | map(select(.state == "kept")) | sort_by(.ended))[] as $job ({left: $reports, bare: []};
+      (.left | map(.fault == $job.fault and taken >= ($job.started | compact) and taken <= ($job.ended | compact))
         | index(true)) as $at
-      | if $at == null then error("run \($run.number): a job of \($job.fault) kept a recording and has no report")
-        else del(.[$at]) end)) as $left
-  | if $left != [] then error("the report \($left[0].id) of run \($run.number) has no job that kept a recording")
+      | if $at != null then del(.left[$at])
+        elif $unreleased then .bare += [$job]
+        else error("run \($run.number): a job of \($job.fault) kept a recording and has no report") end)) as $matched
+  | if $matched.left != []
+    then error("the report \($matched.left[0].id) of run \($run.number) has no job that kept a recording")
     else . end
   | ($reports | map([.fault, "kept", (if .problems | index(["the injection was skipped"]) then "yes" else "no" end),
       .id, refused(.)]))
-    + ($jobs | map(select(.state != "kept") | [.fault, .state, "no", "-", "-"]))
+    + ($jobs | map(select(.state != "kept")) + $matched.bare | map([.fault, .state, "no", "-", "-"]))
   | sort[] | [$run.number, .[0], $run.kind, $run.branch] + .[1:] | @tsv'
 
 lines='' releases=''
 while read -r run; do
-  read -r number id status kind publish <<<"$("$jq" -r '[.number, .id, .status, .kind, .publish] | join(" ")' <<<"$run")"
-  ask "actions/runs/$id/attempts/1/jobs?per_page=100"
-  jobs=$(part '. as $page | .jobs | arrays | select(length == $page.total_count)') ||
-    fail "run $number: the answer about its jobs does not hold all its jobs (a page holds 100 at most)"
-  jobs=$(printf '%s\n' "$run" "$jobs" | "$jq" -cs --argjson wanted "$wanted" "$jobs_of_run")
+  read -r number id status kind publish branch <<<"$("$jq" -r \
+    '[.number, .id, .status, .kind, .publish, .branch] | join(" ")' <<<"$run")"
+  jobs_of "$number" "$id"
+  jobs=$(printf '%s\n' "$run" "$(part .jobs)" | "$jq" -cs --argjson wanted "$wanted" "$jobs_of_run")
 
   # A run that goes on has nothing to read yet. Else every report is read, also if no job kept a recording.
   reports=''
@@ -157,7 +196,7 @@ while read -r run; do
     urls=$("$jq" -r --arg tag "recordings-$number" '.[] | select(.tag_name == $tag)
       | .assets[].browser_download_url | select(endswith(".json"))' <<<"$releases")
     for url in $urls; do report "$url"; done
-  elif "$jq" -e 'any(.state == "kept")' <<<"$jobs" >/dev/null; then
+  elif [[ $branch == main ]] && "$jq" -e 'any(.state == "kept")' <<<"$jobs" >/dev/null; then
     fail "run $number is a full run with publish false, and a job of it kept a recording: its report cannot be read"
   fi
   found=$(printf '%s' "$reports" |

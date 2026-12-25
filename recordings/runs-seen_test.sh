@@ -94,16 +94,19 @@ trial='record, trial, publish false,'
 full='record, full, publish true,'
 trial_line='trial run: never scored'
 slow='the run stopped early: etcd was slow before the injection, so nothing was broken: 99% took 192.5ms'
-# Run 20 has the old title and run 21 comes before the first run that names 19 or 20: neither is asked about.
-# The list of run 30 holds a number, which the workflow takes too. That of run 32 is no JSON: no job.
+# Runs 1 to 20 have the old title and run 21 comes before the first run that names 19 or 20: none is asked
+# about. The list of run 30 holds numbers, which the workflow takes too. That of run 32 is not closed: it is
+# asked about, and GitHub made no job from it.
 page runs-1 workflow_runs "$(run 32 "$trial [\"19\"" completed failure)" "$(run 31 "$trial [\"19\"]" completed failure)" \
-  "$(run 30 'record, full, publish false, [19]' completed failure)" \
+  "$(run 30 'record, full, publish false, [19,20]' completed failure)" \
   "$(run 29 "$trial [\"19\",\"20\"]" completed cancelled)" "$(run 28 "$trial [\"20\",\"quiet\"]" queued null)" \
   "$(run 27 "$full [\"19\",\"quiet\"]" in_progress null)" "$(run 26 "$full [\"05\",\"07\"]")" \
   "$(run 25 "$full [\"19\",\"20\"]" completed cancelled)" "$(run 24 "$trial [\"19\"]" completed failure x-skip)"
+old=()
+for number in {19..1}; do old+=("$(run "$number" record)"); done
 page runs-2 workflow_runs "$(run 23 "$full [\"19\",\"20\",\"quiet\",\"quiet\"]" completed failure)" \
   "$(run 22 "$trial [\"19\",\"20\",\"05\",\"quiet\"]")" "$(run 21 'record, full, publish false, ["quiet"]')" \
-  "$(run 20 record)"
+  "$(run 20 record)" "${old[@]}"
 echo '{"workflow_runs":[]}' >github/runs-3.json
 
 # Run 22, a trial. Run 05 is of another outage: its report is not one, and is never read.
@@ -136,9 +139,11 @@ report assets/25 "$c20" 'window_end is missing' "$slow" 'the injection took 4m0s
 jobs 27 "$(job 'record (19)' success success 10:00 11:40)" "$(going_on 'record (quiet)')"
 jobs 28
 jobs 29 "$(job record cancelled - 10:00 10:00)"
-jobs 30 "$(job 'record (19)' failure failure 10:00 10:05)"
+jobs 30 "$(job 'record (19)' failure failure 10:00 10:05)" "$(job 'record (20)' cancelled failure 10:00 10:05)"
 jobs 31
-page releases-1 - "$(release 25)" "$(release 23)"
+jobs 32
+report assets/230 "$(recording 19 10:03 2300)"
+page releases-1 - "$(release 25)" "$(release 23)" "$(release 230)"
 echo '[]' >github/releases-2.json
 
 header='run fault kind branch state skipped recording refused'
@@ -160,6 +165,7 @@ want=$header"
 29 19 trial main cancelled no - -
 29 20 trial main cancelled no - -
 30 19 full main lost no - -
+30 20 full main cancelled no - -
 31 19 trial main lost no - -"
 want=${want// /$'\t'}
 
@@ -201,8 +207,8 @@ write() { printf '%s\n' "$2" >"$1"; }
 
 passes "the made-up history" "$want" true
 [[ $out == *"3 jobs of other outages are not in it"* ]] || report_failure "the others are counted"
-# Three pages of runs, nine runs with a job of 19, 20 or quiet, and two pages of releases.
-[[ $out == *"after 14 requests of the API"* && $(grep -c -v '^https' "$repo/asked") == 14 ]] ||
+# Three pages of runs, nine runs with a job of 19, 20 or quiet, run 32 and two pages of releases.
+[[ $out == *"after 15 requests of the API"* && $(grep -c -v '^https' "$repo/asked") == 15 ]] ||
   report_failure "the number of requests"
 # A quiet job that ended early takes the early report, or the other job would be left with none.
 q3=$(recording quiet 10:30 1111)
@@ -214,6 +220,29 @@ reordered=${want//$q1$'\t'-/swap}
 reordered=${reordered//$q2$'\t'machine/$q2$'\t'machine$'\n'23$'\t'quiet$'\t'full$'\t'main$'\t'kept$'\t'no$'\t'$q3$'\t'-}
 reordered=${reordered//23$'\t'quiet$'\t'full$'\t'main$'\t'kept$'\t'no$'\t'swap$'\n'/}
 passes "quiet jobs that ended at other times" "$reordered" later
+# The job that ended first fits both reports, the other one the later report alone. So the first must take the
+# earlier report, in whatever order the release lists them.
+overlapping() {
+  later
+  change github/jobs-1023.json \
+    '.jobs[2].started_at = "2027-01-02T10:20:00Z" | .jobs[3].completed_at = "2027-01-02T11:00:00Z"'
+  change github/releases-1.json '.[].assets |= reverse'
+}
+passes "reports that a release lists backwards" "$reordered" overlapping
+# title <page> <run number> <title>
+title() {
+  change "github/$1.json" "(.workflow_runs[] | select(.run_number == $2) | .display_title) = $("$jq" -n --arg t "$3" '$t')"
+}
+passes "a line break in a list" "$want" title runs-2 22 "$trial [\"19\",
+\"20\",\"05\",\"quiet\"]"
+# A full run from another branch has no release and decides nothing, so what it kept needs no report.
+other_branch() {
+  change github/runs-1.json '.workflow_runs = [.workflow_runs[0] + {run_number: 33, id: 1033, head_branch: "x-plant",
+    display_title: "record, full, publish false, [\"19\",\"quiet\"]"}] + .workflow_runs'
+  jobs 33 "$(job 'record (19)' success success 10:00 11:40)" "$(job 'record (quiet)' failure success 10:00 10:20)"
+}
+bare=$'\n33 19 full x-plant kept no - -\n33 quiet full x-plant kept no - -'
+passes "a full run of another branch" "$want${bare// /$'\t'}" other_branch
 rm -rf "$repo" && cp -R "$made" "$repo"
 seen_of 41 42
 [[ $status == 0 && $(cat "$seen") == "${header// /$'\t'}" ]] || report_failure "no run names the outages"
@@ -235,6 +264,35 @@ plant "a job that the title does not name" "a job that its title does not name" 
   change github/jobs-1030.json '.jobs[0].name = "record (20)"'
 plant "a title that cannot be read" "run 26 has a title that cannot be read" \
   change github/runs-1.json '(.workflow_runs[] | select(.run_number == 26) | .display_title) = "record"'
+
+# jq does not read these lists. GitHub reads some of them, and then they have jobs.
+unreadable="has a title that cannot be read"
+single="['19','20','05','quiet']"
+plant "single quotes in the first run" "run 22 $unreadable" title runs-2 22 "$trial $single"
+plant "single quotes in a later run" "run 23 $unreadable" title runs-2 23 "$full ['19','20','quiet','quiet']"
+commas() {
+  title runs-1 31 "$trial [\"19\",]"
+  jobs 31 "$(job 'record (19)' failure failure 10:00 10:05)"
+}
+plant "a comma at the end of a list" "run 31 $unreadable" commas
+lists() {
+  title runs-1 31 "$trial [[\"19\"]]"
+  jobs 31 "$(job 'record (19)' failure failure 10:00 10:05)"
+}
+plant "a list of lists" "run 31 $unreadable" lists
+plant "an unreadable list of a queued run" "run 28 $unreadable" title runs-1 28 "$trial ['20','quiet']"
+plant "an unreadable list of a cancelled run" "run 32 $unreadable" change github/runs-1.json \
+  '(.workflow_runs[] | select(.run_number == 32) | .conclusion) = "cancelled"'
+plant "an unreadable list with too many jobs to see" "run 32: the answer about its jobs" change github/jobs-1032.json \
+  '.total_count = 101'
+
+once="does not have each number once"
+plant "a run that is gone" "$once: 26 is missing" \
+  change github/runs-1.json 'del(.workflow_runs[] | select(.run_number == 26))'
+plant "the oldest run is gone" "$once: 1 is missing" \
+  change github/runs-2.json 'del(.workflow_runs[] | select(.run_number == 1))'
+plant "a run that comes twice" "$once: 23 is there twice" change github/runs-1.json \
+  ".workflow_runs += [$(run 23 "$full [\"19\",\"20\",\"quiet\",\"quiet\"]" completed failure)]"
 
 plant "a full run without release" "run 23 is a full run with publish false" change github/runs-2.json \
   '(.workflow_runs[] | select(.run_number == 23) | .display_title) |= sub("publish true"; "publish false")'
