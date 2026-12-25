@@ -295,6 +295,12 @@ odd() {
 plant "an id written as a path" "run 23 $unreadable" odd '"./19"' ./19
 plant "an id written as a fraction" "run 23 $unreadable" odd 19.0 19
 plant "an id with a line break after it" "run 23 $unreadable" odd '"19\n"' 19
+# Every name in a list has to be an id as it stands: one good name does not make up for another.
+mixed() {
+  title runs-2 23 "$full [\"05\",\"./19\"]"
+  jobs 23 "$(job 'record (05)' success success 10:00 11:40)" "$(job 'record (./19)' success success 10:00 11:40)"
+}
+plant "a good id beside one written as a path" "run 23 $unreadable" mixed
 
 once="does not have each number once"
 plant "a run that is gone" "$once: 26 is missing" \
