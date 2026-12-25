@@ -91,8 +91,8 @@ answered it well.
 
 ## The 18 faults
 
-The list says what breaks, not what we expect, so you can predict first. You have seen early results for 1, 2, 6, 9 and
-10, so predictions for those five do not count.
+The list says what breaks, not what we expect, so a reader can predict first. The owner made no predictions
+([decision 6](#decisions)).
 
 | Area | Faults |
 |---|---|
@@ -128,15 +128,16 @@ this project alone, and are a guess.
 |---|---|---|---|
 | **0. Test bed** (setup, now) | `make up` gives a healthy cluster; `make facts` prints the rule counts | Counts match the numbers in this document | now |
 | **1. One outage, end to end** | Fault 2 recorded, and both rule sets scored on it. Three quiet runs recorded | At least one alert is compared, and live and replayed alerts are the same set, within 60 seconds. Skipping the injection is rejected. Hand-written expected scores come out right, including one with a wrong target | weeks 1 to 2 |
-| **2. First public table** | Six outages (1, 2, 3, 6, 9, 10), two rule sets, your predictions beside them | Each fault is recorded twice. If the two disagree, a third is made and all three are shown | week 3 |
+| **2. First public table** | Six outages (1, 2, 3, 6, 9, 10), two rule sets | Each fault is recorded twice. If the two disagree, a third is made and all three are shown | week 3 |
 | **3. All 18** | The full table and all recordings | On faults 7 and 17 we [agree](../specs/README.md#do-we-agree-with-blindspot) with BlindSpot, or can say why not. A stranger can score their own rule file by following the README | weeks 4 to 5 |
 | **4. The missing alerts** (optional) | Rules for outages that **both** sets missed, offered to both projects | See below | week 6 |
 
 **How milestone 4 avoids fooling us.** Rules written after seeing an outage will always catch it. So before any rule is
 written, a separate session picks six new outages, tries them, and publishes only a checksum of its list. The rules are
 finished and tagged. Then the list is opened, the six are recorded in public, and every run that passes its checks is
-scored, including false alarms on new quiet runs. The rule "No quiet repeats" below holds here too, and a program
-applies it. The result is published even if it is bad. It is still a home-made test, and the README says so.
+scored, including false alarms on new quiet runs. The rule "No quiet repeats" below holds here too, with the addition
+of [decision 5](#decisions), and a program applies it. The result is published even if it is bad. It is still a
+home-made test, and the README says so.
 
 ## How we know it is right
 
@@ -146,7 +147,7 @@ questions are "did it fire" and "when", and running it answers them better than 
 - **Two routes to the same answer:** live and replayed alerts must agree on every run.
 - **Mistakes on purpose:** a fault that is not injected, a wrong target, and a shifted injection time must each be caught. A clock that is wrong by more than 15 seconds is caught. A smaller error is not, so the table shows whole minutes, rounded down.
 - **Someone else's numbers:** two faults are shared with BlindSpot.
-- **No quiet repeats:** a run is repeated only if the machine was overloaded, by a limit written down beforehand, and decided without looking at the alerts. Discarded runs are kept and listed.
+- **No quiet repeats:** a run is repeated only if the machine was overloaded, by a limit written down beforehand, and decided without looking at the alerts. In milestone 4 also if it left nothing, or was refused with no reason about the outage itself ([decision 5](#decisions)). Discarded runs are kept and listed.
 
 ## Your part and Claude's part
 
@@ -154,10 +155,10 @@ Claude writes all the code. You own what it measures and whether to believe it.
 
 | You | Claude |
 |---|---|
-| Write a prediction for each fault and rule set before its first run | Builds the recorder, the replay and the scorer |
-| Approve each fault file: is the target right, are the consequences fair? Not for the six of milestone 4: you see them when the list is opened, and they do not change any more | Writes fault files and the proofs |
-| Explain each surprise in your own words in [the notebook](NOTEBOOK.md) | Shows the query, the raw data and the rule behind each verdict |
-| Find the planted mistake: once per milestone, a separate session hides one error | Reveals it after your answer |
+| Decide what is built and what is not | Builds the recorder, the replay and the scorer |
+| Decide whether a letter to other people is sent | Writes fault files and the proofs. Fresh sessions that have seen no verdict check each target and its consequences ([decision 6](#decisions)) |
+| If you like, explain each surprise in your own words in [the notebook](NOTEBOOK.md) | Shows the query, the raw data and the rule behind each verdict |
+| If you like, find the planted mistake: once per milestone, a separate session hides one error | Reveals it after your answer |
 
 **What you will learn:** what each part of the control plane does when it fails, how Prometheus decides that an alert
 fires, what kube-state-metrics can and cannot see, and how to write a rule that names a cause.
@@ -196,6 +197,41 @@ Taken by the owner on 2026-12-25.
      away and made again. Against that, a program decides on repeats, by the rule "No quiet repeats" above, and every
      run on GitHub is listed. Also, the owner cannot approve the targets of the six beforehand. The owner can still
      predict them, after the list is opened and before the first run on GitHub.
+
+Taken by the owner on 2026-12-26.
+
+5. **In milestone 4 a run that left no usable recording is made again.** That is a run that left nothing,
+   whatever the cause, or one that the recorder refused with no reason about the outage itself, such as for wrong
+   clocks. Before, such a run was not made again, and counted as one of the two of its outage.
+   - *Why:* otherwise one breakdown at GitHub can leave an outage with too few recordings to be scored.
+   - *How:* a program decides it. It looks at no alert after the injection and at none of our rules. But a bed with an
+     alert other than Watchdog before the injection is not healthy, and such a run can end with nothing. The page with
+     the results names each such run with its reason. [The judge](../specs/README.md#another-run) says how many there
+     can be.
+   - *Drawbacks:* this loosens the rule "No quiet repeats". If a run failed while the recorder was running and left
+     nothing, a program cannot tell why. GitHub may have broken it, our recorder or test bed may have failed, or the
+     outage itself may have stopped the recorder. So an outage that often stops the recorder gets more tries, and a run
+     that gets through is scored. Somebody may also cancel a run to get another one. GitHub shows that a run was
+     cancelled, and a note on its job may name who did it. Against that, the judge limits these repeats, and the page
+     names each. Our rules are tried on a recording only afterwards, so a run that left nothing has shown nothing of
+     them. A refused run does leave a recording, and our rules could be tried on it. But the recorder writes its reasons
+     during the run, before anybody can do that, and our rules are not in the cluster it records. A run that left a good
+     recording is not made again for this reason.
+
+6. **The owner makes no predictions, and does not check the targets and consequences personally.** Before, this page
+   asked the owner to predict each outage before its first run, and to approve each fault file.
+   - *What this changes:* nothing waits for either any more. The tables say "not written", and nobody else fills the
+     predictions in. For the 18, Claude has seen the results, so what it wrote now would not be a prediction. The
+     planted mistakes and the notebook stay, for whoever wants them, and hold nothing up. This also ends what decision 4
+     says about predicting the six.
+   - *The order of events:* no prediction was ever written, and all 18 outages were recorded before this decision. The
+     six of milestone 4 were not recorded by then. So the owner could still have predicted them, and chose not to.
+   - *Why:* no verdict depends on a prediction. It was an exercise.
+   - *Drawback:* no person has checked whether the targets and consequences are fair, and a wrong one can make a wrong
+     verdict. Against that, fresh Claude sessions that have seen no verdict check each target and its consequences once
+     more, and what they find is published. They can share the mistakes of the session that wrote these. The authors of
+     the rule sets can object. The pages with the results say that the owner did not check the targets or the
+     consequences.
 
 ## Evidence
 
