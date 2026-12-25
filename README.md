@@ -61,11 +61,11 @@ make score RULES=../my-rules FAULTS="02 10"   # some faults only, by their ids i
 `.runs/score/table.md`, where your rules are the set `yours`. **Each run first deletes the table of the run before,** so
 copy one that you want to keep.
 
-**Time and size.** Measured on 2026-12-25 on an Apple M1 Pro (8 cores), in a fresh clone, with Go's caches already
-filled. All 18 faults took 7 min 52 s and downloaded 491 MB of recordings. Unpacked, they are most of the 1.3 GB that the
-clone held afterwards. Go's modules and build cache come on top. A second run took 3 min 36 s, as it does not download the
-recordings again. `FAULTS="02 10"` downloads 126 MB. The command prints a line for each recording that it downloads,
-replays and scores.
+**Time and size.** Measured on 2026-12-25 on an Apple M1 Pro (8 cores, busy with other work), in a fresh clone, with
+Go's caches already filled. All 18 faults took 7 min 52 s and downloaded 491 MB of recordings. Unpacked, they are most
+of the 1.3 GB that the clone held afterwards. Go's modules and build cache come on top. A second run, which downloads no
+recordings, took 3 min 36 s. Another such run on the same busy machine took 7 min 20 s. `FAULTS="02 10"` downloads 126
+MB. The command prints a line for each recording that it downloads, replays and scores.
 
 **The table** comes first in the file, with one row for each fault and test bed. A fault gets more rows if its recordings
 [disagree](specs/README.md#when-two-recordings-disagree), and a recording that is not scored has a row of its own. The
@@ -87,18 +87,23 @@ is the minutes to your first new critical alert. An alert is not new if it was p
 also fires with nothing broken. Alerts of severity `info` or `none` are ignored. `rules not judged` counts your rules
 that need a metric that the recording does not have, or look back a day or more. They are listed below the table with
 the reason, so look there for a misspelled metric name, or for a recording rule that is not in your folder. `compared`
-is about the default rules, not yours.
+is about the default rules, not yours. `left out because of a quiet run` is the number of your alerts that fired after
+the injection and were left aside because they also fired in a quiet run, a recording with nothing broken. `note` says
+if recordings disagree, or if a row is from an older version of the test bed.
 
-**Below the table** the file says why a recording is not scored. Then it has a section "Quiet runs on test bed ..." for
-each version of the test bed, named by its checksum. A quiet run is a recording with nothing broken, and what fires in it
-is not new in the table. The section says for each quiet run whether it was used, and why not if it was refused. The last
-section lists your rules that cannot be judged. [The exact rules](specs/README.md) say the rest.
-`.runs/score/runs/ID/yours.json` has every alert of your rules on recording `ID`, and notes beside each rule, such as a selector that matches no series.
+**Below the table** the file first has a section for each recording that needs more words than its row: why it is not
+scored, the new alerts of a `misleading` verdict, what a `*` behind a verdict means, or a match by a rule that cannot be
+judged. Then it has a section "Quiet runs on test bed ..." for each version of the test bed, named by its checksum. The
+section says for each quiet run whether it was used, and why not if it was refused. The last section lists your rules
+that cannot be judged. [The exact rules](specs/README.md) say the rest. `.runs/score/runs/ID/yours.json` has every alert
+of your rules on recording `ID`, and notes beside each rule, such as a selector that matches no series.
 
-**A mistake stops the run, and there is no table,** also not the one of the run before. The message names your file, and
-the line of a misspelled field or the group and rule of a query that cannot be read. A query that fails while it runs is
-named as `file/group/number`, counted from 0. The line after it starts with `FAILED:` and names the step that stopped,
-with a log that says the same. You do not need it to mend your file.
+**A mistake stops the run, and there is no table,** also not the one of the run before. Some mistakes in `RULES` or
+`FAULTS`, such as a `.yml` file or an unknown fault id, are found before any download: a line starts with `FAIL:` and
+says what to change. For a mistake inside a rule file, the message names your file, and the line of a misspelled field
+or the group and rule of a query that cannot be read. A query that fails while it runs is named as `file/group/number`,
+counted from 0. The line after it starts with `FAILED:` and names the step that stopped, with a log that says the same.
+You do not need it to mend your file.
 
 The results are for [this test bed](#the-test-bed) alone: a small kind cluster with its own labels, and one run or a
 few of each fault.
