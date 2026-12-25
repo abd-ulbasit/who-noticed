@@ -37,7 +37,8 @@ def scores:
       else error("the two score files of \(.[0].id) do not say the same. Run make table again") end)
   | add // {};
 
-# What a full run of an outage counts as. "machine" alone means that the machine was overloaded.
+# What a full run of an outage counts as. "machine" alone means that the machine was overloaded. "lost" and
+# "other" left no usable recording: nothing, or a refusal that is not about the outage.
 def word($scores):
   if .state == "running" then "running"
   elif .state != "kept" then "lost"
@@ -49,18 +50,19 @@ def word($scores):
   end;
 def accepted: .word | IN("scored", "overloaded", "unscored");
 
-# "Another run": how many full runs an outage gets, from its runs, oldest first. Two, one more for each
-# "machine", and one for each "overloaded" but at most two of these. A run beyond what is allowed is the
-# third recording if two before it are scored and there was no third yet. Else it is extra. "third" is the
-# run number of that one.
+# "Another run": how many full runs an outage gets, from its runs, oldest first. Two, and one more for:
+# each "machine"; each "overloaded", at most two of these; each "lost" or "other", at most two for both
+# together. A run beyond what is allowed is the third recording if two before it are scored and there was
+# no third yet. Else it is extra. "third" is the run number of that one.
 def counted:
-  reduce .[] as $run ({allowed: 2, made: 0, overloads: 0, scored: 0, third: null, extra: []};
+  reduce .[] as $run ({allowed: 2, made: 0, overloads: 0, unusable: 0, scored: 0, third: null, extra: []};
     if .made >= .allowed and (.third != null or .scored < 2) then .extra += [$run.run]
     else
       (if .made >= .allowed then .third = $run.run | .allowed += 1 else . end)
       | .made += 1
       | if $run.word == "machine" then .allowed += 1
         elif $run.word == "overloaded" then .overloads += 1 | if .overloads <= 2 then .allowed += 1 else . end
+        elif $run.word | IN("lost", "other") then .unusable += 1 | if .unusable <= 2 then .allowed += 1 else . end
         elif $run.word == "scored" then .scored += 1
         else . end
     end);
@@ -198,7 +200,7 @@ def answer($others; $began; $over):
     elif .accepted and any($others[]; (.accepted | not) and can_be_scored)
     then say("wait"; "another outage has no accepted recording yet"; null)
     else say("run"; "\(.count.made) of its \(.count.allowed) runs are made";
-      last(.full[] | select(.word | IN("machine", "overloaded"))).run // null) end
+      last(.full[] | select(.word | IN("machine", "overloaded", "lost", "other"))).run // null) end
   elif ($over | not) and .count.scored >= 2 then say("wait"; "the quiet runs are not over"; null)
   # The third is asked only now, and only once.
   elif $over and .count.scored >= 2 and .count.third == null and .accepted and third_missing($table; .id)
