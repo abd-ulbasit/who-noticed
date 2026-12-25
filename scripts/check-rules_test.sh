@@ -323,7 +323,8 @@ caught "no alert_rule_test for the rule" "MadeUpDoorOpen: the healthy test has n
   $d '{eval_time: 18m, alertname: MadeUpDoorOpen}' '{eval_time: 18m, alertname: MadeUpQueueStuck}'
 caught "no input series" "MadeUpDoorOpen: the healthy test has no input_series, so it tests nothing" \
   $d $'input_series:\n      - {series: made_up_door_open, values: "0x20"}' 'input_series: []'
-outage="MadeUpQueueStuck: the outage test must expect no alert, and the alert at a later time, at most 10m apart"
+as_asked="(a time counts as the last evaluation at or before it, one each 60s)"
+outage="MadeUpQueueStuck: the outage test must expect no alert, and the alert at a later time, at most 10m apart $as_asked"
 caught "an outage that never expects silence" "$outage" $q '      - {eval_time: 9m, alertname: MadeUpQueueStuck}' ''
 caught "an outage that never expects the alert" "$outage" $q "{eval_time: 10m, alertname: MadeUpQueueStuck, exp_alerts: $queue}" \
   '{eval_time: 10m, alertname: MadeUpQueueStuck}'
@@ -333,18 +334,83 @@ caught "healthy expects the alert" "$quiet" $q '{eval_time: 30m, alertname: Made
   "{eval_time: 30m, alertname: MadeUpQueueStuck, exp_alerts: $queue}"
 caught "healthy asks too early" "$quiet" $q 'eval_time: 30m,' 'eval_time: 10m,'
 # promtool looks at the last evaluation before the time asked: here the one at 0.
-caught "healthy between evaluations" "$quiet" $q 'tests:' $'evaluation_interval: 1h\ntests:'
+caught "healthy between evaluations" "$quiet ${as_asked/60s/3600s}" $q 'tests:' $'evaluation_interval: 1h\ntests:'
+# Without an evaluation_interval, and with one of 0, promtool evaluates each minute: at 10m here.
+caught "healthy between evaluations of a minute" "$quiet $as_asked" $q 'eval_time: 30m,' 'eval_time: 10m30s,'
+fresh
+plant $q 'tests:' $'evaluation_interval: 0\ntests:'
+plant $q 'eval_time: 30m,' 'eval_time: 10m30s,'
+check "an evaluation_interval of 0 is a minute" "$repo/scripts/check-rules.sh" "$quiet $as_asked"
 caught "rollout asks too early" "MadeUpDoorOpen: the rollout test must expect no alert" $d 'eval_time: 16m,' 'eval_time: 5m,'
 caught "meant asks too early" "MadeUpQueueStuck: the meant test must expect no alert" $q 'eval_time: 29m,' 'eval_time: 3m,'
-repair="MadeUpDoorOpen: the repair test must expect the alert, and no alert at a later time"
+repair="MadeUpDoorOpen: the repair test must expect the alert, and no alert at a later time $as_asked"
 caught "a repair without the end" "$repair" $d '      - {eval_time: 15m, alertname: MadeUpDoorOpen}' ''
 caught "a repair the wrong way round" "$repair" $d 'eval_time: 15m,' 'eval_time: 2m,'
 caught "neither meant nor Cannot tell" "MadeUpDoorOpen: no test group \"MadeUpDoorOpen: meant\"" \
   $r '# Cannot tell:' '# We cannot tell:'
-caught "Cannot tell without a reason" "MadeUpDoorOpen: no test group \"MadeUpDoorOpen: meant\"" \
+bare="MadeUpDoorOpen: no test group \"MadeUpDoorOpen: meant\", and \"# Cannot tell\" needs \": \" and its reason on the same line"
+caught "Cannot tell without a reason" "$bare" \
   $r '# Cannot tell: nothing says that somebody holds the door open on purpose.' '# Cannot tell:'
+caught "Cannot tell with its reason on the next line" "$bare" \
+  $r '# Cannot tell: nothing says' $'# Cannot tell:\n      # nothing says'
+# "Cannot tell" stands for the meant test and for no other.
+caught "Cannot tell and no outage test" "MadeUpDoorOpen: no test group \"MadeUpDoorOpen: outage\"" \
+  $d '"MadeUpDoorOpen: outage"' '"MadeUpDoorOpen: gone"'
 caught "both meant and Cannot tell" "MadeUpQueueStuck: has a meant test and \"# Cannot tell\": only one of the two" \
   $r "      $alert" $'      # Cannot tell: a reason.\n'"      $alert"
+
+# What counts as an expected alert, and how far before it the silence may be.
+caught "an outage that expects an empty list of alerts" "$outage" $q \
+  "{eval_time: 10m, alertname: MadeUpQueueStuck, exp_alerts: $queue}" \
+  '{eval_time: 10m, alertname: MadeUpQueueStuck, exp_alerts: []}'
+fresh
+plant $q 'eval_time: 9m,' 'eval_time: 0m,'
+passes "silence exactly the waiting time before the alert" "OK: $case_dir: 2 rules" "$case_dir"
+
+# Series that the rule never sees: under another name, or too far apart to be seen.
+unread="MadeUpDoorOpen: the healthy test has a series that the rule does not read:"
+healthy_door='{series: made_up_door_open, values: "0x20"}'
+caught "a misspelt series" "$unread made_up_door_opne" $d "$healthy_door" '{series: made_up_door_opne, values: "0x20"}'
+caught "a part of the name" "$unread made_up_door" $d "$healthy_door" '{series: made_up_door, values: "0x20"}'
+caught "a series without a plain name" "$unread {__name__=" \
+  $d "$healthy_door" "{series: '{__name__=\"made_up_door_open\"}', values: \"0x20\"}"
+for word in in_a_string in_a_comment in_a_matcher; do
+  fresh
+  plant $r 'expr: made_up_door_open == 1' \
+    'expr: |
+          label_replace(made_up_door_open{in_a_matcher!="x"}, "to", "in_a_string", "", "") == 1 # in_a_comment'
+  plant $d "$healthy_door" "{series: $word, values: \"0x20\"}"
+  check "a series named after a word $word" "$repo/scripts/check-rules.sh" "$unread $word"
+done
+fresh
+plant $d "$healthy_door" "{series: 'made_up_door_open{door=\"a\"}', values: \"0x20\"}"
+passes "a series with labels" "OK: $case_dir: 2 rules" "$case_dir"
+
+apart="MadeUpDoorOpen: the healthy test has its samples more than 5m apart, so the rule may not see them"
+spaced=$'"MadeUpDoorOpen: healthy"\n    interval: 1m'
+caught "an interval over 5m" "$apart" $d "$spaced" "${spaced/1m/6m}"
+# Without an interval of its own, a group has a sample at each evaluation.
+fresh
+plant $d "$spaced" '"MadeUpDoorOpen: healthy"'
+passes "a group without an interval" "OK: $case_dir: 2 rules" "$case_dir"
+plant $d 'tests:' $'evaluation_interval: 6m\ntests:'
+check "no interval and evaluations 6m apart" "$repo/scripts/check-rules.sh" "$apart"
+fresh
+plant $d "$spaced" "${spaced/1m/5m}"
+passes "an interval of 5m" "OK: $case_dir: 2 rules" "$case_dir"
+
+# A copy of the healthy test is no other scene.
+copy="test has the same input_series as the healthy test"
+caught "a rollout that is the healthy test again" "MadeUpQueueStuck: the rollout $copy" $q '"2x5 30x5 2x20"' '"1x30"'
+caught "a meant state that is the healthy test again" "MadeUpQueueStuck: the meant $copy" $q '"0x30"' '"1x30"'
+
+# A time that cannot be read is named, with its test.
+long="MadeUpDoorOpen: the healthy test: not a duration:"
+for time in 90 1.5h; do
+  caught "an eval_time of $time" "$long $time" $d 'eval_time: 18m,' "eval_time: $time,"
+done
+caught "an interval of 90" "$long 90" $d "$spaced" "${spaced/1m/90}"
+caught "an evaluation_interval of 60" "$long 60" $d 'tests:' $'evaluation_interval: 60\ntests:'
 
 # A test file that promtool accepts but that tests nothing: it loads no rule, or it has no test.
 for nothing in $'rule_files: [../other.yaml]\ntests: [{interval: 1m}]' 'rule_files: [../missing-alerts.yaml]'; do

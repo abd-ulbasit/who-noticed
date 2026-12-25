@@ -5,9 +5,10 @@
 # as that one. A path is from the repository root, or absolute.
 # It reads the folder, both rule sets, BlindSpot's rule file and the faults in specs/faults/.
 #
-# Each rule has five tests: test groups of promtool named "AlertName: kind". What each kind must
-# expect of the alert is in five() below. A comment "# Cannot tell: why" above a rule stands for the
-# test "meant".
+# Each rule has five tests: test groups of promtool named "AlertName: kind", one for each scene: the
+# outage, a healthy cluster, a rollout, the repair, and a state that looks the same and is meant
+# ("meant"). A comment "# Cannot tell: why" above a rule stands for the test "meant". What each test
+# must hold is in five() below.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -119,10 +120,14 @@ wrong=$(jq -rn --slurpfile file <(echo "$rule_file") --slurpfile tests <(echo "$
           | (.[0] | tonumber) * {ms: 0.001, s: 1, m: 60, h: 3600, d: 86400, w: 604800, y: 31536000}[.[1]]] | add
       else null end;
 
-  # What is wrong with the query. Each string becomes "" and each comment a space, first, so that a
-  # colon or a bracket in them says nothing. The quotes stay, as no name can begin with one.
+  # A query with each string as "" and each comment as a space, so that a colon, a bracket or a word
+  # in them says nothing. The quotes stay, as no name can begin with one.
+  def unquoted:
+    gsub("(?<s>\"(\\\\.|[^\"\\\\])*\"|\u0027(\\\\.|[^\u0027\\\\])*\u0027|`[^`]*`)|#[^\n]*"; if .s then "\"\"" else " " end);
+
+  # What is wrong with the query.
   def query:
-    gsub("(?<s>\"(\\\\.|[^\"\\\\])*\"|\u0027(\\\\.|[^\u0027\\\\])*\u0027|`[^`]*`)|#[^\n]*"; if .s then "\"\"" else " " end)
+    unquoted
     | (select(test("__name__") or any(scan("\\{[^{}]*\\}"); test("[{,]\\s*\"")))
         | "a metric name in quotes or through __name__: write it plainly, so that a colon is seen"),
       (gsub("\\{[^{}]*\\}"; "{}")
@@ -175,29 +180,50 @@ wrong=$(jq -rn --slurpfile file <(echo "$rule_file") --slurpfile tests <(echo "$
 
   def kinds: ["outage", "healthy", "rollout", "repair", "meant"];
 
-  # What is wrong with the test group of one kind. $asked holds the times asked, in seconds, and
-  # whether an alert is expected then. promtool looks at the last evaluation before a time.
-  def five($name; $for; $kind):
+  # What is wrong with the test group of one kind. A series must be one that the query reads, often
+  # enough to be seen: else a quiet test is quiet for that reason alone. $healthy holds the series of
+  # the healthy test. $asked holds the times asked, in seconds, and whether an alert is expected then.
+  # promtool looks at the last evaluation before a time.
+  def five($rule; $kind; $healthy):
     "the \($kind) test" as $group
-    | .every as $every
-    | [.alert_rule_test[]? | select(.alertname == $name)
-        | {t: (((.eval_time // 0 | seconds) / $every | floor) * $every), fires: ((.exp_alerts // []) | length > 0)}]
-        as $asked
-    | if $asked == [] then "\($group) has no alert_rule_test for \($name)"
-      elif (.input_series // []) == [] then "\($group) has no input_series, so it tests nothing"
-      elif $kind == "outage" then
-        select(any($asked[] | select(.fires); .t as $t
-            | any($asked[]; (.fires | not) and .t < $t and $t - .t <= $for)) | not)
-        | "\($group) must expect no alert, and the alert at a later time, at most \($for / 60)m apart"
-      elif $kind == "repair" then
-        select(any($asked[] | select(.fires); .t as $t | any($asked[]; (.fires | not) and .t > $t)) | not)
-        | "\($group) must expect the alert, and no alert at a later time"
+    | $rule.alert as $name
+    | ($rule.for // "0" | seconds) as $for
+    | ([.every, (.interval // empty), (.alert_rule_test[]?.eval_time // empty)] | map(select(seconds == null))) as $bad
+    | if $bad != [] then "\($group): not a duration: \($bad[0])"
       else
-        select(any($asked[]; .fires) or (any($asked[]; .t > $for) | not))
-        | "\($group) must expect no alert at every time, and ask once later than \($for / 60)m"
+        # promtool takes 0 as a minute. A group without an interval has a sample at each evaluation.
+        (.every | seconds | if . == 0 then 60 else . end) as $every
+        | (.interval // 0 | seconds | if . == 0 then $every else . end) as $apart
+        | [.alert_rule_test[]? | select(.alertname == $name)
+            | {t: (((.eval_time // 0 | seconds) / $every | floor) * $every), fires: ((.exp_alerts // []) | length > 0)}]
+            as $asked
+        # The words of the query, without its label matchers.
+        | [$rule.expr | tostring | unquoted | gsub("\\{[^{}]*\\}"; " ") | scan("[A-Za-z_][A-Za-z0-9_]*")] as $read
+        | [.input_series[]?.series | (capture("^\\s*(?<name>[A-Za-z_][A-Za-z0-9_]*)").name // .)
+            | select(IN($read[]) | not)] as $unread
+        | (.input_series // []) as $series
+        | "(a time counts as the last evaluation at or before it, one each \($every)s)" as $as_asked
+        | if $asked == [] then "\($group) has no alert_rule_test for \($name)"
+          elif $series == [] then "\($group) has no input_series, so it tests nothing"
+          elif $unread != [] then "\($group) has a series that the rule does not read: \($unread[0])"
+          # promtool, like Prometheus, does not see a sample that is 5 minutes old.
+          elif $apart > 300 then "\($group) has its samples more than 5m apart, so the rule may not see them"
+          elif ($kind == "rollout" or $kind == "meant") and any($healthy[]; . == $series) then
+            "\($group) has the same input_series as the healthy test"
+          elif $kind == "outage" then
+            select(any($asked[] | select(.fires); .t as $t
+                | any($asked[]; (.fires | not) and .t < $t and $t - .t <= $for)) | not)
+            | "\($group) must expect no alert, and the alert at a later time, at most \($for / 60)m apart \($as_asked)"
+          elif $kind == "repair" then
+            select(any($asked[] | select(.fires); .t as $t | any($asked[]; (.fires | not) and .t > $t)) | not)
+            | "\($group) must expect the alert, and no alert at a later time \($as_asked)"
+          else
+            select(any($asked[]; .fires) or (any($asked[]; .t > $for) | not))
+            | "\($group) must expect no alert at every time, and ask once later than \($for / 60)m \($as_asked)"
+          end
       end;
 
-  [$tests[] | (.evaluation_interval // "1m" | seconds) as $every | .tests[] | .every = $every] as $groups
+  [$tests[] | (.evaluation_interval // "1m") as $every | .tests[] | .every = $every] as $groups
   | ($file[0].groups // []) as $all
   | [$all[] | .rules[]?] as $rules
   | [$rules, $comments] | transpose as $pairs
@@ -215,11 +241,16 @@ wrong=$(jq -rn --slurpfile file <(echo "$rule_file") --slurpfile tests <(echo "$
       | ($comment | test("(^|\n)# Cannot tell: *[^ \n]")) as $cannot
       | kinds[] as $kind
       | [$groups[] | select(.name == "\($name): \($kind)")] as $found
+      | [$groups[] | select(.name == "\($name): healthy") | .input_series // []] as $healthy
       | (if $kind == "meant" and $cannot then
            select($found != []) | "has a meant test and \"# Cannot tell\": only one of the two"
-         elif $found == [] then "no test group \"\($name): \($kind)\""
+         elif $found == [] then
+           "no test group \"\($name): \($kind)\""
+           + if $kind == "meant" and ($comment | test("(^|\n)# Cannot tell")) then
+               ", and \"# Cannot tell\" needs \": \" and its reason on the same line"
+             else "" end
          elif ($found | length) > 1 then "the test group \"\($name): \($kind)\" is there \($found | length) times"
-         else $found[0] | five($name; $rule.for // "0" | seconds; $kind)
+         else $found[0] | five($rule; $kind; $healthy)
          end)
       | "\($name): \(.)"),
     ([$rules[] | .alert | strings | . as $name | kinds[] | "\($name): \(.)"] as $known
