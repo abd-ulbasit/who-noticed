@@ -323,38 +323,44 @@ first full run of any of the six there is no trial any more.
 
 ### Another run
 
-The rule "No quiet repeats" of the [PRD](../docs/PRD.md#how-we-know-it-is-right) holds. An outage that is not withdrawn
-gets two full runs, and one more for each of these reasons, and for no other. A program finds the reasons. Nobody
-may add one or leave one out.
+The rule "No quiet repeats" of the [PRD](../docs/PRD.md#how-we-know-it-is-right) holds, with the addition of its
+[decision 5](../docs/PRD.md#decisions). An outage that is not withdrawn gets two full runs, and one more for each of these
+reasons, and for no other. A program finds the reasons. Nobody may add one or leave one out.
 
 1. **The machine was overloaded.** That is a run that the recorder refused for reasons of the kind `machine` alone. Or it
    is an accepted recording that is [not scored](#when-a-run-is-not-scored) for an overload, also if its live and replayed
    alerts differ. The second case gives at most two more runs for each outage.
 2. **A third recording is missing,** and no third one was made yet. This is the third one that the PRD asks for when two
-   recordings disagree. After it was made, only reason 1 gives another run. It is asked only when the quiet runs are
+   recordings disagree. After it was made, only reasons 1 and 3 give another run. It is asked only when the quiet runs are
    over: at least 10 [count](#false-alarms) (`new_rules.quiet_runs`), none is still running, and none is started after
    that. Until then no outage with two scored recordings is finished, also if they agree. *Why: a later quiet run can
    still leave an alert out of both recordings. Two that disagreed can then agree, and two that agreed can disagree.*
+3. **A run left no usable recording, and not because of the outage.** That is a run that left nothing, because its job
+   failed or was cancelled. Or it is one that the recorder refused for a reason of the kind `other`. The two together
+   give at most two more runs for each outage. *Why this is no way to choose: our rules are tried on the recording
+   afterwards. A run that left nothing has shown nothing of them, and no reason of the kind `other` is about an alert.*
+   *Why at most two: an outage that breaks the machine of GitHub would be run without end.*
 
-A run that meets both reasons gives one more run, not two.
+A run that meets two reasons gives one more run, not two.
+
+**The page names each run of reason 3,** also one that is not made again: its outage, its address on GitHub, and what was
+wrong. For the kind `other` that is the reason that the recorder gave. If something had to be mended, the page links the
+pull request.
 
 **A full run on `main` is not left out because it was not released.** *Why: else somebody could look at it first.*
 
 **A full run beyond those that an outage gets is extra.** The oldest count first. Within one run of GitHub, the order of
 its list decides. One that was started too early is not extra: it counts as the next one. A third that was due when it
 was started stays the third, also if the replay is mended later. An extra run is in none of **N**, **X**, **M**, **K** and
-**U**, and the page names it. What it shows still counts in **F**, **H** and **O**. It gives no other run, also
-if the machine was overloaded, and it withdraws no outage. *Why: else one more run could take the place of one that was
-lost.*
+**U**, and the page names it. What it shows still counts in **F**, **H** and **O**. It gives no other run, for no
+reason, and it withdraws no outage. *Why: else somebody could go on until a run looks right.*
 
 **No other run is made again.** It still counts as one of the runs of its outage. So an outage can be left with too few
 scored recordings, or without its third. Then it could not be scored. It still gets every run that is due to it, its two
 full runs and what the reasons give: what they show counts in **F**, **H** and **O**. The runs that are not made again:
 
-- **A run that left nothing,** because its job failed or was cancelled. *Why: else somebody could cancel a run to get
-  another one.* The page names each.
-- **A run that was refused for a reason of the kind `other`,** or for one of the kind `outage` after another recording was
-  accepted. For `other` the cause is found. The page names it, and links the pull request if something had to be mended.
+- **A run that was refused for a reason of the kind `outage`** after another recording was accepted. The page names it.
+- **A run of reason 1 or 3 beyond the limit** of that reason.
 - **A run whose live and replayed alerts differ, and that was not overloaded.** The mistake can be in the replay. If it
   is, the replay is mended in a pull request that the page links, and the same recording is replayed again.
 

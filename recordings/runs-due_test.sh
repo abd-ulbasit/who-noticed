@@ -101,8 +101,45 @@ one() {
     "$(tr ' ' '\n' <<<"${ids[$1]}" | sort | tr '\n' ' ')"
   same "$of: state of 19 in due.tsv" "$(awk -F'\t' '$1 == "19" {print $2}' "$folder/due.tsv")" "$state"
 }
-for number in "${!want[@]}"; do one "$number"; done
-echo "tried $cases cases of specs/next-run.yaml"
+# What the script does not follow yet: decision 5 of the PRD, by which a run that left nothing, or was refused
+# for a reason of the kind "other", is made again. Each of these cases has to come out wrong, so each was seen
+# failing, and none can stay here when the script follows. Then the list goes.
+not_yet='Both runs left nothing. Each gives one more.
+Three left nothing. The third gives no other, and the fourth is still to come.
+Four left nothing. There is no fifth.
+The second was cancelled. It is made again.
+It is made again at once. It does not wait for the quiet runs.
+Another one has no accepted recording yet. The run that is made again waits for it like any second one.
+The run was made again, and it is accepted.
+The machine was too slow for the run that was made again. That is a reason of its own.
+The second was lost, and so were the two that were made for it.
+And the machine was too slow for the last of these. That still gives another.
+One was refused for the files, two left nothing. The limit is for both together.
+Two for an overload are used up, and two for runs that left nothing. The limits are apart.
+A fifth run after four that left nothing is refused for the outage. It is extra, so it withdraws nothing.
+Its injection was to be skipped, but it left nothing that says so. On main that is a lost run.
+The second was refused for the files. The cause is found, and the run is made again.
+Too slow, and the clocks were wrong, four times. The kind other decides, and that has a limit.
+The third left nothing. It is made again.
+And that was scored.
+The third was lost, and so were the two that were made for it.
+Two were lost before the two that are scored, and the third is lost too. The limit is used up.
+And the one more left nothing. That gives one more again.
+One lost both of its runs. It gets two more.'
+waiting=0
+for number in "${!want[@]}"; do
+  if grep -qxF -- "${asks[number]}" <<<"$not_yet"; then
+    waiting=$((waiting + 1))
+    before=$failed failed=0
+    one "$number" 2>/dev/null
+    wrong=$failed failed=$before
+    ((wrong)) || same "case $number (${asks[number]})" "right" "still wrong. Take it off the list not_yet"
+  else
+    one "$number"
+  fi
+done
+same "cases on the list not_yet" "$waiting" "$(grep -c . <<<"$not_yet")"
+echo "tried $cases cases of specs/next-run.yaml, $waiting of them not followed yet"
 
 # Cases of this test. The first has a number of its own for each of them.
 own='[
