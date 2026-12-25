@@ -214,8 +214,10 @@ before that, to test them. This was written before the six were picked and befor
 ### False alarms
 
 - **A quiet run counts** if the scorer used it for every accepted recording of the six. All that count are used. More are
-  started until at least 10 count (`new_rules.quiet_runs`), however many that takes: whether one counts is decided by
-  numbers and checks, never by an alert.
+  started until at least 10 count (`new_rules.quiet_runs`): whether one counts is decided by numbers and checks, never
+  by an alert. There is one stop. Once three full quiet runs that were not [overloaded](#another-run) have ended without
+  counting, and still fewer than 10 count, no more are started, and the owner is asked. *Why: a check that cannot be
+  changed any more could fail in every quiet run, and then 10 would never count.*
 - **A false alarm:** an alert turns to firing while nothing is broken. That is
   - in a quiet run that counts, from the healthy bed, before the warm-up, to the end of the window,
   - in a scored recording of the six, from the healthy bed to the injection.
@@ -251,7 +253,8 @@ below but F, H and O.
 | **O** | Alerts of our rules about something else |
 | **W** | How many outages were withdrawn |
 
-There are no numbers yet while a run that is due has not been made. A missing score file is an error, not a zero.
+There are no numbers yet before the quiet runs are over, as [Another run](#another-run) says it, or while a run that is
+due has not been made. A missing score file is an error, not a zero.
 
 ### The sentences
 
