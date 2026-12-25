@@ -37,6 +37,19 @@ func TestActiveAtTheInjection(t *testing.T) {
 	}
 }
 
+// One rule had the alert firing right through the injection, so that one is not
+// listed. Another rule that makes it and then fires is left out by point 4.
+func TestAnotherRuleOfAnAlertThatFiresThrough(t *testing.T) {
+	in := input(t, "silent")
+	add(&in.Run, "through", labels("alertname=A job=scheduler"), "-5m firing")
+	add(&in.Run, "other", labels("alertname=A job=scheduler"), "20m firing")
+	var listed []string
+	for _, a := range score.Score(in).LeftOut {
+		listed = append(listed, fmt.Sprint(a.Rule, ", ", a.Seconds, ": ", a.Why))
+	}
+	equal(t, "left_out", listed, []string{"other, 1200: active since before the injection"})
+}
+
 // "Same alert" means exactly the same labels: one pod that was active at the
 // injection does not keep out another with the same name and job.
 func TestAnotherPodWasActiveAtTheInjection(t *testing.T) {
