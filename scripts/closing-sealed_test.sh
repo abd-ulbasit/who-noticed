@@ -292,8 +292,9 @@ passes "an old run without a list, up to run 10" add_run 10 1 record
 passes "a run of nothing sealed before the opening" add_run 13 1 "$(titled '["02","quiet"]')"
 madeup rules=
 expect "no commit changed rules/" "$order"$'\n'"$ruled"
-# Nothing sealed, and no copy of it, was on main before the list came. The list itself counts from its first
-# time: here its second time is after the rules, and the tag does not hold what stood at the first.
+# No sealed file, and no copy at the path where it is used, was on main before the list came. The list itself
+# counts from its first time: here its second time is after the rules, and the tag does not hold what stood
+# at the first.
 for file in specs/sealed/19.yaml specs/faults/20.yaml internal/spec/testdata/fault19/works.txt; do
   madeup early="$file"
   expect "$file on main before the rules" "$order"

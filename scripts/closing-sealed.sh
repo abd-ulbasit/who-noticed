@@ -69,7 +69,9 @@ checksum_unchanged() {
     (($(git cat-file blob origin/main:specs/sealed.txt | wc -l) == 1))
 }
 
-# Nothing sealed, and no copy of it, came to main before the list did: the list's commit is the opening.
+# The list's commit is the opening: no commit on origin/main before it touched specs/sealed/, or the fault
+# file or test data of one of the six. Only these paths are looked at, so a copy under another name or path
+# is not seen. A search by content would not do: test data of different faults is often the same text.
 list_came_first() {
   local id paths=(specs/sealed)
   for id in ${six//|/ }; do paths+=("specs/faults/$id.yaml" "internal/spec/testdata/fault$id"); done
