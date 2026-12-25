@@ -90,10 +90,20 @@ def files($header; $number):
      ["case.tsv", "run\tfault\tkind\tbranch\tstate\tskipped\trecording\trefused"],
      ($jobs[] | ["case.tsv", ([.run, .fault, .kind, .branch, .state, .skipped, .recording,
         (if .refused == [] then "-" else .refused | join(",") end)] | map(tostring) | join("\t"))]),
+     # "noticed table" reads these files, so each has all that a score file has. Where three of an outage are
+     # scored, or the case says that a third is missing, the first one differs from the others.
      ($accepted[] as $a | ("stack-defaults", "awesome") as $set
-       | ["runs/\($a.recording)/\($set).score.json", ({format: 1, recording: $a.recording,
-           scored: ($a.problems == []), problems: [$a.problems[] | {kind: .}],
-           quiet_used: $used, quiet_refused: $refused} | tojson)]),
+       | [$accepted[] | select(.fault == $a.fault and .problems == [])] as $scored
+       | (($case.third and $a.fault == "19") or ($scored | length) >= 3) as $differ
+       | ["runs/\($a.recording)/\($set).score.json", ({format: 1, recording: $a.recording, fault: $a.fault,
+           set: {name: $set, sha256: "set"}, bed_sha256: "bed", quiet_used: $used,
+           quiet_refused: [$refused[] | .reasons |= map(. + {text: "made up"})], scored: ($a.problems == []),
+           problems: [$a.problems[] | {kind: ., text: "made up"}],
+           verdict: (if $a.problems != [] then "" elif $differ and $a == $scored[0] then "named it"
+             else "silent" end),
+           earned_by: null, verdict_if_pending_counted: "", unjudged_match: null, target_changed: false,
+           any_critical_seconds: null, compared: 0, pending_differences: 0, new: [], left_out: [],
+           cannot_be_judged: [], notes: []} | tojson)]),
      ["table.tsv", $header],
      ($accepted[] as $a | ("stack-defaults", "awesome") as $set
        | ["table.tsv", ($header / "\t" | map(if . == "fault" then $a.fault elif . == "rule set" then $set

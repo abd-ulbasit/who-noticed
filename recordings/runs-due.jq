@@ -2,7 +2,11 @@
 # They are apart from the script so that each can be read by itself. The cases of specs/next-run.yaml
 # try them. If they were wrong, a run would be asked for that is not due, or one that is due would not be.
 #
-# Given: $seen (seen.tsv), $table (table.tsv), $ids (the six), $quiet_runs, and as inputs the score files.
+# Given: $seen (seen.tsv), $table (table.tsv), $two (the table of the first two scored recordings of each outage
+# alone), $ids (the six), $quiet_runs, and as inputs the score files.
+
+# "a, b and c"
+def listed: if length > 1 then "\(.[:-1] | join(", ")) and \(.[-1])" else .[0] end;
 
 # The lines of seen.tsv, oldest run first.
 def lines_of_seen:
@@ -66,7 +70,7 @@ def orders: if length < 2 then . else range(length) as $i | [.[$i]] + (del(.[$i]
 
 # The count of one outage. seen.tsv does not have the order of the list of one run of GitHub, and that
 # order can decide which job of an outage is extra. So every order is tried. If they do not give the same,
-# the script stops and names the run.
+# the script stops. It does not say whose order it is, so it names each run that has several jobs.
 def count_of($id):
   counted as $count
   | [group_by(.run)[] | select(length > 1)] as $shared
@@ -75,8 +79,8 @@ def count_of($id):
       | ([$count.extra[] | select(. == $run)] | length) as $extra
       | select($differs or ($extra > 0 and $extra < length))] as $unclear
   | if $unclear == [] then $count
-    else error("run \($unclear[0][0].run) has \($unclear[0] | length) jobs of outage \($id), and the order "
-      + "of its list decides which one is extra") end;
+    else error("\($unclear | map("run \(.[0].run) has \(length) jobs") | listed) of outage \($id), and the "
+      + "order of a list decides which one is extra") end;
 
 # What the trials of an outage, or the quiet trials, say about it: "fine", "withdrawn", "wait" or "again".
 # One that left nothing, or has reasons but none of the kind outage, says nothing and is made again. There
@@ -101,13 +105,18 @@ def outage($id; $runs; $trials; $quiet_trials; $scores):
       + [range($full | length) as $i | $full[$i]
         | select(.word == "outage" and (.run | IN($count.extra[]) | not) and (any($full[:$i][]; accepted) | not))]
       | first) as $withdrawn
+  # With nothing accepted before, a run of GitHub with an accepted job and one refused for the outage
+  # withdraws it or not by the order of its list, which seen.tsv does not have.
+  | ([$full[] | select(accepted) | .run] | min) as $kept
+  | if any($full[]; .word == "outage" and .run == $kept and (.run | IN($count.extra[]) | not))
+      and ($withdrawn == null or $withdrawn.run == $kept)
+    then error("run \($kept) has an accepted job of outage \($id) and one refused for the outage, and the order "
+      + "of its list decides whether the outage is withdrawn") else . end
   | {id: $id, full: $full, count: $count, trial: $trial, quiet: $quiet, withdrawn: $withdrawn,
      accepted: any($full[]; accepted), running: any($full[]; .word == "running"),
-     # A withdrawn outage gets no run, so each later one is extra. An outage with an accepted recording is
-     # never withdrawn. So an accepted one of the same run of GitHub or before is not decided here either:
-     # it counts as extra, and a person has to look.
+     # A withdrawn outage gets no run, so each later one is extra, accepted or not.
      extra: ($count.extra
-       + [select($withdrawn != null) | $full[] | select(accepted or .run > $withdrawn.run) | .run] | unique)};
+       + [select($withdrawn != null) | $full[] | select(.run > $withdrawn.run) | .run] | unique)};
 
 # What a full quiet run counts as. The scorer decides whether one that the recorder accepted counts: it has
 # to be used for every accepted recording of the six. "overloaded" is not one of the three of the stop.
@@ -137,8 +146,8 @@ def quiet_answer($left; $runs; $scores):
       else answer("\($quiet_runs - $counts)"; "\($counts) of \($quiet_runs) quiet runs count") end
   end;
 
-# Whether the table says that a third recording of an outage is missing, for either set.
-def third_missing($id):
+# Whether a table says that a third recording of an outage is missing, for either set.
+def third_missing($table; $id):
   ($table | rtrimstr("\n") / "\n" | map(. / "\t")) as $rows
   | ($rows[0] | index("fault")) as $fault
   | ($rows[0] | index("third missing")) as $third
@@ -147,13 +156,12 @@ def third_missing($id):
   | if . != [] and all(IN("yes", "no")) then any(. == "yes")
     else error("table.tsv does not say yes or no for outage \($id). Run make table again") end;
 
-# A third is asked only after the quiet runs, and only if one is missing. Whether a third that somebody made
-# was due cannot be told in two cases. With fewer than three scored, the table says that none is missing:
-# the first two agree, unless the replay was mended since. With three scored the table cannot say it, so it
-# is in doubt if it was started before the last quiet run. Only asked when the quiet runs are over.
-def in_doubt($last_quiet):
-  .count.third != null
-  and (if .count.scored < 3 then third_missing(.id) | not else .count.third <= $last_quiet end);
+# A third is asked only after the quiet runs, and only if one is missing. One that somebody made was due only
+# if the first two scored recordings disagree. $two has those two alone, as table.tsv compares all three at
+# once. If they disagree, it is the third, also if it was started too early. If not, it is in doubt, whenever
+# it was started. A replay that was mended since can change the answer, and this does not see that. Only
+# asked when the quiet runs are over.
+def in_doubt: .count.third != null and (third_missing($two; .id) | not);
 
 # What comes next for one outage that is not the quiet runs. $others are the rest that are left.
 # $began: one of the six had a full run, so there is no trial any more. $over: the quiet runs are over.
@@ -182,13 +190,10 @@ def answer($others; $began; $over):
       last(.full[] | select(.word | IN("machine", "overloaded"))).run // null) end
   elif ($over | not) and .count.scored >= 2 then say("wait"; "the quiet runs are not over"; null)
   # The third is asked only now, and only once.
-  elif $over and .count.scored >= 2 and .count.third == null and .accepted and third_missing(.id)
+  elif $over and .count.scored >= 2 and .count.third == null and .accepted and third_missing($table; .id)
   then say("run"; "a third recording is missing"; null)
   else say("done"; "no run of it can become due"; null)
   end;
-
-# "a, b and c"
-def listed: if length > 1 then "\(.[:-1] | join(", ")) and \(.[-1])" else .[0] end;
 
 ($ids / " ") as $six
 | scores as $scores
@@ -204,9 +209,8 @@ def listed: if length > 1 then "\(.[:-1] | join(", ")) and \(.[-1])" else .[0] e
 | ($lines | map(select(.kind == "full" and .fault == "quiet"))) as $quiet_lines
 | quiet_answer($left; $quiet_lines; $scores) as $quiet
 | ($quiet.next == "over") as $over
-| ([$quiet_lines[].run] | max) as $last_quiet
 | [$outages[] | .id as $id
-    | . + {doubt: ($over and (.withdrawn | not) and in_doubt($last_quiet))}
+    | . + {doubt: ($over and (.withdrawn | not) and in_doubt)}
     | . + answer($left | map(select(.id != $id)); $began; $over)] as $answers
 | [$answers[] | select(.doubt)
     | "run \(.count.third) of outage \(.id) is a third one that may not have been due: a person has to look"]

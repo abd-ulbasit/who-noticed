@@ -2,7 +2,7 @@
 # Try recordings/runs-due.sh on made-up folders. The cases of specs/next-run.yaml decide what comes next:
 # each becomes a milestone of its own, with a seen.tsv, score files and a table.tsv. Cases of its own,
 # below, hold what that file cannot: mistakes in the files, and what is written and said.
-# jq and yq are the pinned ones. No network once they are here, no build and no recording.
+# jq and yq are the pinned ones. noticed is built once, as the script compares recordings with it. No recording.
 # shellcheck disable=SC2016 # in single quotes, $ is read by jq, not by the shell
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -25,6 +25,13 @@ chmod +x "$repo/scripts/get-tools.sh"
 printf '#!/usr/bin/env bash\ncp ".runs/milestone-$1/case.tsv" ".runs/milestone-$1/seen.tsv"\n' \
   >"$repo/recordings/runs-seen.sh"
 chmod +x "$repo/recordings/runs-seen.sh"
+# "noticed table" is the real one. The stand-in for go runs what was built here, and takes no other command.
+(cd "$root" && go build -o "$tmp/noticed" ./cmd/noticed)
+mkdir "$tmp/bin"
+printf '#!/usr/bin/env bash\n[[ "$1 $2 $3 $4 $5" == "run ./cmd/noticed table -tsv -runs" ]] || exit 1\nshift 2\nexec "%s" "$@"\n' \
+  "$tmp/noticed" >"$tmp/bin/go"
+chmod +x "$tmp/bin/go"
+PATH=$tmp/bin:$PATH
 
 builder=$(cat "$root/recordings/runs-due_test.jq")
 header=$(head -n 1 "$root/internal/table/testdata/table.tsv")
@@ -173,14 +180,20 @@ done
 
 # Files that do not fit.
 fresh
-score 19-r4 '.problems = [{kind: "overload"}]' awesome
+score 19-r4 '.problems = [{kind: "overload", text: "x"}]' awesome
 refused "the two sets say different things" "the two score files of 19-r4 do not say the same"
+# The first two scored recordings of an outage are read by noticed, too, and it refuses first. The others
+# are read by the script alone, so each mistake is tried on a recording that is not scored as well.
 fresh
 score 19-r4 '.recording = "19-r5"' awesome
-refused "a score file of another recording" "awesome.score.json is not a score file"
+refused "a score file of another recording" 'the file is the score of recording "19-r5"'
+score 19-r4 '.scored = false' stack-defaults
+refused "of another recording, not scored" "awesome.score.json is not a score file"
 fresh
 : >"$x/runs/19-r4/awesome.score.json"
-refused "an empty score file" "the two score files of 19-r4"
+refused "an empty score file" "awesome.score.json: read score"
+score 19-r4 '.scored = false' stack-defaults
+refused "an empty one, not scored" "the two score files of 19-r4"
 rm "$x/runs/19-r4/awesome.score.json"
 refused "a score file is missing" "awesome.score.json. Run make table MILESTONE=x first"
 fresh
@@ -216,7 +229,8 @@ refused "a quiet run in neither list" "the quiet run quiet-r7 is in neither list
 
 # Quiet runs.
 fresh
-score 20-r6 '.quiet_used -= ["quiet-r7"] | .quiet_refused = [{id: "quiet-r7", reasons: [{kind: "check"}]}]'
+score 20-r6 '.quiet_used -= ["quiet-r7"]
+  | .quiet_refused = [{id: "quiet-r7", reasons: [{kind: "check", text: "x"}]}]'
 says "the scorer refused a quiet run for one outage alone" \
   "start now: a full run of 20, 1 quiet run"$'\n'"no due.tsv: the quiet runs are not over" "wait -" no
 due 902 19 20
@@ -238,12 +252,13 @@ rm -r "$repo/specs/faults"
 # Before the quiet runs, no recording is scored, as fewer than three quiet runs fit.
 fresh
 for recording in 19-r4 19-r5 20-r6; do
-  score "$recording" '.scored = false | .problems = [{kind: "quiet_count"}] | .quiet_used = []'
+  score "$recording" '.scored = false | .verdict = "" | .problems = [{kind: "quiet_count", text: "x"}]
+    | .quiet_used = []'
 done
 runs "1 19 kept 19-r4 -" "2 19 kept 19-r5 -" "3 20 kept 20-r6 -"
 both="start now: a full run of 20, 10 quiet runs"$'\n'"no due.tsv: the quiet runs are not over"
 says "no quiet run yet" "$both" "wait -" no
-score 20-r6 '.problems += [{kind: "overload"}]'
+score 20-r6 '.problems += [{kind: "overload", text: "x"}]'
 says "and one was overloaded" "$both" "wait -" no
 
 # Runs, in the order of their numbers, not of their text.
@@ -284,6 +299,10 @@ trials() {
     printf '%s\t%s\ttrial\tmain\tkept\tno\t%s-r%s\t%s\n' "$run" "$fault" "$fault" "$run" "$reason" >>"$x/case.tsv"
   done
 }
+trials "1 19 -" "2 20 -" "3 quiet -"
+seen 's/^\(2.*\)kept\(.*\)20-r2/\1running\2-/'
+says "the trial of another outage is running" \
+  "start now: nothing"$'\n'"no due.tsv: the quiet runs are not over" "wait -" no
 trials "1 19 -" "2 20 -" "3 quiet outage:07"
 says "the quiet trial fails for one of the 18" \
   "start now: a full run of 19 and 20"$'\n'"no due.tsv: the quiet runs are not over" "run -" no
@@ -329,7 +348,29 @@ third 6 kept -
 doubt "a third that was started before the quiet runs, and is scored" 6
 fresh
 third 17 kept -
-says "a third that was started after them" "start now: a full run of 20" "done -"
+doubt "a third that was started after them, and the first two agree" 17
+fresh
+third 17 kept -
+score 19-r17 '.verdict = "named it"'
+doubt "the first two agree, and the third differs from both" 17
+# disagree [set]: the first recording of 19 differs from the second.
+disagree() { score 19-r4 '.verdict = "named it"' "$@"; }
+# Run 11 is between two quiet runs that count.
+for run in 6 11 17; do
+  fresh
+  third "$run" kept -
+  disagree
+  says "the first two disagree: run $run is the third" "start now: a full run of 20" "done -"
+done
+fresh
+third 11 kept -
+doubt "a third between two quiet runs, and the first two agree" 11
+for set in stack-defaults awesome; do
+  fresh
+  third 17 kept -
+  disagree "$set"
+  says "the first two disagree for $set alone" "start now: a full run of 20" "done -"
+done
 for made in "kept machine" "kept other" "lost -"; do
   for run in 6 17; do
     fresh
@@ -340,6 +381,7 @@ for made in "kept machine" "kept other" "lost -"; do
 done
 fresh
 third 6 kept machine
+disagree
 sed -i.old 's/no$/yes/' "$x/table.tsv"
 says "a third that was started too early counts as the third" "start now: a full run of 19 and 20" "run -"
 # Until the quiet runs are over, it is not known whether a third is due, so this one gives no other run.
@@ -349,6 +391,20 @@ for recording in 19-r4 19-r5 20-r6; do
 done
 runs "1 19 kept 19-r4 -" "2 19 kept 19-r5 -" "3 20 kept 20-r6 -" "4 19 kept 19-r7 machine"
 says "a third on a slow machine, before any quiet run" "$both" "wait -" no
+
+# Live and replayed alerts that differ are not scored, so such a recording is none of the two that a third needs.
+differs() { score "$1" '.scored = false | .verdict = "" | .problems = [{kind: "agreement", text: "x"}]'; }
+fresh
+differs 19-r5
+third 17 kept -
+says "the second differs live, so one more is extra" "start now: a full run of 20
+run 17 of outage 19 is extra: a person has to look
+no due.tsv: a run is extra" "done 17" no
+fresh
+runs "1 19 kept 19-r4 -" "2 19 kept 19-r5 -"
+differs 19-r5
+says "the second differs live, and the quiet runs are not over" \
+  "start now: a full run of 20"$'\n'"no due.tsv: the quiet runs are not over" "done -" no
 
 # A withdrawn outage holds nothing up, and its fault file is taken out all the same.
 fresh
@@ -399,6 +455,68 @@ other "only extra runs of 20 are running" run "start now: a full run of 19
 run 4 of outage 20 is extra: a person has to look
 run 5 of outage 20 is extra: a person has to look" \
   "2 20 lost - -" "3 20 lost - -" "4 20 running - -" "5 20 running - -"
+
+# With nothing accepted, no quiet run can count.
+fresh
+runs "1 19 lost - -" "2 19 lost - -" "3 20 lost - -" "4 20 lost - -"
+says "no recording of the six is accepted" "start now: nothing
+ask the owner: no recording of the six is accepted, so no quiet run can count
+no due.tsv: the quiet runs are not over" "done -" no
+# quiet_copy: a copy of the second of the first cases: 9 quiet runs count, 2 failed. Run 99 is one more.
+quiet_copy() {
+  rm -rf "$repo/.runs/milestone-x"
+  cp -R "$repo/.runs/milestone-901" "$repo/.runs/milestone-x"
+  x=$repo/.runs/milestone-x
+}
+# quiet_run <refused> <recording>
+quiet_run() { printf '99\tquiet\tfull\tmain\tkept\tno\t%s\t%s\n' "$2" "$1" >>"$x/case.tsv"; }
+quiet_copy
+quiet_run machine,other quiet-r99
+due x 19 20
+same "a quiet run refused for more than a slow machine is one of the three" "$(line quiet)" "ask -"
+quiet_copy
+quiet_run - quiet-r99
+for folder in "$x"/runs/*; do
+  score "${folder##*/}" '.quiet_refused += [{id: "quiet-r99",
+    reasons: [{kind: "check", text: "x"}, {kind: "overload", text: "x"}]}]'
+done
+due x 19 20
+same "a quiet run that the scorer refused for an overload and more is not one of the three" "$(line quiet)" "1 -"
+
+# An extra run that was accepted is scored like any other, so its outage keeps its check.
+fresh
+mkdir -p "$repo/specs/faults"
+touch "$repo/specs/faults/19.yaml" "$repo/specs/faults/20.yaml"
+runs "1 19 lost - -" "2 19 lost - -" "3 19 kept 19-r4 -" "4 20 kept 20-r6 -"
+says "the accepted recording of 19 is extra" "start now: a full run of 20, 10 quiet runs
+run 3 of outage 19 is extra: a person has to look
+no due.tsv: the quiet runs are not over" "done 3" no
+rm -r "$repo/specs/faults"
+
+# One run of GitHub, an accepted job of 19 and one refused for the outage: its list decides, in either order.
+order="run 4 has an accepted job of outage 19 and one refused for the outage"
+fresh
+runs "4 19 kept 19-r4 -" "4 19 kept 19-r9 outage"
+refused "accepted, then refused for the outage, in one run" "$order"
+runs "4 19 kept 19-r9 outage" "4 19 kept 19-r4 -"
+refused "refused for the outage, then accepted, in one run" "$order"
+# Not when its trial withdrew it already, and not when the whole run is extra.
+fresh
+seen 's/^1	19	trial\(.*\)	-$/1	19	trial\1	outage/'
+seen 's/^5	19	\(.*\)	19-r5	-$/4	19	\1	19-r5	outage/'
+says "both jobs in one run of a withdrawn outage" "start now: a full run of 20
+run 4 of outage 19 is extra: a person has to look
+no due.tsv: a run is extra" "withdrawn 4" no
+fresh
+runs "1 19 lost - -" "2 19 lost - -" "3 19 kept 19-r4 -" "3 19 kept 19-r9 outage"
+says "both jobs in one extra run" "start now: a full run of 20
+run 3 of outage 19 is extra: a person has to look
+no due.tsv: the quiet runs are not over" "done 3" no
+
+# Each run with several jobs is named, as the order of any of them may decide.
+fresh
+runs "4 19 lost - -" "4 19 kept 19-r8 machine" "5 19 lost - -" "5 19 kept 19-r9 machine"
+refused "two runs with two jobs each" "run 4 has 2 jobs and run 5 has 2 jobs of outage 19"
 
 ((failed == 0)) || exit 1
 echo "PASS: recordings/runs-due.sh decides what comes next as specs/next-run.yaml says"

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Which run of the six comes next? It asks recordings/runs-seen.sh what GitHub and the recorder say, reads
-# what "make table MILESTONE=N" left, and hands both to runs-due.jq, which has the rules: "Withdrawn",
-# "Another run" and the stop for quiet runs under "False alarms" in specs/README.md. If it were wrong, an
-# outage would be withdrawn or kept, or run once more or once less.
+# what "make table MILESTONE=N" left, has "noticed table" compare the first two scored recordings of each
+# outage, and hands all of it to runs-due.jq, which has the rules: "Withdrawn", "Another run" and the stop
+# for quiet runs under "False alarms" in specs/README.md. If it were wrong, an outage would be withdrawn or
+# kept, or run once more or once less.
 #
 #   recordings/runs-due.sh 4 19 20 21 22 23 24      the milestone, and the ids of all that were sealed
 #
@@ -51,7 +52,26 @@ done
 [[ -z $recorded || -f $table ]] || fail "no $table. Run make table MILESTONE=$milestone first"
 [[ -n $recorded ]] || table=/dev/null
 
-answer=$("$jq" -n --rawfile seen "$seen" --rawfile table "$table" --arg ids "$*" \
+# Whether the first two scored recordings of an outage disagree makes a third one due, or not. The code
+# that makes table.tsv says it here too, of a folder with those two alone, so it is defined in one place.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/runs"
+two=/dev/null
+for id in "$@"; do
+  taken=0
+  while read -r _ recording; do
+    if ((taken < 2)) && "$jq" -e .scored "$out/runs/$recording/stack-defaults.score.json" >/dev/null; then
+      cp -R "$out/runs/$recording" "$tmp/runs/"
+      taken=$((taken + 1)) two=$tmp/two.tsv
+    fi
+  done < <(awk -F'\t' -v id="$id" '
+    $2 == id && $3 == "full" && $4 == "main" && $5 == "kept" && $8 == "-" {print $1, $7}' "$seen" | sort -n)
+done
+[[ $two == /dev/null ]] || go run ./cmd/noticed table -tsv -runs "$tmp/runs" >"$two" ||
+  fail "could not compare the first two recordings of each outage, see above"
+
+answer=$("$jq" -n --rawfile seen "$seen" --rawfile table "$table" --rawfile two "$two" --arg ids "$*" \
   --argjson quiet_runs "$quiet_runs" -f recordings/runs-due.jq "${files[@]}") ||
   fail "could not work out what comes next, see above"
 "$jq" -r .next <<<"$answer" >"$out/next.tsv"
