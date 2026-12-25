@@ -10,8 +10,8 @@
 # One line for each point, OK or FAIL, with its file. Never a fault, a verdict, an alert or an answer, so
 # that the output can be passed on. There is no stop rule here.
 # Exit status: 0 every point holds, 1 a point fails, 2 wrong arguments.
-# The points on the releases, the recordings and the page are in closing.sh. The comparison of the runs
-# on GitHub with runs.tsv is in closing-runs.sh.
+# The points on the releases, the recordings, the stranger's table and the page are in closing.sh. The
+# comparison of the runs on GitHub with runs.tsv is in closing-runs.sh.
 # shellcheck disable=SC2016 # in single quotes, $ is read by awk or jq, not by the shell
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -170,16 +170,7 @@ point "no run of a fault in the index is older than its first run" "$first" none
 
 # Nothing was left out: every run of the recording workflow since milestone 3 began is in runs.tsv.
 # Milestone 3 began after the newest run whose recordings are on the test bed of an earlier milestone.
-first_run_of_3() {
-  awk -F'\t' '
-    NR == FNR {if ($1 == 1 || $1 == 2) earlier[$2] = 1; next}
-    $8 in earlier && match($7, /\/recordings-[0-9]+\//) {
-      number = substr($7, RSTART + 12, RLENGTH - 13) + 0
-      if (number > last) last = number
-    }
-    END {if (!last) exit 1; print last + 1}' "$beds" "$index"
-}
-begin=$(first_run_of_3) || begin=
+begin=$(first_run_after 1 2) || begin=
 point "the first run of milestone 3 can be worked out from the index" "$index" test -n "$begin"
 github=$(recording_runs) && given=yes || given=
 point "GitHub gave every run of the recording workflow" .github/workflows/record.yml test -n "$given"
@@ -193,17 +184,7 @@ if [[ -n $begin && -n $given ]]; then
   point "every full run that was asked to publish is released" "$log" asked_are_released "$begin"
 fi
 
-# The same file twice, also through a link, would compare our table with itself.
-same_table() { [[ ! $theirs -ef $ours ]] && cmp -s "$theirs" "$ours"; }
-# "yours" is the rule set of "make score", so that this is not another table.
-row_for_each() {
-  local fault
-  for fault in $all_faults; do grep -q "^| $fault | yours |" "$ours" 2>/dev/null || return 1; done
-}
-if [[ -n $theirs ]]; then
-  point "the stranger's table is ours, byte for byte, and another file" "$theirs" same_table
-  point "the table of make score has a row for each fault" "$ours" row_for_each
-fi
+[[ -z $theirs ]] || stranger_points "$theirs" "$ours" "$all_faults"
 
 every_row() {
   local fault set

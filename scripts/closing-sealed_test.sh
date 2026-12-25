@@ -142,6 +142,8 @@ source scripts/closing.sh
 source scripts/closing-runs.sh
 source scripts/closing-sealed.sh
 sealed_points "$1"
+# What closing-opened.sh reads after it.
+echo "left: opening ${opening_at-}, runs ${github:+filled}"
 ((failed == 0))
 END
 chmod +x "$made/repo/scripts/caller.sh"
@@ -205,6 +207,7 @@ faults="FAIL: the fault files of the six are the sealed ones, and there is no ot
 
 passes "the history that passes" true
 [[ $(grep -c '^OK: ' <<<"$out") == 8 ]] || report "eight points"
+says "left: opening $(day 8), runs filled"
 # Four commits and two pages of runs, each asked once.
 [[ $(wc -l <../api/asked) -eq 6 && -z $(sort ../api/asked | uniq -d) ]] || report "asked: $(cat ../api/asked)"
 plant "a shallow clone" "$whole" eval 'git rev-parse HEAD >.git/shallow'
@@ -289,6 +292,10 @@ no_time() { add_run 13 15 "$(titled '["quiet"]')" && sed 's/2030-01-15T00:00:00Z
   mv ../api/new ../api/runs-1.json; }
 plant "a run without a time" "$order" no_time
 passes "an old run without a list, up to run 10" add_run 10 1 record
+bare_11() { "$jq" -c '(.workflow_runs[] | select(.run_number == 11)).display_title = "record"' ../api/runs-1.json \
+  >../api/new && mv ../api/new ../api/runs-1.json; }
+plant "a run without a list, from run 11 on" "$order" bare_11
+says "run 11 of record.yml has a title or a time that cannot be read"
 passes "a run of nothing sealed before the opening" add_run 13 1 "$(titled '["02","quiet"]')"
 madeup rules=
 expect "no commit changed rules/" "$order"$'\n'"$ruled"

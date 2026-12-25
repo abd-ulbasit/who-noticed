@@ -367,6 +367,37 @@ start all the same: such a trial withdraws no outage. Any other trial decides no
 The cases in [next-run.yaml](next-run.yaml) are written by hand from this section and from [Withdrawn](#withdrawn): what
 was made until now, and which run comes next.
 
+### Runs that nobody may start
+
+The two sections above say what a run means for its outage, whoever started it and however. After one of these runs the
+milestone cannot be closed, whatever is written about it later:
+
+- a full run that names one of the six with its release switched off, or from a branch other than `main`;
+- a full quiet run on `main` with its release switched off that keeps a recording, once a run has named one of the six;
+- a run that names one of the six before the list of the six is opened;
+- a full run of one of the six before any of the six had a trial;
+- a run that names one of the six twice, or a run of one of the six whose report says that the injection was skipped;
+- a trial of one of the six, or a quiet one, once the first full run of any of the six was started;
+- a quiet run on `main` after the list of the six was opened and before the first run that names one of them. So the quiet
+  trial is in the same run as the first trials of the six, or in a later one;
+- a run after run 10 whose title does not give its list as in `["quiet","19"]`: in double quotes, each name `quiet` or
+  two digits. Runs 1 to 10 of `record.yml` are from before the titles said what was run.
+
+*Why: from outside, a mistake looks like a run that was tried in private, or made again until it looked right. The closing
+script of the milestone reads GitHub's list of the runs and of their jobs. Those show each of these but a skipped
+injection, which the recorder's report shows.*
+
+The closing script, as it is now, does not pass in these cases either:
+
+- A run of one of the six is [extra](#another-run). A person has to look, and the script has to learn the case in a pull
+  request of its own.
+- A third recording was due and made, and a mend of the replay then makes the first two agree. The script sees the
+  recordings only as they are replayed now, so it asks for a person in the same way.
+- None of the six has an accepted full recording, and no more full runs of them are to come. Then no quiet run can count,
+  and the owner is asked.
+- A full run since milestone 3 was to be released and kept no recording, and either it names an outage that is not of the
+  six, or it came before the first run that names one of the six. The script does not excuse its missing release.
+
 ## Do we agree with BlindSpot?
 
 For faults 7 and 17 only. [BlindSpot](https://github.com/aymen-nasri/blindspot) broke both and publishes a file
