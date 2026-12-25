@@ -9,8 +9,8 @@
 # shellcheck disable=SC2154 # $github, $jq and $index are set by the script that sources this
 log=recordings/runs.tsv
 
-# Every run of the recording workflow, on every branch, as "number, attempts, status, title", with tabs.
-# From the public API, with no token, page after page until an empty one.
+# Every run of the recording workflow, on every branch, as "number, attempts, status, title, created_at",
+# with tabs. From the public API, with no token, page after page until an empty one.
 recording_runs() {
   local number=1 answer count found=0
   local api='https://api.github.com/repos/abd-ulbasit/who-noticed/actions/workflows/record.yml/runs?per_page=100&page='
@@ -21,7 +21,7 @@ recording_runs() {
       <<<"$answer" 2>/dev/null) || count=
     [[ -n $count ]] || { echo "page $number of the runs is not a list" >&2; return 1; }
     [[ $count != 0 ]] || break
-    "$jq" -r '.workflow_runs[] | [.run_number, .run_attempt, .status, .display_title] | @tsv' <<<"$answer" ||
+    "$jq" -r '.workflow_runs[] | [.run_number, .run_attempt, .status, .display_title, .created_at] | @tsv' <<<"$answer" ||
       return 1
     number=$((number + 1))
     found=1

@@ -47,10 +47,11 @@ recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/new-rules-seam_test.sh
 	recordings/test.sh
 
-closing: ## Try the scripts that close milestones 1, 2 and 3 on made-up runs
+closing: ## Try the scripts that close the milestones on made-up runs
 	scripts/close-milestone-1_test.sh
 	scripts/close-milestone-2_test.sh
 	scripts/close-milestone-3_test.sh
+	scripts/closing-sealed_test.sh
 
 fmt: ## Fail if gofmt would change a Go file
 	@found=$$(gofmt -l $$(git ls-files --cached --others --exclude-standard "*.go")) || exit 1; \
