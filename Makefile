@@ -39,6 +39,7 @@ recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/refusals_test.sh
 	recordings/missed_test.sh
 	recordings/alarms_test.sh
+	recordings/runs-due_test.sh
 	recordings/test.sh
 
 closing: ## Try the scripts that close milestones 1, 2 and 3 on made-up runs
