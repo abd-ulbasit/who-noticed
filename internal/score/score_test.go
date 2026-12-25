@@ -175,6 +175,12 @@ func TestSameMomentIsDecidedByNameAndThenByLabels(t *testing.T) {
 		// "addr" sorts before "alertname": by labels alone, B would come first.
 		{"alertname=A", "alertname=B addr=a"},
 		{"alertname=A pod=a", "alertname=A pod=b"},
+		// The names are compared before the values,
+		{"alertname=A job=z", "alertname=A pod=a"},
+		// pair by pair, however many there are.
+		{"alertname=A job=a pod=a", "alertname=A job=b"},
+		// Only if all pairs are the same do fewer go first.
+		{"alertname=A job=a", "alertname=A job=a pod=a"},
 	} {
 		in := input(t, "silent")
 		add(&in.Run, "r1", labels(pair[1]), "6m firing")
@@ -293,10 +299,15 @@ func TestRulesThatCannotBeJudged(t *testing.T) {
 	// It fired before the injection: still anywhere in the recording.
 	add(&in.Run, "a", labels("alertname=Fired"), "-5m firing", "-4m inactive")
 	in.Run.Replay.Rules[2].CannotBeJudged = missing
+	// It fired too, but looks back: the missing metric does not get it judged.
+	both := []result.Reason{missing[0], {Kind: "look_back", Text: "looks back 24h5m"}}
+	add(&in.Run, "d", labels("alertname=Both"), "-5m firing")
+	in.Run.Replay.Rules[3].CannotBeJudged = both
 	got := score.Score(in)
 	equal(t, "cannot_be_judged", got.CannotBeJudged, []result.Unjudged{
 		{Rule: "b", Alert: "NeverFired", Why: missing},
 		{Rule: "c", Alert: "Daily", Fired: true, Why: []result.Reason{{Kind: "look_back", Text: "looks back 24h5m"}}},
+		{Rule: "d", Alert: "Both", Fired: true, Why: both},
 	})
 	equal(t, "notes", got.Notes, []string{"rule a (Fired) needs a missing metric but fired, so it is judged"})
 	equal(t, "quiet_used", slices.IsSorted(got.QuietUsed), true)

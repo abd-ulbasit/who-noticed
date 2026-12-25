@@ -138,7 +138,8 @@ new=$'.runs/02-a/one-set.score.json\n.runs/02-a/other-set.score.json'
 table
 same "first run: status" "$status" 0
 same "first run: calls" "$calls" "$rulesets"$'\nrecordings/get.sh 02-a\nrecordings/get.sh quiet-1'"$work"
-same "first run: output, without what noticed says" "$out" "$said"
+same "first run: output, without what noticed says" "$out" \
+  $'deleted the table of an earlier run: .runs/table.md\n'"$said"
 same "first run: the table has no old score" "$(cat "$repo/.runs/table.md")" "$new"
 same "the committer's time of each line, in UTC" "$(cat "$repo/.runs/written.tsv")" "$(times "$second_commit")"
 
@@ -266,12 +267,14 @@ for words in "noticed table" "-tsv"; do
     { printf 'FAIL: the call with %s fails: status %s, output:\n%s\n' "$words" "$status" "$out" >&2; failed=1; }
 done
 
-# refused <case> <milestone> <words of the error>: before anything is called, and no table is left.
+# refused <case> <milestone> <words of the error>: before anything is called, and no table is left, which
+# is said with the folder of the milestone.
 refused() {
   mkdir -p "$repo/.runs/milestone-$2"
   echo old >"$repo/.runs/milestone-$2/table.md"
   table "$2"
-  [[ $status == 1 && $out == *"FAIL: $3"* && -z $calls && ! -e $repo/.runs/milestone-$2/table.md ]] ||
+  local deleted="deleted the table of an earlier run: .runs/milestone-$2/table.md"
+  [[ $status == 1 && $out == "$deleted"$'\n'*"FAIL: $3"* && -z $calls && ! -e $repo/.runs/milestone-$2/table.md ]] ||
     { printf 'FAIL: %s: status %s, output:\n%s\ncalls:\n%s\n' "$1" "$status" "$out" "$calls" >&2; failed=1; }
 }
 refused "an unknown milestone" 7 "recordings/milestones.tsv has no milestone 7"

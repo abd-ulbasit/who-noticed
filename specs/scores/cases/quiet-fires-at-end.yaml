@@ -1,0 +1,22 @@
+format: 1
+asks: In a quiet run the alert fired exactly at the end of the window. Is ours left out?
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 2m pending, 12m firing
+quiet1:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: 74m pending, 75m firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {SchedulerGone: fired in quiet run quiet1}
+  cannot_be_judged: []
+  quiet_refused: {}
