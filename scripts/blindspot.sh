@@ -74,14 +74,16 @@ fi
 # 8 tries again wait about four minutes (1+2+4+...+128 s). A server that does not answer at all would hold each
 # try for 5 minutes without the timeout.
 curl -fsSL --retry 8 --connect-timeout 20 -o "$archive" \
-  "https://codeload.github.com/aymen-nasri/blindspot/tar.gz/$commit"
+  "https://codeload.github.com/aymen-nasri/blindspot/tar.gz/$commit" ||
+  fail "cannot get the archive of commit $commit from codeload.github.com"
 # Only the files of the list are taken out. One that is not in the archive stops this.
 paths=()
 while IFS=$'\t' read -r _ _ path sha; do
   paths+=("blindspot-$commit/$path")
   echo "$sha  $path" >>"$dir/sha256sums"
 done <<<"$rows"
-tar -xzf "$archive" -C "$dir" --strip-components 1 "${paths[@]}"
+tar -xzf "$archive" -C "$dir" --strip-components 1 "${paths[@]}" ||
+  fail "cannot take the listed files out of the archive of commit $commit"
 (cd "$dir" && shasum -a 256 -c sha256sums) || fail "a file at commit $commit has another sha256"
 [[ -n $keep ]] || exit 0
 # Replay reads only *.yaml, and refuses a folder that has a .yml file. So the copy has a folder of its own.
