@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Try scripts/close-milestone-4.sh on a made-up repository: one story that passes, then plants for each
-# point. curl is a stand-in that answers from files, so nothing here reaches the network. A stand-in for
-# recordings/runs-due.sh leaves the files of the case. The ids 19 to 24 stand for the six: no outage is
-# meant by any of them.
+# point. curl is a stand-in that answers from files, so nothing here reaches the network. Stand-ins for
+# recordings/runs-due.sh and recordings/new-rules.sh leave the files of the case. The ids 19 to 24 stand for
+# the six: no outage is meant by any of them.
 # The points of closing.sh and closing-sealed.sh have tests of their own. Here the slow ones answer at once,
-# and one case for each file shows that the script calls the real ones.
+# and one case for each file shows that the script calls the real ones. closing-seam_test.sh runs all the
+# real scripts together.
 # shellcheck disable=SC2016 # in single quotes, $ is read by awk or jq, not by the shell
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -17,6 +18,9 @@ ok=
 trap 'rm -rf "$tmp"; [[ -n $ok ]] || exit 1' EXIT
 "$root/scripts/get-tools.sh" jq
 jq=$root/.tools/bin/jq
+# The made-up pages, and the cases for the points about the page.
+# shellcheck source=scripts/closing-page_cases.sh
+source "$root/scripts/closing-page_cases.sh"
 
 mkdir "$tmp/bin"
 cat >"$tmp/bin/curl" <<'END'
@@ -40,6 +44,7 @@ due=.runs/milestone-4/due.tsv
 next=.runs/milestone-4/next.tsv
 download=https://github.com/abd-ulbasit/who-noticed/releases/download
 at=20270102T000000Z # the time in every id
+scored=cccccccccccccccccccccccccccccccccccccccc # the commit that the made-up pages name
 
 # The functions down to "fill" write into the made-up repository, which is the working folder.
 # line <fault> <bed> <run that released it>: an accepted recording.
@@ -123,6 +128,7 @@ fill() {
 
   { printf '| fault | rule set |\n|---|---|\n'; printf '| %s | yours | MadeUp |\n' 04 19 20 21 22 23; } >ours.md
   cp ours.md theirs.md
+  fill_pages
 }
 in_repo() {
   git -c user.name=made-up -c user.email=made-up -c commit.gpgsign=false -c maintenance.auto=false "$@"
@@ -131,7 +137,7 @@ in_repo() {
 made=$tmp/made
 mkdir -p "$made"/{scripts,recordings,.tools/bin}
 cp "$root"/scripts/{close-milestone-4.sh,closing.sh,closing-runs.sh,closing-sealed.sh,closing-opened.sh} \
-  "$root"/scripts/closing-due.sh "$made/scripts/"
+  "$root"/scripts/{closing-due.sh,closing-page.sh} "$made/scripts/"
 # jq is there already. The real get-tools.sh would compare its checksum in every case, which is slow.
 ln -s "$jq" "$made/.tools/bin/"
 printf '#!/usr/bin/env bash\n' >"$made/scripts/get-tools.sh"
@@ -150,6 +156,20 @@ echo "run 22 of outage 19 is extra" >&2
 [[ ! -e case/fails ]] || exit 1
 END
 chmod +x "$made/recordings/runs-due.sh"
+# As the real one: it wants the ids in the order of their numbers here, deletes its pages first, and can
+# name one of the six when it fails.
+cat >"$made/recordings/new-rules.sh" <<'END'
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ $* == "4 19 20 21 22 23 24" && ${RULES-} == rules ]] || { echo "stand-in: $* ${RULES-}" >&2; exit 2; }
+mkdir -p .runs/new-rules
+rm -f .runs/new-rules/{at-once,later,details}.md
+echo "FAIL: fault 19 is withdrawn but has an accepted recording" >&2
+[[ ! -e case/new-rules-fails ]] || exit 1
+cp case/new-rules/*.md .runs/new-rules/
+END
+chmod +x "$made/recordings/new-rules.sh"
 (cd "$made" && printf '.runs/\n.tools/\n' >.gitignore && in_repo init -q -b main && fill && in_repo add -A &&
   in_repo commit -q -m made-up && in_repo update-ref refs/remotes/origin/main HEAD)
 
@@ -163,7 +183,9 @@ sealed_points() {
   six='23|19|24|20|22|21'
   opening_at=2027-01-19T12:00:00Z # after run 19, before run 20
   github=$(recording_runs) || true
-  point "stand-in: the sealed points of the commit that is checked out" HEAD test "$1" = "$(git rev-parse HEAD)"
+  # A case with a page writes into case/scored what the page names.
+  point "stand-in: the sealed points of the scored commit" HEAD test "$1" = \
+    "$(cat case/scored 2>/dev/null || git rev-parse HEAD)"
 }
 END
 }
@@ -450,8 +472,11 @@ table "two empty tables" 1 "$rows" eval ': >ours.md && : >theirs.md'
 nothing() { columns "$index" 'NR > 1 {$3 = "no"} {print}' && rm specs/faults/[12][0-9].yaml; }
 table "not one accepted recording" 1 "$(all "$accepted" "$rows")" nothing
 
+page_cases
+
 madeup
-for arguments in -x "-stranger theirs.md" "-published page.md" "-stranger a b -stranger a b"; do
+for arguments in -x "-stranger theirs.md" -published -at-once "-published a -at-once b" "-at-once a -at-once b" \
+  "-stranger a b -stranger a b"; do
   # shellcheck disable=SC2086 # each word is one argument
   closing $arguments
   [[ $status == 2 && $out == usage:* ]] || report_case "wrong arguments: $arguments"
