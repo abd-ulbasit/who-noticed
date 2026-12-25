@@ -42,6 +42,8 @@ added() {
   source=$(code "$1/internal/proof")
   texts=$(grep -oE "\.add\(${string}[,)]" <<<"$source" | sed -E 's/^\.add\("//; s/"[,)]$//')
   (($(wc -l <<<"$texts") == $(grep -oE '\.add\(' <<<"$source" | wc -l))) || die "a call of add has a text that cannot be read"
+  # Handed to another name, as in "add := p.add", its calls would not be seen.
+  ! grep -qE '\.add([^(A-Za-z0-9_]|$)' <<<"$source" || die "add is used other than in a call"
   (($(grep -oE 'append\((p\.)?found,' <<<"$source" | wc -l) == 1)) || die "a reason is added without add"
   (($(grep -cE 'found(\[.*\])? *(:|\+?=([^=]|$))' <<<"$source") == 2)) || die "found is not set by add alone"
   ! grep -qE "$(listed found)" <<<"$source" || die "found is not set by add alone: it is set in a list"
@@ -151,6 +153,7 @@ also() { cat && printf '%b\n' "$1"; }
 proof=internal/proof/proof.go run=internal/record/run.go start=internal/record/start.go table=specs/refusals.tsv
 planted '0 lines for the reason: a new reason' $proof also 'p.add("a new reason")'
 planted 'a call of add has a text' $proof also 'p.add(why)'
+planted 'add is used other than in a call' $proof also 'add := p.add'
 planted 'added without add' $proof also 'p.found = append(p.found, why)'
 planted 'added without add' $proof sed 's/return p\.found$/return append(p.found, "the disk was full")/'
 planted 'returns something other' $proof sed 's/return p\.found$/return append([]string{"the disk was full"}, p.found...)/'

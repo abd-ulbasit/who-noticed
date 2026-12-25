@@ -322,7 +322,9 @@ may add one or leave one out.
    is an accepted recording that is [not scored](#when-a-run-is-not-scored) for an overload, also if its live and replayed
    alerts differ. The second case gives at most two more runs for each outage.
 2. **A third recording is missing,** and no third one was made yet. This is the third one that the PRD asks for when two
-   recordings disagree. After it was made, only reason 1 gives another run.
+   recordings disagree. After it was made, only reason 1 gives another run. It is asked only when the quiet runs are
+   over: at least 10 [count](#false-alarms) (`new_rules.quiet_runs`), none is still running, and none is started after
+   that. *Why: a later quiet run can still leave an alert out of both recordings, and then they agree.*
 
 A run that meets both reasons gives one more run, not two.
 
