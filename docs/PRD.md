@@ -156,7 +156,7 @@ Claude writes all the code. You own what it measures and whether to believe it.
 | You | Claude |
 |---|---|
 | Decide what is built and what is not | Builds the recorder, the replay and the scorer |
-| Decide whether a letter to other people is sent | Writes fault files and the proofs. A reviewer who has seen no verdict checks each target ([decision 6](#decisions)) |
+| Decide whether a letter to other people is sent | Writes fault files and the proofs. Fresh sessions that have seen no verdict check each target and its consequences ([decision 6](#decisions)) |
 | If you like, explain each surprise in your own words in [the notebook](NOTEBOOK.md) | Shows the query, the raw data and the rule behind each verdict |
 | If you like, find the planted mistake: once per milestone, a separate session hides one error | Reveals it after your answer |
 
@@ -218,17 +218,20 @@ Taken by the owner on 2026-12-26.
      during the run, before anybody can do that, and our rules are not in the cluster it records. A run that left a good
      recording is not made again for this reason.
 
-6. **The owner makes no predictions, and does not check the targets personally.** Before, this page asked the owner to
-   predict each outage before its first run, and to approve each fault file.
+6. **The owner makes no predictions, and does not check the targets and consequences personally.** Before, this page
+   asked the owner to predict each outage before its first run, and to approve each fault file.
    - *What this changes:* nothing waits for either any more. The tables say "not written", and nobody else fills the
-     predictions in. Claude has seen the results, so what it wrote now would not be a prediction. The planted mistakes
-     and the notebook stay, for whoever wants them, and hold nothing up. This also ends what decision 4 says about
-     predicting the six.
-   - *The order of events:* no prediction was ever written, and all 18 outages were recorded before this decision.
+     predictions in. For the 18, Claude has seen the results, so what it wrote now would not be a prediction. The
+     planted mistakes and the notebook stay, for whoever wants them, and hold nothing up. This also ends what decision 4
+     says about predicting the six.
+   - *The order of events:* no prediction was ever written, and all 18 outages were recorded before this decision. The
+     six of milestone 4 were not recorded by then. So the owner could still have predicted them, and chose not to.
    - *Why:* no verdict depends on a prediction. It was an exercise.
-   - *Drawback:* no person has checked whether the targets are fair, and a wrong target makes a wrong verdict. Against
-     that, a fresh reviewer who has seen no verdict checks each target once more, and what it finds is published. The
-     authors of the rule sets can object. The pages with the results say that the owner did not check the targets.
+   - *Drawback:* no person has checked whether the targets and consequences are fair, and a wrong one can make a wrong
+     verdict. Against that, fresh Claude sessions that have seen no verdict check each target and its consequences once
+     more, and what they find is published. They can share the mistakes of the session that wrote these. The authors of
+     the rule sets can object. The pages with the results say that the owner did not check the targets or the
+     consequences.
 
 ## Evidence
 
