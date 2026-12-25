@@ -39,9 +39,9 @@ source scripts/closing-opened.sh
 # shellcheck source=scripts/closing-due.sh
 source scripts/closing-due.sh
 
-# sealed_points sets both: the ids of the six, and GitHub's runs. On a clone where it stops early they stay
-# like this, and the points that need them fail.
-six=none github=''
+# sealed_points sets all three: the ids of the six, GitHub's runs, and when the opening's pull request was
+# opened. Where it stops early they stay like this, and the points that need them fail.
+six=none github='' opening_at=''
 # The commit that was scored. Without a page, it is the one that is checked out.
 scored=$(git rev-parse HEAD)
 sealed_points "$scored"

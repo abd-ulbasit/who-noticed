@@ -4,6 +4,11 @@
 # If it were wrong, a milestone would be closed with a run still to make, or with a report that somebody
 # changed to keep or to withdraw an outage.
 #
+# Not seen: a reason of a refused trial swapped by hand for another one, also one of another kind, which can
+# make or undo a withdrawal. Only whether the job ended well is compared. The job's log has each reason on a
+# line "may not be scored: ...", for as long as GitHub keeps it. GitHub gives no log without a token, so a
+# person has to compare the two.
+#
 # Sourced, never run: after closing-opened.sh, whose read_titles has to have run. It reads $six, $titled,
 # and $recorded: the ids of the six that have an accepted full recording, one on each line. What runs-due.sh
 # prints can name one of the six, so it goes into a file. No line of these points names one.
@@ -63,6 +68,21 @@ reports_fit_jobs() {
   done <<<"$trials"
 }
 
+# recordings/runs-seen.sh passes over a file of another name, and no script opens the folder of another run.
+# So without this, a made-up report could stand with the evidence: each file there is RUN/ID.json, where RUN
+# is a trial that ran the outage of ID.
+only_trial_reports() {
+  local ran_in files file
+  ran_in=$("$jq" -r '.[] | select(.kind == "trial") | .number as $run | .list[] | "\($run) \(.)"' \
+    <<<"$titled") && [[ -n $ran_in ]] || return 1
+  [[ -d recordings/trials ]] || return 0
+  files=$(find recordings/trials ! -type d) || return 1
+  while read -r file; do
+    [[ -z $file ]] || { [[ $file =~ ^recordings/trials/([0-9]+)/([a-z0-9]+)-[^/]*\.json$ ]] &&
+      grep -qx "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}" <<<"$ran_in"; } || return 1
+  done <<<"$files"
+}
+
 # due.tsv and next.tsv have a line for each of the six, and next.tsv one for quiet.
 # shellcheck disable=SC2086 # each id is one word
 every_outage_over() {
@@ -98,6 +118,8 @@ trial_points() {
   point "no report of the six says that the injection was skipped" "$out/seen.tsv" none_skipped
   point "a report of a trial has no other problem exactly if its job ended well" recordings/trials \
     reports_fit_jobs
+  point "each file in recordings/trials is a report in the folder of a trial that ran its outage" \
+    recordings/trials only_trial_reports
 }
 count_points() {
   point "no run of the six is left to make: each outage is done or withdrawn" "$out/due.tsv" every_outage_over

@@ -86,10 +86,11 @@ list_came_first() {
     { echo "a sealed file, or a copy of one, was on origin/main before the list" >&2; return 1; }
 }
 
-# 3. The checksum was merged before each pull request with rules was opened. Each of those was merged before
+# 3. It leaves $opening_at, when the opening's pull request was opened, for closing-opened.sh.
+# The checksum was merged before each pull request with rules was opened. Each of those was merged before
 # the opening was opened. The opening was opened before each run that names one of the six, on any branch.
 order_by_github() {
-  local sealed_at opening_at commits commit named created number
+  local sealed_at commits commit named created number
   list_came_first || return 1
   pull_of "$checksum" || return 1
   sealed_at=$pr_merged

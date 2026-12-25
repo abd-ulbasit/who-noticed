@@ -155,6 +155,7 @@ sealed_stand_in() {
   cat <<'END'
 sealed_points() {
   six='23|19|24|20|22|21'
+  opening_at=2027-01-19T12:00:00Z # after run 19, before run 20
   github=$(recording_runs) || true
   point "stand-in: the sealed points of the commit that is checked out" HEAD test "$1" = "$(git rev-parse HEAD)"
 }
@@ -207,7 +208,7 @@ passes() {
   madeup
   (cd "$repo" && "${@:2}")
   closing
-  [[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 34 && $(tail -1 <<<"$out") == "Not looked at: the page" ]] ||
+  [[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 36 && $(tail -1 <<<"$out") == "Not looked at: the page" ]] ||
     report_case "$1"
 }
 # columns <file> <awk program>: change a file with tabs.
@@ -217,7 +218,6 @@ change() { "$jq" -c "$2" "$1" >"$1.new" && mv "$1.new" "$1"; }
 run() { change github/1.json "(.workflow_runs[] | select(.run_number == $1)) |= ($2)"; }
 titled() { run "$1" ".display_title = $("$jq" -Rn --arg title "$(title "${@:2}")" '$title')"; }
 kind() { columns "$log" "\$1 == $1 {\$3 = \"$2\"} {print}"; }
-also() { "$@" && "${then[@]}"; }
 
 fail() { printf 'FAIL: %s: %s' "$1" "$2"; }
 whole=$(fail "the clone has its whole history" .git)
@@ -241,8 +241,12 @@ from_main=$(fail "every full run of the six was started from main" .github/workf
 twice=$(fail "no run names one of the six twice" .github/workflows/record.yml)
 planted=$(fail "no run of one of the six is listed as planted" "$log")
 late=$(fail "no trial was created after the first full run of the six" .github/workflows/record.yml)
+unseen=$(fail "no quiet run on main came between the opening and the first run of the six" \
+  .github/workflows/record.yml)
 skipped=$(fail "no report of the six says that the injection was skipped" .runs/milestone-4/seen.tsv)
 fits=$(fail "a report of a trial has no other problem exactly if its job ended well" "$trials")
+strays=$(fail "each file in recordings/trials is a report in the folder of a trial that ran its outage" \
+  "$trials")
 over=$(fail "no run of the six is left to make: each outage is done or withdrawn" "$due")
 extra=$(fail "no run of the six is extra" "$next")
 quiet=$(fail "the quiet runs are over" "$next")
@@ -269,8 +273,8 @@ expect "the points of closing.sh are called" "$(all \
 # The real closing-sealed.sh: nothing was sealed here, so it has no ids and no runs, and every point that
 # needs them fails.
 from=$tmp/sealed
-without_ids=$(all "$accepted" "$goes" "$listed" "$published" "$from_main" "$twice" "$planted" "$late" "$skipped" \
-  "$fits" "$over" "$extra" "$quiet" "$files")
+without_ids=$(all "$accepted" "$goes" "$listed" "$published" "$from_main" "$twice" "$planted" "$late" "$unseen" \
+  "$skipped" "$fits" "$strays" "$over" "$extra" "$quiet" "$files")
 madeup
 expect "the points of closing-sealed.sh are called" "$(all \
   "$(fail "the checkout is clean and newest, and the scored commit is on main, not before the opening" origin/main)" \
@@ -295,14 +299,17 @@ plant "a score of a third rule set" "$third_set" third
 
 # The runs on GitHub against runs.tsv.
 plant "no run of an earlier milestone in the index" "$begin" columns "$index" '$2 != "04"'
-no_list=$(all "$listed" "$published" "$from_main" "$twice" "$planted" "$late" "$fits")
+no_list=$(all "$listed" "$published" "$from_main" "$twice" "$planted" "$late" "$unseen" "$fits" "$strays")
 plant "GitHub refuses the list" "$no_list" rm github/1.json
 plant "GitHub refuses the second page" "$no_list" rm github/2.json
 plant "GitHub gives an empty answer" "$no_list" cp /dev/null github/1.json
 passes "an older run that is not completed" run 12 '.status = "in_progress"'
 passes "an older run that is missing" change github/1.json 'del(.workflow_runs[] | select(.run_number == 11))'
 passes "an older run asked to publish and not released" titled 17 full true 05
-gone() { change github/1.json 'del(.workflow_runs[] | select(.run_number == 21))' && columns "$log" '$1 != 21'; }
+gone() {
+  change github/1.json 'del(.workflow_runs[] | select(.run_number == 21))' && columns "$log" '$1 != 21' &&
+    rm -r "$trials/21"
+}
 plant "a run is missing" "$gap" gone
 plant "a run that is not completed" "$completed" run 24 '.status = "in_progress"'
 plant "an attempt that is not listed" "$once" columns "$log" '$1 != 21'
@@ -313,6 +320,8 @@ plant "not released, though a job kept a recording" "$asked" kept kept
 plant "not released, and a job is still running" "$asked" kept running
 passes "not released, and its job was cancelled" kept cancelled
 plant "not released, and seen.tsv does not have each name of the title" "$asked" titled 24 full true 20 05
+one_kept() { titled 24 full true 20 21 && seen 24 21 full kept; }
+plant "not released, though one of its two jobs kept a recording" "$asked" one_kept
 
 # What GitHub ran after the opening.
 plant "a full run of the six with publish off" "$published" titled 24 full false 20
@@ -330,10 +339,26 @@ plant "a trial in the same second as the first full run" "$late" run 21 '.create
 plant "a quiet trial after the first full run" "$late" run 21 '.created_at = "2027-01-25T00:00:00Z"'
 plant "a trial of the six after the first full run" "$late" run 20 '.created_at = "2027-01-23T00:00:00Z"'
 plant "a trial without a time" "$late" run 21 '.created_at = ""'
-then=(run 21 '.created_at = "2027-01-25T00:00:00Z"')
-passes "a trial of another outage after the first full run" also titled 21 trial false 05
+later_other() {
+  titled 21 trial false 05 && run 21 '.created_at = "2027-01-25T00:00:00Z"' && rm -r "$trials/21"
+}
+passes "a trial of another outage after the first full run" later_other
 no_full() { titled 22 full true quiet && titled 23 full true quiet && titled 24 full true quiet; }
 plant "no full run of the six" "$(all "$published" "$from_main" "$late")" no_full
+# Run 19, a full quiet run with publish off, is from before the opening, as the story has it.
+after_opening() { run 19 '.created_at = "2027-01-19T18:00:00Z"'; }
+plant "a quiet full run with publish off between the opening and the first of the six" "$unseen" after_opening
+alone() { titled 19 trial false quiet && kind 19 trial && after_opening; }
+plant "a quiet trial alone between the opening and the first of the six" "$unseen" alone
+plant "a quiet run in the same second as the opening" "$unseen" run 19 '.created_at = "2027-01-19T12:00:00Z"'
+plant "a quiet run without a time before the first of the six" "$unseen" run 19 '.created_at = ""'
+on_side() { after_opening && run 19 '.head_branch = "side"'; }
+passes "a quiet run from a branch between the opening and the first of the six" on_side
+other_between() { titled 19 full false 05 && after_opening; }
+passes "another outage between the opening and the first of the six" other_between
+# No quiet run is before the first of the six here, and without the time the point fails all the same.
+no_time() { sed -i.bak 's/opening_at=.*/opening_at=/' scripts/closing-sealed.sh && titled 19 full false 05; }
+plant "no time of the opening" "$unseen" no_time
 
 # The reports of the trials.
 spoil() { change "$trials/$1/$2-$at-t.json" '.problems += ["made up"]'; }
@@ -343,7 +368,7 @@ plant "a report says nothing is wrong where the job failed" "$fits" clean
 plant "a report of the second quiet trial says refused" "$fits" spoil 21 quiet
 other() { titled 21 trial false quiet 05 && jobs 21 quiet:success 05:success && report 21 05; }
 passes "another outage in a trial is not asked about" other
-passes "a quiet trial before the first trial of the six is not asked about" \
+passes "a quiet trial from before the opening is not asked about" \
   eval 'titled 19 trial false quiet && kind 19 trial'
 plant "no report of a job that ended well" "$fits" rm "$trials/20/21-$at-t.json"
 plant "one report more than jobs that ended well" "$fits" cp "$trials/20/19-$at-t.json" "$trials/20/19-second.json"
@@ -352,7 +377,18 @@ plant "no jobs: a refused request" "$fits" rm jobs/1021.json
 plant "no jobs: an empty answer" "$fits" cp /dev/null jobs/1021.json
 plant "no jobs: a message" "$fits" eval 'echo "{\"message\":\"no\"}" >jobs/1021.json'
 plant "not all jobs are in the answer" "$fits" change jobs/1021.json '.total_count = 2'
-plant "no trial of the six" "$fits" titled 20 trial false quiet
+# Then the first run of the six is a full run, and each report of run 20 is of an outage that it did not run.
+plant "no trial of the six" "$(all "$unseen" "$fits" "$strays")" titled 20 trial false quiet
+# stray <file>: a report that says refused, so that the count of clean reports stays.
+stray() { mkdir -p "$(dirname "$trials/$1")" && echo '{"problems":["made up"]}' >"$trials/$1"; }
+plant "a report in the folder of a full run" "$strays" stray "22/19-$at-t.json"
+plant "a report in the folder of a run that GitHub does not have" "$strays" stray "0/19-$at-t.json"
+plant "a report of an outage that the trial of its folder did not run" "$strays" stray "21/19-$at-t.json"
+plant "a report outside a folder" "$strays" stray "19-$at-t.json"
+plant "a text file in the folder of a trial" "$strays" stray 20/19-notes.txt
+none_well() { jobs 20 19:failure && jobs 21 quiet:failure && rm -r "$trials"; }
+passes "no job of a trial ended well, and there is no report" none_well
+plant "GitHub refuses the list, and no report is there" "$no_list" eval 'rm -r github/1.json "$trials"'
 skip() { columns case/seen.tsv "\$1 == $1 && \$2 == \"$2\" {\$6 = \"yes\"} {print}"; }
 plant "a trial report of the six with a skipped injection" "$skipped" skip 20 19
 plant "a full report of the six with a skipped injection" "$skipped" skip 22 23
@@ -385,11 +421,13 @@ table() {
     report_case "$1"
 }
 table "the stranger's table is ours" 0 "" true
-[[ $(grep -c '^OK: ' <<<"$out") == 36 ]] || report_case "two points more"
+[[ $(grep -c '^OK: ' <<<"$out") == 38 ]] || report_case "two points more"
 table "the stranger's table differs" 1 "$same" eval 'echo more >>theirs.md'
 table "the stranger's table is ours through a link" 1 "$same" eval 'rm theirs.md && ln -s ours.md theirs.md'
 table "no table of the stranger" 1 "$same" rm theirs.md
 table "a fault without a row" 1 "$rows" eval 'sed "/^| 23 /d" ours.md >theirs.md && cp theirs.md ours.md'
+table "a fault that is not of the six without a row" 1 "$rows" \
+  eval 'sed "/^| 04 /d" ours.md >theirs.md && cp theirs.md ours.md'
 table "two empty tables" 1 "$rows" eval ': >ours.md && : >theirs.md'
 # No fault at all would ask for no row.
 nothing() { columns "$index" 'NR > 1 {$3 = "no"} {print}' && rm specs/faults/[12][0-9].yaml; }
