@@ -67,7 +67,8 @@ else
   trap 'rm -rf "$dir"' EXIT
 fi
 while IFS=$'\t' read -r _ _ path sha; do
-  curl -fsSL --retry 3 --create-dirs -o "$dir/$path" \
+  # 6 tries again take about a minute. GitHub's file server has answered 503 for longer than 3 take.
+  curl -fsSL --retry 6 --create-dirs -o "$dir/$path" \
     "https://raw.githubusercontent.com/aymen-nasri/blindspot/$commit/$path"
   echo "$sha  $path" >>"$dir/sha256sums"
 done <<<"$rows"
