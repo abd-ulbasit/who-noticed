@@ -30,9 +30,11 @@ PATH=$PWD/.tools/bin:$PATH
 # json <file>: its one YAML document. promtool reads the first only, so a second one, with tests in
 # it, would be counted here and never run. yq does not read a merge key or a tag as promtool does, so
 # it could show this script another rule than the one that runs. Our files need neither.
+# Left to its default, yq takes "---" and comments at the top for a header, and passes over an empty
+# first document, which is the one promtool reads.
 json() {
   local out odd
-  out=$(yq -o=json -I=0 . "$1") || fail "yq cannot read ${1#"$folder"/}"
+  out=$(yq --header-preprocess=false -o=json -I=0 . "$1") || fail "yq cannot read ${1#"$folder"/}"
   [[ $(jq -s length <<<"$out") == 1 ]] || fail "${1#"$folder"/} holds $(jq -s length <<<"$out") YAML documents, want one"
   odd=$(yq '[... | select(anchor != "" or tag == "!!merge" or tag == "!"
       or style == "tagged" or style == "<unknown>") | line] | unique | join(", ")' "$1") ||

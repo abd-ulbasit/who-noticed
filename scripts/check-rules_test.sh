@@ -152,7 +152,7 @@ check "a named folder that is not there" "$repo/scripts/check-rules.sh" "not a f
 fresh
 rm "$case_dir/$r"
 check "no rule file" "$repo/scripts/check-rules.sh" "no missing-alerts.yaml"
-for extra in other.yaml tests/more.yml tests/sub/a.yaml; do
+for extra in other.yaml tests/more.yml tests/sub/a.yaml tests/.a.yaml; do
   fresh
   mkdir -p "$(dirname "$case_dir/$extra")"
   echo "$header []" >"$case_dir/$extra"
@@ -160,6 +160,20 @@ for extra in other.yaml tests/more.yml tests/sub/a.yaml; do
 done
 caught "two documents in the rule file" "$r holds 2 YAML documents" $r 'groups:' $'{}\n---\ngroups:'
 caught "two documents in a test file" "$q holds 2 YAML documents" $q "$header" "$header"$' []\n---\n'"$header"
+# An empty first document. promtool reads that one only, so a broken rule or a test that fails after
+# it passes. yq passes over it too, if it is left to its default.
+for empty in $'---\n# c\n---\n' $'# c\n---\n---\n' $'---\n---\n'; do
+  fresh
+  rm -r "$case_dir/tests" # or a test would see the broken rule
+  plant $r 'groups:' "${empty}groups:"
+  plant $r 'expr: made_up_queue_length > 10' 'expr: made_up_queue_length >'
+  check "an empty document before a broken rule" "$repo/scripts/check-rules.sh" "$r holds 2 YAML documents"
+  fresh
+  plant $q "$header" "$empty$header"
+  plant $q "{eval_time: 10m, alertname: MadeUpQueueStuck, exp_alerts: $queue}" \
+    "{eval_time: 10m, alertname: MadeUpQueueStuck, exp_alerts: ${queue/Queue stuck/Queue free}}"
+  check "an empty document before a test that fails" "$repo/scripts/check-rules.sh" "$q holds 2 YAML documents"
+done
 
 # What yq and Prometheus do not read the same way. yq lets a merge key replace a key that was there.
 odd="has an anchor, an alias, a merge key or a tag"
@@ -195,12 +209,19 @@ caught "a name through __name__" "MadeUpQueueStuck: a metric name in quotes or t
   $r "$expr" "expr: '{__name__=\"made:up\"} > 10'"
 caught "a name in quotes" "MadeUpQueueStuck: a metric name in quotes or through __name__" \
   $r "$expr" "expr: '{\"made:up\"} > 10'"
+caught "a name in quotes after a matcher" "MadeUpQueueStuck: a metric name in quotes or through __name__" \
+  $r "$expr" "expr: '{x=\"a\", \"made:up\"} > 10'"
+# Read as the start of a string, the quote between the backticks would hide the colon.
+caught "a colon after a quote in backticks" "MadeUpQueueStuck: a metric name with a colon" \
+  $r "$expr" "expr: made_up_queue_length{x=\`\"\`} > 10 or made:up{y=\`\"\`} > 1"
 for range in 1d 24h 1440m 23h60m 1w 1y; do
   caught "a range of $range" "MadeUpQueueStuck: a range or an offset of a day or more: $range" \
     $r "$expr" "expr: max_over_time(made_up_queue_length[$range]) > 10"
 done
 caught "a subquery of a day" "a range or an offset of a day or more: 1d" \
   $r "$expr" 'expr: max_over_time((made_up_queue_length > 1)[1d:5m]) > 10'
+caught "a subquery step of a day" "a range or an offset of a day or more: 1d" \
+  $r "$expr" 'expr: max_over_time((made_up_queue_length > 1)[1h:1d]) > 10'
 caught "an offset of a day" "a range or an offset of a day or more: 24h" \
   $r "$expr" 'expr: made_up_queue_length{job!="x"}OFFSET -24h > 10'
 caught "an offset as a number" "write the range or offset as a duration: 86400" \
@@ -290,6 +311,9 @@ for nothing in $'rule_files: [../other.yaml]\ntests: [{interval: 1m}]' 'rule_fil
   check "a test file that tests nothing" "$repo/scripts/check-rules.sh" \
     "tests/empty.yaml must have tests, and rule_files: [../missing-alerts.yaml]"
 done
+
+caught "a second rule file" "$q must have tests, and rule_files: [../missing-alerts.yaml]" \
+  $q 'rule_files: [../missing-alerts.yaml]' 'rule_files: [../missing-alerts.yaml, ../other.yaml]'
 
 # promtool runs the tests: an expectation that does not hold. Last of the made-up ones, as it comes
 # after every other check.
