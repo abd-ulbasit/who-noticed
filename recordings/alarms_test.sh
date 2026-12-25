@@ -114,11 +114,13 @@ answered() {
   same "$1: hours.tsv" "$(cat "$out/hours.tsv" 2>/dev/null)" "$(line kind recording seconds)${3:+$'\n'$3}"
 }
 
-printf 'milestone\tbed_sha256\n1\tbed-1\n4\tbed-4\n' >"$repo/recordings/milestones.tsv"
+printf 'milestone\tbed_sha256\n1\tbed-1\n4\tbed-4\n5\tbed-5\n' >"$repo/recordings/milestones.tsv"
+# came <index> <id> <fault> <accepted> <bed>: one more line of an index.
+came() { printf '%s\t%s\t%s\t\t1\tsum\turl\t%s\n' "$2" "$3" "$4" "$5" >>"$1"; }
 # made_up: all folders and files as they should be. 31 has a scored and an unscored recording, 32 a scored
 # one. 33 has none that is accepted. q-one and q-two are used for all three, so they count. Each recording
 # also has one quiet run that it alone does not use: q-not-a, q-not-b and q-some. q-no is not accepted, so
-# no score has it.
+# no score has it. recordings/index.tsv has more lines than the table's index, none of them read here.
 made_up() {
   rm -rf "$table" "$repo/.runs/score" "$out"
   mkdir -p "$table"
@@ -145,6 +147,13 @@ q-old-no quiet no bed-1
 END
   } >"$table/index.tsv"
   manifest q-two 10:01:00.000
+  # Came since the table was made: another fault, refused runs, and a quiet run of a later milestone.
+  local all=$repo/recordings/index.tsv
+  cp "$table/index.tsv" "$all"
+  came "$all" 34-a 34 yes bed-4
+  came "$all" 32-no 32 no bed-4
+  came "$all" q-new-no quiet no bed-4
+  came "$all" q-later quiet yes bed-5
 
   # Exactly at the injection it counts, a millisecond later it does not.
   replay 31-a "$(alert $first "$(named AtInjection)" firing@10:10:00.000)
@@ -153,7 +162,8 @@ END
   score 31-a true '["q-two", "q-one", "q-some", "q-not-b"]' '["q-not-a"]' \
     "$(new $first "$(named Else)" 125.9 other)$(new $third "$(named Else)" 126 other)
      $(new $first "$(named Target)" 1 target)$(new $first "$(named Consequence)" 1 consequence)
-     $(new $second "$(named Late)" 3599.999 other)"
+     $(new $second "$(named Late)" 3599.999 other)
+     $(new $first "$(named Else ',"namespace":"two"')" 200 other)"
   # Not scored: nothing of it counts, but its list of quiet runs does. It needs no replay.
   score 31-b false '["q-one", "q-two", "q-some", "q-not-a"]' '["q-not-b"]' ''
   replay 32-a ''
@@ -189,6 +199,7 @@ wanted=$(
   odd false 31-a 9 $first AtInjection "$said_first"
   odd else 31-a 2 $first Else "$said_first"
   odd else 31-a 59 $second Late '"The second"'
+  line else 31-a 3 $first '{"alertname":"Else","namespace":"two"}' "$said_first"
   odd else 32-a 1 $first Else "$said_first"
   odd false q-one 0 $first FiringAtHealthy "$said_first"
   odd false q-one 0 $first AtHealthy "$said_first"
@@ -284,7 +295,8 @@ done
 # A quiet run that was accepted after the scores were made is in neither list of them. It must not be left
 # out unseen, with its false alarms and its hours. An unscored recording has its list too.
 made_up
-printf 'q-new\tquiet\tyes\t\t1\tsum\turl\tbed-4\n' >>"$table/index.tsv"
+came "$table/index.tsv" q-new quiet yes bed-4
+came "$repo/recordings/index.tsv" q-new quiet yes bed-4
 lists_not() { echo "FAIL: .runs/score/runs/$1/yours.score.json does not list the accepted quiet run $2"; }
 refused "a quiet run after the scores" "$(lists_not 31-a q-new) of its test bed. $again"
 for id in 31-b 32-a; do
@@ -293,6 +305,24 @@ for id in 31-b 32-a; do
     "$runs/$id/yours.score.json" >"$tmp/changed" && cp "$tmp/changed" "$runs/$id/yours.score.json"
   refused "a list of $id without a quiet run" "$(lists_not $id q-two) of its test bed. $again"
 done
+
+# The table's index can be the old file too. What came or went since must not be left out, or in, unseen.
+# differ <case> <run>: the two indexes differ on that run.
+differ() {
+  local want='FAIL: .runs/milestone-4/index.tsv and recordings/index.tsv differ on the run'
+  refused "$1" "$want $2. Run make table MILESTONE=4 first"
+}
+made_up
+came "$repo/recordings/index.tsv" 32-b 32 yes bed-4
+differ "a recording of the six since the table" 32-b
+for bed in bed-4 bed-1; do
+  made_up
+  came "$repo/recordings/index.tsv" q-new quiet yes $bed
+  differ "a quiet run of $bed since the table" q-new
+done
+made_up
+awk -F'\t' -v OFS='\t' '$1 == "q-some" {$3 = "no"} {print}' "$table/index.tsv" >"$repo/recordings/index.tsv"
+differ "a quiet run that is not accepted any more" q-some
 
 made_up
 refused "a fault without a file" "FAIL: no fault file specs/faults/34.yaml" 4 31 34

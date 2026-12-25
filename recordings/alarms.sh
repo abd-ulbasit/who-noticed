@@ -24,6 +24,7 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
   fail "say which milestone and the ids of the six, as in: recordings/alarms.sh 4 19 20 21 22 23 24"
 milestone=$1
 shift
+ids=" $* "
 rules=${RULES:-rules}
 table=.runs/milestone-$milestone runs=.runs/score/runs out=.runs/new-rules
 index=$table/index.tsv
@@ -36,6 +37,20 @@ for id in "$@"; do
   [[ -f specs/faults/$id.yaml ]] || fail "no fault file specs/faults/$id.yaml"
 done
 [[ -f $index ]] || fail "no $index. Run make table MILESTONE=$milestone first"
+# That index can be an old file, and the scores can be old with it. A run that came or went since would be
+# left out, or in, unseen. So both indexes must accept the same of what is read here: the six, and the
+# quiet runs of the beds that "make table" takes.
+read_here() { # <an index>
+  awk -F'\t' -v m="$milestone" -v ids="$ids" '
+    NR == FNR { if (FNR > 1 && $1 + 0 <= m + 0) bed[$2] = 1; next }
+    FNR > 1 && $3 == "yes" && (index(ids, " " $2 " ") || ($2 == "quiet" && $8 in bed))' \
+    recordings/milestones.tsv "$1" | sort
+}
+in_table=$(read_here "$index")
+in_repo=$(read_here recordings/index.tsv)
+differs=$(comm -3 <(echo "$in_table") <(echo "$in_repo") | awk -F'\t' 'NR == 1 {print ($1 == "" ? $2 : $1)}')
+[[ -z $differs ]] ||
+  fail "$index and recordings/index.tsv differ on the run $differs. Run make table MILESTONE=$milestone first"
 compgen -G "$rules/*.yaml" >/dev/null || fail "no *.yaml file in $rules"
 scripts/get-tools.sh jq yq
 jq=.tools/bin/jq
@@ -99,7 +114,7 @@ counted() {
 }
 
 # The accepted recordings of the six, and for each the quiet runs that the scorer used for it.
-six=$(awk -F'\t' -v ids=" $* " 'NR > 1 && $3 == "yes" && index(ids, " " $2 " ") {print $1}' "$index")
+six=$(awk -F'\t' -v ids="$ids" 'NR > 1 && $3 == "yes" && index(ids, " " $2 " ") {print $1}' "$index")
 [[ -n $six ]] || fail "$index has no accepted recording of the six"
 used=''
 for id in $six; do
