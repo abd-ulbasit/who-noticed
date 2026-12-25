@@ -4,6 +4,10 @@
 # If it were wrong, a rule could look tested, or could take the name of another alert and be scored
 # as that one. A path is from the repository root, or absolute.
 # It reads the folder, both rule sets, BlindSpot's rule file and specs/faults/.
+#
+# Each rule has five tests: test groups of promtool named "AlertName: kind". What each kind must
+# expect of the alert is in five() below. A comment "# Cannot tell: why" above a rule stands for the
+# test "meant".
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,6 +44,7 @@ out=$(promtool check rules "$rules" 2>&1) || fail "promtool check rules failed:"
 rule_file=$(json "$rules")
 
 tests=()
+all_tests=
 for file in "$folder"/tests/*.yaml; do
   [[ -f $file ]] || continue
   test_file=$(json "$file")
@@ -47,6 +52,7 @@ for file in "$folder"/tests/*.yaml; do
   jq -e '.rule_files == ["../missing-alerts.yaml"] and (.tests | length) > 0' <<<"$test_file" >/dev/null ||
     fail "${file#"$folder"/} must have tests, and rule_files: [../missing-alerts.yaml]"
   tests+=("$file")
+  all_tests+=$test_file$'\n'
 done
 
 # The comment lines directly above each rule, as one string for each rule.
@@ -86,7 +92,7 @@ selectors=$(yq -o=json -I=0 . specs/faults/*.yaml |
 faults=$(cd specs/faults && printf '%s\n' *.yaml | jq -Rn '[inputs | rtrimstr(".yaml")]')
 
 # Through files, not arguments: Linux refuses an argument over 128 KiB.
-wrong=$(jq -rn --slurpfile file <(echo "$rule_file") \
+wrong=$(jq -rn --slurpfile file <(echo "$rule_file") --slurpfile tests <(echo "$all_tests") \
   --slurpfile comments <(echo "$comments") --slurpfile taken <(echo "$taken") \
   --slurpfile selectors <(echo "$selectors") --slurpfile faults <(echo "$faults") '
   # The seconds of a duration such as 1h30m, or null.
@@ -146,7 +152,32 @@ wrong=$(jq -rn --slurpfile file <(echo "$rule_file") \
           end)
     end;
 
-  ($file[0].groups // []) as $all
+  def kinds: ["outage", "healthy", "rollout", "repair", "meant"];
+
+  # What is wrong with the test group of one kind. $asked holds the times asked, in seconds, and
+  # whether an alert is expected then. promtool looks at the last evaluation before a time.
+  def five($name; $for; $kind):
+    "the \($kind) test" as $group
+    | .every as $every
+    | [.alert_rule_test[]? | select(.alertname == $name)
+        | {t: (((.eval_time // 0 | seconds) / $every | floor) * $every), fires: ((.exp_alerts // []) | length > 0)}]
+        as $asked
+    | if $asked == [] then "\($group) has no alert_rule_test for \($name)"
+      elif (.input_series // []) == [] then "\($group) has no input_series, so it tests nothing"
+      elif $kind == "outage" then
+        select(any($asked[] | select(.fires); .t as $t
+            | any($asked[]; (.fires | not) and .t < $t and $t - .t <= $for)) | not)
+        | "\($group) must expect no alert, and the alert at a later time, at most \($for / 60)m apart"
+      elif $kind == "repair" then
+        select(any($asked[] | select(.fires); .t as $t | any($asked[]; (.fires | not) and .t > $t)) | not)
+        | "\($group) must expect the alert, and no alert at a later time"
+      else
+        select(any($asked[]; .fires) or (any($asked[]; .t > $for) | not))
+        | "\($group) must expect no alert at every time, and ask once later than \($for / 60)m"
+      end;
+
+  [$tests[] | (.evaluation_interval // "1m" | seconds) as $every | .tests[] | .every = $every] as $groups
+  | ($file[0].groups // []) as $all
   | [$all[] | .rules[]?] as $rules
   | [$rules, $comments] | transpose as $pairs
   | ($all | length | select(. != 1) | "\(.) groups, want one"),
@@ -158,7 +189,21 @@ wrong=$(jq -rn --slurpfile file <(echo "$rule_file") \
     ([$rules[] | .alert | strings] | group_by(.)[] | select(length > 1) | "\(.[0]): the name is there twice"),
     ([$pairs[] | {name: .[0].alert, fault: (.[1] | capture("^# Written for fault (?<fault>[0-9]+)\\.").fault)}]
       | group_by(.fault)[] | select(length > 1)
-      | "two rules for fault \(.[0].fault): \([.[].name] | join(", "))")
+      | "two rules for fault \(.[0].fault): \([.[].name] | join(", "))"),
+    ($pairs[] | . as [$rule, $comment] | $rule.alert | strings | . as $name
+      | ($comment | test("(^|\n)# Cannot tell: *[^ \n]")) as $cannot
+      | kinds[] as $kind
+      | [$groups[] | select(.name == "\($name): \($kind)")] as $found
+      | (if $kind == "meant" and $cannot then
+           select($found != []) | "has a meant test and \"# Cannot tell\": only one of the two"
+         elif $found == [] then "no test group \"\($name): \($kind)\""
+         elif ($found | length) > 1 then "the test group \"\($name): \($kind)\" is there \($found | length) times"
+         else $found[0] | five($name; $rule.for // "0" | seconds; $kind)
+         end)
+      | "\($name): \(.)"),
+    ([$rules[] | .alert | strings | . as $name | kinds[] | "\($name): \(.)"] as $known
+      | $groups[] | .name | select(IN($known[]) | not)
+      | "the test group \"\(.)\" is not one of the five of a rule")
 ')
 [[ -z $wrong ]] || fail "the rules are not right:"$'\n'"$wrong"
 

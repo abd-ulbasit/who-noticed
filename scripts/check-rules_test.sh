@@ -28,7 +28,7 @@ printf -- '-\t-\trules/blindspot.rules.yml\t%s\n' \
 printf 'target:\n  - %s\n' "'{alertname=\"NameOfTarget\"}'" >"$repo/specs/faults/91.yaml"
 printf 'target:\n  - %s\n' "'{job=\"x\", alertname!~\"LeftOut.*\"}'" >"$repo/specs/faults/92.yaml"
 
-# The good folder: two rules and their tests.
+# The good folder: two rules, five tests for the one, four and "Cannot tell" for the other.
 good=$tmp/good
 mkdir -p "$good/tests"
 cat >"$good/missing-alerts.yaml" <<'END'
@@ -221,6 +221,40 @@ caught "no reason for the threshold" "$why" $r 'The threshold is one open door.'
 caught "no reason for the waiting time" "$why" $r 'The waiting time lets it fall shut.' ''
 caught "two rules for one fault" "two rules for fault 91: MadeUpQueueStuck, MadeUpDoorOpen" \
   $r '# Written for fault 92.' '# Written for fault 91.'
+
+# The five tests.
+caught "a missing test" "MadeUpQueueStuck: no test group \"MadeUpQueueStuck: rollout\"" \
+  $q '"MadeUpQueueStuck: rollout"' '"MadeUpDoorOpen: rollout2"'
+caught "a test twice" "MadeUpDoorOpen: the test group \"MadeUpDoorOpen: healthy\" is there 2 times" \
+  $d '"MadeUpDoorOpen: rollout"' '"MadeUpDoorOpen: healthy"'
+caught "another name" "the test group \"MadeUpDoorOpen: other\" is not one of the five of a rule" \
+  $d '"MadeUpDoorOpen: rollout"' '"MadeUpDoorOpen: other"'
+caught "no alert_rule_test for the rule" "MadeUpDoorOpen: the healthy test has no alert_rule_test for MadeUpDoorOpen" \
+  $d '{eval_time: 18m, alertname: MadeUpDoorOpen}' '{eval_time: 18m, alertname: MadeUpQueueStuck}'
+caught "no input series" "MadeUpDoorOpen: the healthy test has no input_series, so it tests nothing" \
+  $d $'input_series:\n      - {series: made_up_door_open, values: "0x20"}' 'input_series: []'
+outage="MadeUpQueueStuck: the outage test must expect no alert, and the alert at a later time, at most 10m apart"
+caught "an outage that never expects silence" "$outage" $q '      - {eval_time: 9m, alertname: MadeUpQueueStuck}' ''
+caught "an outage that never expects the alert" "$outage" $q "{eval_time: 10m, alertname: MadeUpQueueStuck, exp_alerts: $queue}" \
+  '{eval_time: 10m, alertname: MadeUpQueueStuck}'
+caught "silence long before the alert" "$outage" $q "eval_time: 10m," "eval_time: 25m,"
+quiet="MadeUpQueueStuck: the healthy test must expect no alert at every time, and ask once later than 10m"
+caught "healthy expects the alert" "$quiet" $q '{eval_time: 30m, alertname: MadeUpQueueStuck}' \
+  "{eval_time: 30m, alertname: MadeUpQueueStuck, exp_alerts: $queue}"
+caught "healthy asks too early" "$quiet" $q 'eval_time: 30m,' 'eval_time: 10m,'
+# promtool looks at the last evaluation before the time asked: here the one at 0.
+caught "healthy between evaluations" "$quiet" $q 'tests:' $'evaluation_interval: 1h\ntests:'
+caught "rollout asks too early" "MadeUpDoorOpen: the rollout test must expect no alert" $d 'eval_time: 16m,' 'eval_time: 5m,'
+caught "meant asks too early" "MadeUpQueueStuck: the meant test must expect no alert" $q 'eval_time: 29m,' 'eval_time: 3m,'
+repair="MadeUpDoorOpen: the repair test must expect the alert, and no alert at a later time"
+caught "a repair without the end" "$repair" $d '      - {eval_time: 15m, alertname: MadeUpDoorOpen}' ''
+caught "a repair the wrong way round" "$repair" $d 'eval_time: 15m,' 'eval_time: 2m,'
+caught "neither meant nor Cannot tell" "MadeUpDoorOpen: no test group \"MadeUpDoorOpen: meant\"" \
+  $r '# Cannot tell:' '# We cannot tell:'
+caught "Cannot tell without a reason" "MadeUpDoorOpen: no test group \"MadeUpDoorOpen: meant\"" \
+  $r '# Cannot tell: nothing says that somebody holds the door open on purpose.' '# Cannot tell:'
+caught "both meant and Cannot tell" "MadeUpQueueStuck: has a meant test and \"# Cannot tell\": only one of the two" \
+  $r "      $alert" $'      # Cannot tell: a reason.\n'"      $alert"
 
 # A test file that promtool accepts but that tests nothing: it loads no rule, or it has no test.
 for nothing in $'rule_files: [../other.yaml]\ntests: [{interval: 1m}]' 'rule_files: [../missing-alerts.yaml]'; do
