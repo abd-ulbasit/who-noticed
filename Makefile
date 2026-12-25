@@ -39,6 +39,8 @@ recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/refusals_test.sh
 	recordings/missed_test.sh
 	recordings/alarms_test.sh
+	recordings/new-rules_test.sh
+	recordings/new-rules-seam_test.sh
 	recordings/runs-due_test.sh
 	recordings/test.sh
 
