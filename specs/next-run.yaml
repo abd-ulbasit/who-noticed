@@ -21,7 +21,7 @@
 #   Where a case does not say it: trials [fine], quiet_trials [fine], runs [], others ready, quiet not over, third false.
 #   want: "trial" is made, also if the quiet one is due too, "quiet trial" if that alone is, "run" is one more full run,
 #   "withdrawn", "wait" if nothing is due now but something can be later, "done" if no run can become due any more.
-#   not_due: the place in "runs" of one that was started when none was due. It is in no number.
+#   extra is a part of the answer, which the program must find: the place in "runs" of one beyond those that it gets.
 #
 # quiet: each case asks how many quiet runs are started. outages: the full runs of the six that are left.
 #   Then how many quiet runs count, are running, or ended without counting: refused (for more than a slow etcd, or not
@@ -55,6 +55,7 @@ outage:
   - {asks: "Its first full run is accepted. Another one has none yet.", runs: [accepted], others: first, want: wait}
   - {asks: "Each has an accepted full recording.", runs: [accepted], want: run}
   - {asks: "Another one lost its first run and cannot be scored any more. The second recordings do not wait for it.", runs: [accepted], others: lost, want: run}
+  - {asks: "Its second was started too early. It counts as the second all the same.", runs: [accepted, accepted], others: first, want: wait}
   - {asks: "Its first full run is refused for the outage.", runs: [outage], others: first, want: withdrawn}
   - {asks: "And for the clocks as well.", runs: [outage+other], others: first, want: withdrawn}
   - {asks: "The first run left nothing, the second is refused for the outage. None was accepted.", runs: [lost, outage], want: withdrawn}
@@ -67,7 +68,7 @@ outage:
   - {asks: "Both runs left nothing.", runs: [lost, lost], quiet: over, want: done}
   - {asks: "The second was cancelled. Nobody gets another run for that.", runs: [accepted, lost], quiet: over, want: done}
   - {asks: "The same, and the quiet runs are not over. One recording cannot disagree with itself.", runs: [accepted, lost], want: done}
-  - {asks: "Somebody made one more run all the same.", runs: [accepted, lost, accepted], quiet: over, want: done, not_due: 3}
+  - {asks: "Somebody made one more run all the same.", runs: [accepted, lost, accepted], quiet: over, want: done, extra: 3}
   - {asks: "Its injection was to be skipped, but it left nothing that says so. On main that is a lost run.", runs: [accepted, skipped+lost], quiet: over, want: done}
   - {asks: "The second was refused for the files. The cause is found, and the run is not made again.", runs: [accepted, other], quiet: over, want: done}
   - {asks: "Live and replayed alerts of the second differ. The replay is mended, not the run.", runs: [accepted, differs], quiet: over, want: done}

@@ -307,7 +307,7 @@ first full run of any of the six there is no trial any more.
   kind `outage`, and it has no accepted full recording yet.
 - **An outage with an accepted full recording is never withdrawn.** The second recordings start only when each outage
   that is left has one, or cannot be scored any more. So does each further run of an outage that has one, also if the
-  first was overloaded. An outage that has none does not wait for the others.
+  first was overloaded. After the trials, an outage that has none does not wait for the others.
 - **The quiet runs that count wait longer.** They start only when each outage that is left has an accepted full
   recording, or has had all its full runs, as [Another run](#another-run) counts them. *Why: an outage whose first run is
   lost still gets its second one, and if that one is accepted, the quiet runs need its check.*
@@ -338,10 +338,12 @@ may add one or leave one out.
 
 A run that meets both reasons gives one more run, not two.
 
-**A full run on `main` counts, released or not.** *Why: else somebody could look at it first.*
+**A full run on `main` is not left out because it was not released.** *Why: else somebody could look at it first.*
 
-**A full run of an outage that was started when none was due decides nothing.** If more were started than were due, the
-oldest count. What the others recorded is in no number, and the page names them. *Why: else one more run could take the
+**A full run beyond those that an outage gets is extra.** The oldest count first. Within one run of GitHub, the order of
+its list decides. One that was started too early is not extra: it counts as the next one. A third that was due when it
+was started stays the third, also if the replay is mended later. An extra run is in none of **N**, **X**, **M**, **K** and
+**U**, and the page names it. What it shows still counts in **F**, **H** and **O**. *Why: else one more run could take the
 place of one that was lost.*
 
 **No other run is made again.** It still counts as one of the runs of its outage. So an outage can be left with too few
