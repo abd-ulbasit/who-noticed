@@ -23,6 +23,6 @@ The table, the details and our questions about single rules are in the attachmen
 1. Do we use your rules unfairly anywhere?
 2. Do they expect an exporter or a label that our cluster lacks?
 
-The recordings and the program are public. This table is not. Our plan, docs/PRD.md, has an early look at five of these outages, all on one cluster. It is not a result, and one of its rows came out differently now: the API extension, for awesome-prometheus-alerts.
+The recordings and the program are public. This table is not. Our plan, docs/PRD.md, has an early look at five of these outages, all on one cluster. It is not a result. The attachment compares it with the new table.
 
 We publish the table seven days after this letter at the earliest, or sooner if both projects have answered. If you need longer, say so. If you show us a mistake, we correct it, score again, and say so in the table. The page will say when we wrote to you. We print your answer beside the table only if you want that.
