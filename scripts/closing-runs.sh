@@ -21,8 +21,8 @@ recording_runs() {
       <<<"$answer" 2>/dev/null) || count=
     [[ -n $count ]] || { echo "page $number of the runs is not a list" >&2; return 1; }
     [[ $count != 0 ]] || break
-    "$jq" -r '.workflow_runs[] | [.run_number, .run_attempt, .status, .display_title, .created_at] | @tsv' <<<"$answer" ||
-      return 1
+    "$jq" -r '.workflow_runs[] | [.run_number, .run_attempt, .status, .display_title, .created_at] | @tsv' \
+      <<<"$answer" || return 1
     number=$((number + 1))
     found=1
   done
