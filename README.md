@@ -51,7 +51,7 @@ table as `nothing offered NAME`.
 git clone https://github.com/abd-ulbasit/who-noticed
 cd who-noticed
 make score RULES=../my-rules                  # every recorded fault
-make score RULES=../my-rules FAULTS="02 10"   # some faults only, by their ids in specs/faults
+make score RULES=../my-rules FAULTS="02 10"   # some faults only. An id that does not exist gets you the list
 ```
 
 `RULES` is your folder, as a full path or as seen from the clone: `../my-rules` lies next to it. It may not be inside
@@ -61,15 +61,16 @@ make score RULES=../my-rules FAULTS="02 10"   # some faults only, by their ids i
 `.runs/score/table.md`, where your rules are the set `yours`. **Each run first deletes the table of the run before,** so
 copy one that you want to keep.
 
-**Time and size.** Measured on 2026-12-25 on an Apple M1 Pro (8 cores, busy with other work), in a fresh clone, with
-Go's caches already filled. All 18 faults took 7 min 52 s and downloaded 491 MB of recordings. Unpacked, they are most
-of the 1.3 GB that the clone held afterwards. Go's modules and build cache come on top. A second run, which downloads no
-recordings, took 3 min 36 s. Another such run on the same busy machine took 7 min 20 s. `FAULTS="02 10"` downloads 126
-MB. The command prints a line for each recording that it downloads, replays and scores.
+**Time and size.** Measured on 2026-12-25 on an Apple M1 Pro (8 cores, busy with other work), in fresh clones.
+All 18 faults took 7 min 52 s once and 11 min 59 s another time, and downloaded 491 MB of recordings. Unpacked, they are
+most of the 1.3 GB that the clone held afterwards. A second run, which downloads no recordings, took 3 min 36 s. Another
+such run on the same busy machine took 7 min 20 s. Go had been used for this project on that machine before. If it has
+not on yours, the first run also downloads and builds Go's modules, which takes longer and more room. `FAULTS="02 10"`
+downloads 126 MB. The command prints a line for each recording that it downloads, replays and scores.
 
 **The table** comes first in the file, with one row for each fault and test bed. A fault gets more rows if its recordings
-[disagree](specs/README.md#when-two-recordings-disagree), and a recording that is not scored has a row of its own. The
-`verdict` is one of:
+[disagree](specs/README.md#when-two-recordings-disagree), and a recording that is not scored has a row of its own.
+`recordings` has the ids of those that the row stands for. The `verdict` is one of:
 
 - `named it`: a new alert matches the target in the [fault file](specs/faults).
 - `symptom`: none matches the target, but one matches a consequence.
