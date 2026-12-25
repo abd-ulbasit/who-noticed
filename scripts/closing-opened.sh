@@ -4,7 +4,7 @@
 # first of them, and no quiet run came between the opening and the first run of them. If it were wrong, one
 # of the six could be recorded in private, or tried again until it looked right.
 #
-# These are the runs of "Runs that nobody may start" in specs/README.md. Some of them decide nothing about an
+# They are some of the runs of "Runs that nobody may start" in specs/README.md. Some decide nothing about an
 # outage there, such as a run from a branch other than main. They fail a point here all the same, and no
 # later change mends it: this script can then not close the milestone. The one with the injection skipped is
 # in closing-due.sh, as only its report says so.
