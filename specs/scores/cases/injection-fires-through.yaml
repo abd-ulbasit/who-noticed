@@ -1,0 +1,19 @@
+format: 1
+asks: The target alert fired before the injection and never stopped. Is it listed?
+# It does not turn to firing in the window, so it is not even left out.
+run:
+  alerts:
+    - labels: {alertname: SchedulerGone, job: scheduler, severity: warning}
+      states: -5m firing
+want:
+  verdict: silent
+  earned_by: none
+  after: none
+  any_critical_after: none
+  verdict_if_pending_counted: silent
+  new: {}
+  unjudged_match: none
+  target_changed: false
+  left_out: {}
+  cannot_be_judged: []
+  quiet_refused: {}

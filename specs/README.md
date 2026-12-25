@@ -14,7 +14,7 @@ Examples use minutes after the injection: "+12" is 12 minutes after it.
 - **Window:** from the injection time to 75 minutes later. An alert that fires exactly at the end counts. One exactly at the start does not.
 - **Clock:** every time comes from Prometheus, because its times are the ones in the data.
 - **Exactness (C):** these pairs may be at most 15 seconds apart:
-  - the end of the last check that said "works", and the injection
+  - the end of the last check that said "works", and the injection. In a quiet run, which runs the checks of many faults, that is the last of them all
   - the end of the window and the start of the check after it
   - the snapshot, and the moment it was due: 90 seconds after the window, or the end of the last check if that is later
   - the last sample in the recording and the snapshot
@@ -41,14 +41,16 @@ Alerts of rules that look back a day or more are put aside first and compared on
 An alert is **new** if it passes all of these. The first one it fails is the reason shown.
 
 1. **It fires in the window:** it turns to firing after the injection time, and no later than the end of the window.
-   An alert that does not is not listed, not even as left out.
+   An alert that does not is not listed, not even as left out. That includes one that its rule had firing before the injection and never stopped.
+   If another rule makes the same alert and turns to firing in the window, point 4 holds for that one.
 2. **Its severity is not `info` or `none`.** An alert without a severity counts, and is shown as "unset".
 3. **It is not about something the check made (C).** Those objects have names that start with `proof-`, so no label value may start with that.
 4. **It was not active at the injection,** which means at the last evaluation of its rule up to that time. An evaluation exactly at that time is included. If several rules make the same alert, one that had it active is enough. Then it is left out for the whole window.
    *Pending at -1, cleared at +2, fires at +20: left out, and the reason says that it cleared.*
 5. **It fired in no quiet run (C):** no alert with the same name, namespace and job was firing in a quiet run at any time from the moment the bed was healthy, before the warm-up, to the end of the window.
    It does not matter when that alert started or which rule made it, even a rule that cannot be judged. A missing label counts as empty.
-   *Firing there from -30 to -5: left out. Only pending there: still new. It is marked, and the table marks a verdict that would change if pending counted.*
+   One that stops exactly at the moment the bed was healthy was not firing then. One that turns to firing exactly at the end of the window was.
+   *Firing there from -30 to -5: left out. Only pending there: still new. It is marked, and the table marks a verdict that would change if an alert that was only pending in a quiet run were left out too.*
 6. **Its rule can be judged,** see below.
 
 ## Target and consequence
@@ -75,7 +77,7 @@ This says what a file may list.
 | **Silent** | Nothing of all this |
 
 - **Matches:** all labels of one selector fit. A pattern must fit the whole value.
-- **Which alert earns it:** the earliest that matches. For "misleading", the earliest new one. At the same moment, to the millisecond: critical, then warning, then the rest, then by name, then by labels.
+- **Which alert earns it:** the earliest that matches. For "misleading", the earliest new one. At the same moment, to the millisecond: critical, then warning, then the rest, then by name, then by labels. For that, the labels of each alert are sorted by their names and compared one by one as text, the name before the value. If one alert runs out of labels and all before were the same, it goes first.
   For "cannot be judged", the same among the alerts of the rules that look back: the target first, then a consequence.
   *A consequence at +6 and the target at +12: "named it", 12 minutes.*
 - **Any critical alert:** the earliest new one with severity `critical`, whether it matches or not.
@@ -89,7 +91,7 @@ This says what a file may list.
   For them, absent means that nothing the metric counts has happened (limits.yaml says what that is). It does not mean that a healthy cluster never has it.
 - **Looks back a day or more:** the cluster is too young for it. Its alerts never count as new.
 - Both follow the rule set's own recording rules.
-- "Silent" is always shown with the number of rules that could not be judged.
+- "Silent" is always shown with the number of rules that could not be judged. Both kinds count, and a rule with several reasons counts once. A rule that only lacks a metric but fired is judged, so it does not count. One that looks back a day or more always counts.
 
 ## When a run is not scored
 
@@ -214,8 +216,10 @@ before that, to test them. This was written before the six were picked and befor
 ### False alarms
 
 - **A quiet run counts** if the scorer used it for every accepted recording of the six. All that count are used. More are
-  started until at least 10 count (`new_rules.quiet_runs`), however many that takes: whether one counts is decided by
-  numbers and checks, never by an alert.
+  started until at least 10 count (`new_rules.quiet_runs`): whether one counts is decided by numbers and checks, never
+  by an alert. There is one stop. Once three full quiet runs that were not [overloaded](#another-run) have ended without
+  counting, and still fewer than 10 count, no more are started, and the owner is asked. *Why: a check that cannot be
+  changed any more could fail in every quiet run, and then 10 would never count.*
 - **A false alarm:** an alert turns to firing while nothing is broken. That is
   - in a quiet run that counts, from the healthy bed, before the warm-up, to the end of the window,
   - in a scored recording of the six, from the healthy bed to the injection.
@@ -251,8 +255,8 @@ below but F, H and O.
 | **O** | Alerts of our rules about something else |
 | **W** | How many outages were withdrawn |
 
-There are no numbers yet while a run that is due has not been made. A missing score file is an error, not a zero.
-When an outage is withdrawn and when a run is due follows in a change of its own.
+There are no numbers yet before the quiet runs are over, as [Another run](#another-run) says it, or while a run that is
+due has not been made. A missing score file is an error, not a zero.
 
 ### The sentences
 
@@ -287,6 +291,64 @@ One of our rules is offered only if all of this holds:
 - It is quiet where the same state is meant, such as an app that somebody scaled to zero.
 - A reviewer found no rule that does the same in either project at its newest version, or in BlindSpot. That includes a
   rule that needs a metric our test bed does not have.
+
+### Withdrawn
+
+Before the full recordings, each of the six has a short trial on GitHub, and one quiet trial runs all checks. After the
+first full run of any of the six there is no trial any more.
+
+- **The recorder's reasons are of three kinds,** listed in [refusals.tsv](refusals.tsv). `outage` is about the outage
+  itself: its check, its injection, or how long the harm took to show. `machine` is an etcd that was too slow just before
+  the injection, or did not say how fast it is. `other` is all the rest: the clocks, the files, the snapshot. If a refused
+  run has reasons of more than one kind, `outage` decides, and else `other`. That a trial is a trial is no reason.
+- **An outage is withdrawn** if its trial, its part of the quiet trial, or a full recording is refused for a reason of the
+  kind `outage`, and it has no accepted full recording yet.
+- **An outage with an accepted full recording is never withdrawn.** The second recordings start only when each outage
+  that is left has one, or cannot be scored any more.
+- **The quiet runs that count wait longer.** They start only when each outage that is left has an accepted full
+  recording, or has had all its full runs, as [Another run](#another-run) counts them. *Why: an outage whose first run is
+  lost still gets its second one, and if that one is accepted, the quiet runs need its check.*
+- **Some runs decide nothing:** a run whose injection was skipped, and a run started from a branch other than `main`.
+  Whatever their other reasons are, they neither withdraw an outage nor count as one of its runs. They still have their
+  lines in [recordings/runs.tsv](../recordings/runs.tsv).
+- Only the recorder decides. No alert is looked at, nothing of the outage is repaired, and no other one takes its place.
+- **The quiet runs that count have no check of an outage without an accepted full recording.** Before they start, the
+  copy of each such outage in `specs/faults` is taken out, withdrawn or not. The sealed file stays as it is. *Why: such a
+  check could get every quiet run refused, or keep it from leaving a file.*
+- The page says how many were withdrawn, and why.
+
+### Another run
+
+The rule "No quiet repeats" of the [PRD](../docs/PRD.md#how-we-know-it-is-right) holds. An outage that is not withdrawn
+gets two full runs, and one more for each of these reasons, and for no other. A program finds the reasons. Nobody
+may add one or leave one out.
+
+1. **The machine was overloaded.** That is a run that the recorder refused for reasons of the kind `machine` alone. Or it
+   is an accepted recording that is [not scored](#when-a-run-is-not-scored) for an overload, also if its live and replayed
+   alerts differ. The second case gives at most two more runs for each outage.
+2. **A third recording is missing,** and no third one was made yet. This is the third one that the PRD asks for when two
+   recordings disagree. After it was made, only reason 1 gives another run. It is asked only when the quiet runs are
+   over: at least 10 [count](#false-alarms) (`new_rules.quiet_runs`), none is still running, and none is started after
+   that. *Why: a later quiet run can still leave an alert out of both recordings, and then they agree.*
+
+A run that meets both reasons gives one more run, not two.
+
+**No other run is made again.** It still counts as one of the runs of its outage. So an outage can be left with too few
+scored recordings, or without its third. Then it could not be scored. It still gets every run that is due to it, its two
+full runs and what the reasons give: what they show counts in **F**, **H** and **O**. The runs that are not made again:
+
+- **A run that left nothing,** because its job failed or was cancelled. *Why: else somebody could cancel a run to get
+  another one.* The page names each.
+- **A run that was refused for a reason of the kind `other`,** or for one of the kind `outage` after another recording was
+  accepted. For `other` the cause is found. The page names it, and links the pull request if something had to be mended.
+- **A run whose live and replayed alerts differ, and that was not overloaded.** The mistake can be in the replay. If it
+  is, the replay is mended in a pull request that the page links, and the same recording is replayed again.
+
+**Trials are not under this rule,** as a trial is never scored. Each outage gets one trial, and there is one quiet trial.
+One that left nothing, or has reasons but none of the kind `outage`, says nothing about an outage. Only then is it made
+again, before the first full run, and there are at most three of each. After a third that says nothing, the full runs
+start all the same: such a trial withdraws no outage. Any other trial decides nothing. Its run still has its line in
+[recordings/runs.tsv](../recordings/runs.tsv).
 
 ## Do we agree with BlindSpot?
 

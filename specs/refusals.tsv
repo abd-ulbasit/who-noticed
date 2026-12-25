@@ -1,0 +1,38 @@
+kind	reason
+outage	^the [a-z]+ check of fault "[^"]*" says 
+outage	^faults/[^ ]+ has no check$
+outage	^no check after the injection says broken$
+outage	^the first broken answer came 
+outage	^the injection took 
+outage	^the run stopped early: the injection ended with status 
+outage	^the run stopped early: the fault did not take effect: 
+machine	^the run stopped early: etcd's commit time before the injection is not known
+machine	^the run stopped early: etcd was slow before the injection
+other	^the manifest has format 
+other	^the injection was skipped$
+other	^the code had changes that were not committed
+other	^the warm-up was set to 
+other	^the window was set to 
+other	^the recording has no fault file$
+other	^faults/ must hold the file of fault 
+other	^the manifest ran another action than 
+other	^fault "[^"]*" has no check at moment 
+other	^a check of fault "[^"]*" ran, of which 
+other	^a check of fault "[^"]*" has the unknown moment 
+other	^the [a-z]+ check of fault "[^"]*" ended .* before it started$
+other	^the [a-z]+ check of fault "[^"]*" did not run what its fault file has$
+other	^the [a-z]+ check of fault "[^"]*" is stored as 
+other	^healthy is missing$
+other	^inject_start is .* after healthy
+other	^a check before the injection ended .* after inject_start$
+other	^the last check before the injection ended 
+other	^inject_start and inject_end of a quiet run are 
+other	^inject_end is .* before inject_start$
+other	^the [a-z]+ check of fault "[^"]*" started .* before 
+other	^window_end is missing$
+other	^window_end is .* after inject_start
+other	^the first check at the end started 
+other	^the last sample is 
+other	^the snapshot was made .* before it was due$
+other	^the snapshot was made .* after it was due
+-	^trial run: never scored$

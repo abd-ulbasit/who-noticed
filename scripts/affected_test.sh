@@ -17,6 +17,9 @@ expect() {
 
 go="affected fmt fuzz test text vet"
 deciding="affected fmt fuzz mutate test text vet"
+# The reasons of a run are read out of these two, by a check in "recordings".
+expect "a Go file with reasons of a run" "affected fmt fuzz mutate recordings test text vet" internal/proof/proof.go
+expect "a Go file of the recorder" "affected fmt fuzz recordings test text vet" internal/record/save.go
 expect "a page" text docs/PRD.md
 expect "the definitions, which no program reads" text specs/README.md
 expect "a page among the fault files, which tests read whole" check specs/faults/README.md
@@ -62,7 +65,7 @@ done
 
 # Before a merge everything runs. So what a draft runs must be a part of it.
 all=$(sed -n 's/^check: \([^#]*\)##.*/\1/p' Makefile)
-for target in $deciding; do has "$all" "$target" || fail "make check does not run $target"; done
+for target in $deciding recordings; do has "$all" "$target" || fail "make check does not run $target"; done
 
 ((!failed)) || exit 1
 echo "OK: affected.sh"

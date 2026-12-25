@@ -21,8 +21,9 @@ affected: ## Try the rules for what a draft pull request runs
 healthy: ## Try the health check of the test bed on made-up answers
 	bed/healthy_test.sh
 
-facts: ## Count the rules in the pinned chart and compare with bed/facts.txt
+facts: ## Compare the pinned chart with bed/facts.txt, and promtool's version with the chart's
 	bed/facts.sh
+	scripts/facts_test.sh
 
 rulesets: ## Get both rule sets and check their checksums and rule counts
 	rulesets/test.sh
@@ -35,6 +36,7 @@ recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/table_test.sh
 	recordings/score_test.sh
 	recordings/compare_test.sh
+	recordings/refusals_test.sh
 	recordings/missed_test.sh
 	recordings/alarms_test.sh
 	recordings/test.sh
