@@ -10,11 +10,16 @@ defaults:
 jobs:
   bed:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60 # the downloads step alone may wait for more than 20 minutes
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # As in record.yml, so that the step can be tried without a recording.
+      - run: recordings/downloads.sh
       # bed/healthy.sh names alerts while it waits for a healthy bed, and this log is public.
       - run: make up 2>&1 | recordings/hide-alerts.sh
       - run: make facts-live
