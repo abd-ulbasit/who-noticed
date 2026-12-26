@@ -33,26 +33,39 @@ scored_of() {
 #   footnote takes the lines below it with it;
 # - "$", and a word after three backticks: GitHub draws math and diagrams from those, and may show none of
 #   their text. Three backticks with nothing after them show what is in them;
-# - an image, a link without text, and a link with more than an address between its brackets, or with no ")"
-#   on its line: a title is not shown.
+# - an image, a link without text, and a link with more than a plain address between its brackets, or with
+#   no ")" on its line: a title is not shown. A "\" or a "<" in the address can keep the ")" from closing
+#   the link, and then the next line is its title, so neither counts as plain.
 # Code, such as details.md, may have all of these. Code is only what has four spaces under a heading and an
 # empty line: four spaces elsewhere can continue a paragraph or a list item, and HTML there counts. Above the
 # first sentence is the heading or an empty line: else an open link or the like above could take the
 # sentences in.
+# Of what it finds first, it says the line and the kind, never the words, which can name one of the six.
 hides_nothing() {
   [[ -f $page ]] && awk -v heading="$heading" '
+    function no(kind) {print "line " NR " of the page: " kind; exit 1}
     {code = /^    / && (code || (before == "" && above ~ /^##? /))}
-    {links = $0; gsub(/\]\([^ \t()"\047]*\)/, "", links)}
-    /<!--/ {exit 1}
-    !code && (/<[A-Za-z\/!?]/ || /~|\$|\]:|!\[|\[[ \t]*\]\(/ || /```[ \t]*[^ \t`]/ || links ~ /\]\(/) {exit 1}
-    /^[0-9]+ of the [a-z]+ outages could be scored\.$/ && before != "" && before != heading {exit 1}
-    {above = before; before = $0}' "$page"
+    {links = $0; gsub(/\]\([^ \t()"\047\\<]*\)/, "", links)}
+    /<!--/ {no("an HTML comment")}
+    !code && /<[A-Za-z\/!?]/ {no("an HTML tag")}
+    !code && /~/ {no("\"~\", which strikes out")}
+    !code && /\$/ {no("\"$\", which starts math")}
+    !code && /\]:/ {no("\"]:\", which starts a link definition or a footnote")}
+    !code && /!\[/ {no("an image")}
+    !code && /\[[ \t]*\]\(/ {no("a link without text")}
+    !code && /```[ \t]*[^ \t`]/ {no("a word after three backticks")}
+    !code && links ~ /\]\(/ {no("a link with more than a plain address, or with no \")\" on its line")}
+    /^[0-9]+ of the [a-z]+ outages could be scored\.$/ && before != "" && before != heading {
+      no("a first sentence that does not start a paragraph")
+    }
+    {above = before; before = $0}' "$page" >&2
 }
 
 # The runs: each line of seen.tsv that says that the run left nothing, a trial too, or that a run which is
 # not a trial was refused, and the run that due.tsv has behind each withdrawn outage. Without a line of the
 # six in the one, or any line in the other, nothing was looked at. The address has GitHub's id of the run, not
-# its number. It stands on a line without "|", as GitHub drops the cells that a table has no column for.
+# its number. It stands on a line without "|", as GitHub drops the cells that a table has no column for, and
+# at the start of a line or after a blank or "(": else it can be a part of another address.
 runs_linked() {
   local numbers number id lines address='https://github\.com/abd-ulbasit/who-noticed/actions/runs/'
   [[ -n $ran && -f $page ]] || return 1
@@ -65,8 +78,8 @@ runs_linked() {
   for number in $numbers; do
     id=$("$jq" -r --arg number "$number" '.[] | select((.number | tostring) == $number) | .id' <<<"$titled") &&
       [[ $id =~ ^[0-9]+$ ]] || return 1
-    # Not as the beginning of a longer number.
-    grep -qE "$address$id([^0-9]|\$)" <<<"$lines" || return 1
+    # Not as the end of another address, and not as the beginning of a longer number.
+    grep -qE "(^|[[:blank:](])$address$id([^0-9]|\$)" <<<"$lines" || return 1
   done
 }
 
@@ -124,14 +137,15 @@ nothing_of_theirs() {
     ! grep -qxF -- "$theirs" "$page"
 }
 
-# under_header <table of "make table" or "make score">: the lines of the page in a table with the two lines
-# that head that one. Elsewhere GitHub can drop a row, or some of its cells.
+# under_header <table of "make table" or "make score">: the lines of the page in a table that begins, after an
+# empty line, with the two lines that head that one. Elsewhere GitHub can drop a row, or some of its cells:
+# right under another table, the two lines are only rows of that one.
 under_header() {
   awk 'NR == FNR {if (/^\|/ && n < 2) head[++n] = $0; next}
     !/^\|/ {under = 0}
     under {print}
-    before == head[1] && $0 == head[2] {under = 1}
-    {before = $0}' "$1" "$page"
+    above == "" && before == head[1] && $0 == head[2] {under = 1}
+    {above = before; before = $0}' "$1" "$page"
 }
 
 # Each outage with an accepted recording has a row for each set in the tables of "make table" and "make
@@ -153,7 +167,7 @@ rows_of_six() {
 our_page_points() {
   local sentences=$1 phrase
   page=$2
-  point "the page hides nothing: no HTML, nothing struck out, and the sentences start a paragraph" "$page" \
+  point "the page has nothing that GitHub may leave out or draw, and its sentences start a paragraph" "$page" \
     hides_nothing
   point "each run that left nothing, was refused or withdrew an outage is linked on the page, outside tables" \
     "$page" runs_linked

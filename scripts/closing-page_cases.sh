@@ -116,7 +116,8 @@ page_cases() {
   failed=$was
 
   heading='## What our rules did'
-  hidden=$(fail "the page hides nothing: no HTML, nothing struck out, and the sentences start a paragraph" page.md)
+  hidden="the page has nothing that GitHub may leave out or draw, and its sentences start a paragraph"
+  hidden=$(fail "$hidden" page.md)
   linked="each run that left nothing, was refused or withdrew an outage is linked on the page, outside tables"
   linked=$(fail "$linked" page.md)
   again_fails=$(fail "recordings/new-rules.sh goes through again" .runs/milestone-4/new-rules.log)
@@ -183,11 +184,45 @@ page_cases() {
     add '' '[more](#next "' '| 23 | awesome | MadeUp |' '")'
   page_plant -published "a link title on the next line" "$hidden" add '[more](#next' '"MadeUp")'
   page_plant -published "an image" "$hidden" add '![MadeUp](x.png)'
+  # A backslash, or "<", can keep a ")" from closing the link, and then the next line is its title.
+  titled_next() { drop "- $lost" && add '' "[more]($1" "'$lost')"; }
+  lost=https://github.com/abd-ulbasit/who-noticed/actions/runs/1024
+  # The address after a quote is no link either, so two points see these.
+  unlinked=$(all "$hidden" "$linked")
+  page_plant -published "a run in a title after a backslash" "$unlinked" titled_next '#a\)'
+  page_plant -published "a run in a title after an angle bracket" "$unlinked" titled_next '<)>'
+  phrase_titled() {
+    turn "It is a home-made test. " "" &&
+      turn "$heading"$'\n\n' "$heading"$'\n\n[more](#a\\)\n"It is a home-made test")\n\n'
+  }
+  page_plant -published "a phrase only in a title after a backslash" "$hidden" phrase_titled
+
+  # The point says which line and what kind, and not the words of the line, which can name one of the six.
+  # named <case> <kind> <line>...: the lines end the page, and the last of them is the one that is named.
+  named() {
+    paged -published add '' "${@:3}"
+    closing -published page.md
+    grep -qxF "line $(grep -c '' "$repo/page.md") of the page: $2" <<<"$out" && [[ $status == 1 && $out != *unsaid* ]] ||
+      report_case "$1"
+  }
+  named "names a comment" "an HTML comment" 'unsaid <!--'
+  named "names a tag" "an HTML tag" 'unsaid <br>'
+  named "names a tilde" '"~", which strikes out' 'unsaid ~'
+  named "names a dollar" '"$", which starts math' 'unsaid $'
+  named "names a definition" '"]:", which starts a link definition or a footnote' '[unsaid]: x'
+  named "names an image" "an image" '![unsaid](x.png)'
+  named "names a link without text" "a link without text" '[ ](unsaid)'
+  named "names a block of code" "a word after three backticks" '```unsaid'
+  named "names a link" 'a link with more than a plain address, or with no ")" on its line' '[more](#unsaid "x")'
+  paged -published turn "$heading"$'\n\n' "$heading"$'\n\nunsaid\n'
+  closing -published page.md
+  # The heading, the empty line and "unsaid" are lines 3 to 5.
+  grep -qxF "line 6 of the page: a first sentence that does not start a paragraph" <<<"$out" ||
+    report_case "names the first sentence"
 
   # The runs.
-  lost=https://github.com/abd-ulbasit/who-noticed/actions/runs/1024
   titled_link() { drop "- $lost" && add '' "[more](#next \"$lost\")"; }
-  page_plant -published "a run linked only in a link title" "$hidden" titled_link
+  page_plant -published "a run linked only in a link title" "$unlinked" titled_link
   no_text() { drop "- $lost" && add "- [ ]($lost)"; }
   page_plant -published "a run linked only by a link without text" "$hidden" no_text
   worded() { drop "- $lost" && add '' "\`\`\` text $lost" '```'; }
@@ -207,6 +242,11 @@ page_cases() {
   page_plant -published "the trial that withdrew an outage is not linked" "$linked" drop "- $withdrew"
   page_plant -published "a link that is the beginning of another number" "$linked" turn "$lost" "${lost}0"
   page_plant -published "a link to another repository" "$linked" turn "$lost" "${lost/abd-ulbasit/other}"
+  page_plant -published "a run only in the query of another address" "$linked" \
+    turn "- $lost" "- [more](https://example.com/?u=$lost)"
+  page_plant -published "a run only in the path of another address" "$linked" \
+    turn "- $lost" "- [more](https://example.com/$lost)"
+  page_passes -published "a run's address at the start of a line" turn "- $lost" "$lost"
   page_passes -published "a link inside a link of Markdown" turn "- $lost" "- [the run]($lost) left nothing"
   refused() { columns case/seen.tsv "\$1 == $1 && \$2 == \"$2\" {\$8 = \"$3\"} {print}"; }
   page_plant -published "a refused full run that is not linked" "$linked" refused 22 19 other
@@ -278,6 +318,7 @@ page_cases() {
   page_plant -published "a row of the two sets left out" "$no_rows" drop '| 23 | awesome | MadeUp |'
   page_plant -published "the second row of an outage left out" "$no_rows" drop '| 19 | awesome | MadeUp again |'
   page_plant -published "a row of our rules left out" "$no_rows" turn '| 23 | yours | MadeUp |' ''
+  page_plant -published "a row of stack-defaults left out" "$no_rows" drop '| 23 | stack-defaults | MadeUp |'
   page_plant -published "a row changed" "$no_rows" turn '| 22 | awesome | MadeUp |' '| 22 | awesome | Made |'
   page_plant -published "no table of make table" "$no_rows" rm .runs/milestone-4/table.md
   page_plant -published "no table of make score" "$no_rows" rm .runs/score/table.md
@@ -287,6 +328,10 @@ page_cases() {
   # A table with fewer columns than the row has drops the verdict.
   page_plant -published "the rows under a narrower header" "$no_rows" \
     turn $'| fault | rule set | verdict |\n|---|---|---|' $'| fault |\n|---|'
+  # Right under a narrower table, the two header lines are rows of it. above <last column of a header>
+  above() { turn "| fault | rule set | $1 |" $'| a |\n|---|\n'"| fault | rule set | $1 |"; }
+  page_plant -published "a narrower table right above the header" "$no_rows" above verdict
+  page_plant -published "a narrower table right above the header of our rules" "$no_rows" above "our verdict"
   page_plant -published "the rows under other names of columns" "$no_rows" \
     turn '| fault | rule set | verdict |' '| fault | rule set | note |'
   moved() { turn $'| 23 | awesome | MadeUp |\n' '' && add '' '| 23 | awesome | MadeUp |'; }
@@ -306,6 +351,8 @@ page_cases() {
   }
   page_passes -at-once "a bad result at once, as at-once.md has it" bad_at_once
   page_plant -at-once "a row of the two sets at once" "$told" add '| 24 | stack-defaults | silent |'
+  page_plant -at-once "a verdict of stack-defaults from details.md at once" "$told" \
+    add $'    19\t19-a\tstack-defaults\tsilent\tMadeUp'
   page_plant -at-once "a row of theirs without the first bar" "$told" add '19 | awesome | silent'
   page_plant -at-once "a verdict of theirs from details.md at once" "$told" add $'    19\t19-a\tawesome\tsilent\tMadeUp'
   all_details() { sed '$d' case/new-rules/details.md >>page.md; }

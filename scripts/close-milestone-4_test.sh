@@ -217,9 +217,9 @@ report_case() {
 closing() {
   status=0
   out=$(cd "$repo" && PATH="$tmp/bin:$PATH" scripts/close-milestone-4.sh "$@" 2>&1) || status=$?
-  # Neither the number of a run of GitHub nor that of an error of curl is an id.
+  # Neither the number of a run of GitHub, of a line of the page nor of an error of curl is an id.
   local said
-  said=$(sed -E 's/ run [0-9]+ / /g; s/curl: \(22\)//' <<<"$out")
+  said=$(sed -E 's/ run [0-9]+ / /g; s/^line [0-9]+ of the page: //; s/curl: \(22\)//' <<<"$out")
   ! grep -qE "(^|[^0-9a-f])(19|2[0-4])([^0-9a-f]|\$)|MadeUp|made up|$at" <<<"$said" ||
     report_case "an outage, a verdict or an alert is printed"
 }
