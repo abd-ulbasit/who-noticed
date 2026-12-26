@@ -57,6 +57,7 @@ closing: ## Try the scripts that close the milestones on made-up runs
 	scripts/close-milestone-3_test.sh
 	scripts/closing-sealed_test.sh
 	scripts/close-milestone-4_test.sh
+	scripts/closing-seam_test.sh
 
 fmt: ## Fail if gofmt would change a Go file
 	@found=$$(gofmt -l $$(git ls-files --cached --others --exclude-standard "*.go")) || exit 1; \

@@ -120,9 +120,10 @@ deletes every score file in `.runs/`, also those you made, so that the table hol
 result is printed here: the authors of the rule sets
 [see the table before it is public](docs/PRD.md#risks-and-when-to-stop).
 
-On an Apple M1 Pro (8 cores, busy with other work), with empty Go caches, `make table` took 4 min 15 s. It downloaded
-43.9 MB of recordings (106 MB unpacked). It needs about 1.8 GB of disk in all, with Go's modules, toolchain and build
-cache.
+`make table` downloads all 53 accepted recordings, 491 MB by [the index](recordings/index.tsv). Unpacked, they take
+about 1.2 GB. In a fresh clone on an Apple M1 Pro (8 cores, busy with other work), `make table MILESTONE=3`, which takes
+the same recordings, took 14 min 47 s on 2026-12-26. Go had been used for this project on that machine before. Where it
+has not, Go's modules, toolchain and build cache come on top.
 
 Each row of the table names its test bed, and each written prediction says whether it was written before the first
 recording of its outage. The date of a prediction is when its line of [predictions.csv](predictions.csv) came to
