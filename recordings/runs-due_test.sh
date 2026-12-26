@@ -70,6 +70,8 @@ due() {
 }
 # line <id or quiet>: its next and extra in next.tsv.
 line() { awk -F'\t' -v what="$1" '$1 == what {print $2 " " $4}' <<<"$next"; }
+# why <id>: its why in next.tsv.
+why() { awk -F'\t' -v what="$1" '$1 == what {print $3}' <<<"$next"; }
 
 # Every case of specs/next-run.yaml.
 all=$("$yq" -o=json . "$root/specs/next-run.yaml")
@@ -101,48 +103,8 @@ one() {
     "$(tr ' ' '\n' <<<"${ids[$1]}" | sort | tr '\n' ' ')"
   same "$of: state of 19 in due.tsv" "$(awk -F'\t' '$1 == "19" {print $2}' "$folder/due.tsv")" "$state"
 }
-# What the script does not follow yet: decision 5 of the PRD, by which a run that left nothing, or was refused
-# for a reason of the kind "other", is made again. Each of these cases has to come out wrong, so each was seen
-# failing, and none can stay here when the script follows. Then the list goes.
-not_yet='Both runs left nothing. Each gives one more.
-Three left nothing. The third gives no other, and the fourth is still to come.
-Four left nothing. There is no fifth.
-The second was cancelled. It is made again.
-It is made again at once. It does not wait for the quiet runs.
-Another one has no accepted recording yet. The run that is made again waits for it like any second one.
-The run was made again, and it is accepted.
-The machine was too slow for the run that was made again. That is a reason of its own.
-The second was lost, and so were the two that were made for it.
-And the machine was too slow for the last of these. That still gives another.
-One was refused for the files, two left nothing. The limit is for both together.
-Two for an overload are used up, and two for runs that left nothing. The limits are apart.
-A fifth run after four that left nothing is refused for the outage. It is extra, so it withdraws nothing.
-Its injection was to be skipped, but it left nothing that says so. On main that is a lost run.
-The second was refused for the files. The cause is found, and the run is made again.
-Too slow, and the clocks were wrong, four times. The kind other decides, and that has a limit.
-The third left nothing. It is made again.
-And that was scored.
-The third was lost, and so were the two that were made for it.
-Two were lost before the two that are scored, and the third is lost too. The limit is used up.
-And the one more left nothing. That gives one more again.
-One lost both of its runs. It gets two more.
-Another one lost two runs. It gets two more and can still be scored, so the second recordings wait for it.
-Two left nothing, and the run made for one of them is refused for the outage. It is due, so it withdraws.
-One lost three runs. Its fourth is still to come, and if that is accepted, its check is needed.'
-waiting=0
-for number in "${!want[@]}"; do
-  if grep -qxF -- "${asks[number]}" <<<"$not_yet"; then
-    waiting=$((waiting + 1))
-    before=$failed failed=0
-    one "$number" 2>/dev/null
-    wrong=$failed failed=$before
-    ((wrong)) || same "case $number (${asks[number]})" "right" "still wrong. Take it off the list not_yet"
-  else
-    one "$number"
-  fi
-done
-same "cases on the list not_yet" "$waiting" "$(grep -c . <<<"$not_yet")"
-echo "tried $cases cases of specs/next-run.yaml, $waiting of them not followed yet"
+for number in "${!want[@]}"; do one "$number"; done
+echo "tried $cases cases of specs/next-run.yaml"
 
 # Cases of this test. The first has a number of its own for each of them.
 own='[
@@ -283,7 +245,8 @@ the rest is in .runs/milestone-902/next.tsv"
 fresh
 mkdir -p "$repo/specs/faults"
 touch "$repo/specs/faults/19.yaml" "$repo/specs/faults/20.yaml"
-runs "1 19 kept 19-r4 -" "2 19 lost - -" "3 20 lost - -" "4 20 lost - -"
+runs "1 19 kept 19-r4 -" "2 19 lost - -" "3 19 lost - -" "4 19 lost - -" \
+  "5 20 lost - -" "6 20 lost - -" "7 20 lost - -" "8 20 lost - -"
 says "a check to take out" "start now: 10 quiet runs
 before the quiet runs, take out specs/faults/20.yaml: it has no accepted full recording
 no due.tsv: the quiet runs are not over" "done -" no
@@ -311,18 +274,26 @@ fresh
 runs "1 19 cancelled - -"
 says "a cancelled run is a lost one" "start now: a full run of 19 and 20
 no due.tsv: the quiet runs are not over" "run -" no
+same "a cancelled run gives one more, and is named" "$(why 19)" "1 of its 3 runs are made (run 1)"
+fresh
+runs "1 19 kept 19-r1 other"
+says "a run refused for the files or the clocks" "start now: a full run of 19 and 20
+no due.tsv: the quiet runs are not over" "run -" no
+same "such a run gives one more, and is named" "$(why 19)" "1 of its 3 runs are made (run 1)"
 fresh
 runs "1 19 lost - -" "1 19 lost - -" "2 20 lost - -"
-says "two jobs of one run, both within what is allowed" "start now: a full run of 20
-no due.tsv: the quiet runs are not over" "done -" no
+says "two jobs of one run, both within what is allowed" "start now: a full run of 19 and 20
+no due.tsv: the quiet runs are not over" "run -" no
+# Where one of these has to be extra, or to count for nothing, lost runs come first and use up their limit.
 fresh
-runs "1 19 lost - -" "2 19 lost - -" "2 19 lost - -"
-refused "two jobs of one run, one of them extra" "run 2 has 2 jobs of outage 19"
-runs "1 19 kept 19-r4 -" "2 19 kept 19-r5 -" "2 19 lost - -"
-refused "two jobs of one run, and the other order makes one extra" "run 2 has 2 jobs of outage 19"
+runs "1 19 lost - -" "2 19 lost - -" "3 19 lost - -" "4 19 lost - -" "4 19 lost - -"
+refused "two jobs of one run, one of them extra" "run 4 has 2 jobs of outage 19"
+runs "1 19 lost - -" "2 19 lost - -" "3 19 kept 19-r4 -" "4 19 kept 19-r5 -" "4 19 lost - -"
+refused "two jobs of one run, and the other order makes one extra" "run 4 has 2 jobs of outage 19"
 # Only one of the other orders of these three differs from the one given, and it is not the reversed one.
-runs "1 19 kept 19-r1 other" "1 19 kept 19-r2 machine" "1 19 kept 19-r3 other"
-refused "three jobs of one run" "run 1 has 3 jobs of outage 19"
+runs "1 19 lost - -" "2 19 lost - -" \
+  "3 19 kept 19-r1 other" "3 19 kept 19-r2 machine" "3 19 kept 19-r3 other"
+refused "three jobs of one run" "run 3 has 3 jobs of outage 19"
 
 # Trials.
 fresh
@@ -530,13 +501,14 @@ other "two runs of 20 are running" wait "start now: nothing" "2 20 running - -" 
 other "20 is at its third run, after a slow machine" wait "start now: nothing" \
   "2 20 kept 20-r2 machine" "3 20 running - -" "4 20 running - -"
 other "only extra runs of 20 are running" run "start now: a full run of 19
-run 4 of outage 20 is extra: a person has to look
-run 5 of outage 20 is extra: a person has to look" \
-  "2 20 lost - -" "3 20 lost - -" "4 20 running - -" "5 20 running - -"
+run 6 of outage 20 is extra: a person has to look
+run 7 of outage 20 is extra: a person has to look" \
+  "2 20 lost - -" "3 20 lost - -" "4 20 lost - -" "5 20 lost - -" "6 20 running - -" "7 20 running - -"
 
 # With nothing accepted, no quiet run can count.
 fresh
-runs "1 19 lost - -" "2 19 lost - -" "3 20 lost - -" "4 20 lost - -"
+runs "1 19 lost - -" "2 19 lost - -" "3 19 lost - -" "4 19 lost - -" \
+  "5 20 lost - -" "6 20 lost - -" "7 20 lost - -" "8 20 lost - -"
 says "no recording of the six is accepted" "start now: nothing
 ask the owner: no recording of the six is accepted, so no quiet run can count
 no due.tsv: the quiet runs are not over" "done -" no
@@ -565,10 +537,11 @@ same "a quiet run that the scorer refused for an overload and more is not one of
 fresh
 mkdir -p "$repo/specs/faults"
 touch "$repo/specs/faults/19.yaml" "$repo/specs/faults/20.yaml"
-runs "1 19 lost - -" "2 19 lost - -" "3 19 kept 19-r4 -" "4 20 kept 20-r6 -"
+runs "1 19 lost - -" "2 19 lost - -" "3 19 lost - -" "4 19 lost - -" \
+  "5 19 kept 19-r4 -" "6 20 kept 20-r6 -"
 says "the accepted recording of 19 is extra" "start now: a full run of 20, 10 quiet runs
-run 3 of outage 19 is extra: a person has to look
-no due.tsv: the quiet runs are not over" "done 3" no
+run 5 of outage 19 is extra: a person has to look
+no due.tsv: the quiet runs are not over" "done 5" no
 rm -r "$repo/specs/faults"
 
 # One run of GitHub, an accepted job of 19 and one refused for the outage: its list decides, in either order.
@@ -592,14 +565,16 @@ says "both jobs in one run of a withdrawn outage" "start now: a full run of 20
 run 4 of outage 19 is extra: a person has to look
 no due.tsv: a run is extra" "withdrawn 4" no
 fresh
-runs "1 19 lost - -" "2 19 lost - -" "3 19 kept 19-r4 -" "3 19 kept 19-r9 outage"
+runs "1 19 lost - -" "2 19 lost - -" "3 19 lost - -" "4 19 lost - -" \
+  "5 19 kept 19-r4 -" "5 19 kept 19-r9 outage"
 says "both jobs in one extra run" "start now: a full run of 20
-run 3 of outage 19 is extra: a person has to look
-no due.tsv: the quiet runs are not over" "done 3" no
+run 5 of outage 19 is extra: a person has to look
+no due.tsv: the quiet runs are not over" "done 5" no
 
 # Each run with several jobs is named, as the order of any of them may decide.
 fresh
-runs "4 19 lost - -" "4 19 kept 19-r8 machine" "5 19 lost - -" "5 19 kept 19-r9 machine"
+runs "1 19 lost - -" "2 19 lost - -" \
+  "4 19 lost - -" "4 19 kept 19-r8 machine" "5 19 lost - -" "5 19 kept 19-r9 machine"
 refused "two runs with two jobs each" "run 4 has 2 jobs and run 5 has 2 jobs of outage 19"
 
 ((failed == 0)) || exit 1
