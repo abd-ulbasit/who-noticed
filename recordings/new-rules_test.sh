@@ -467,12 +467,13 @@ for line in '4	19	full	main	lost	no	-' '4	19	full	main	lost	no	-	-	-' 'four	19	f
   echo "$line" >>"$repo/$file"
   refused "seen.tsv has: $line" "FAIL: $file has a line that this script does not read"
 done
-# The reason of a refused run is in the index alone: no line there, or one of an accepted recording.
-for recording in 19-gone 19-0; do
+# The reason of a refused run is in the index alone: no line there, one of an accepted recording, or no reason.
+for recording in 19-gone 19-0 19-mute; do
   one_outage
+  refused_run 19 mute ''
   seen 4 19 full main kept no "$recording" other
-  want="FAIL: .runs/milestone-9/index.tsv has no refused recording $recording of run 4."
-  refused "run 4 has the refused recording $recording" "$want Run make table MILESTONE=9 again"
+  want="FAIL: .runs/milestone-9/index.tsv has no reason for a refused recording $recording of run 4."
+  refused "run 4 has the refused recording $recording" "$want See recordings/index.tsv"
 done
 
 due=.runs/milestone-9/due.tsv

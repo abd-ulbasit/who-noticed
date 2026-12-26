@@ -126,8 +126,8 @@ while IFS=$'\t' read -r run id state recording; do
     cancelled) wrong='its job was cancelled and left nothing' ;;
     *) # The reason of the recorder, word for word.
       wrong=$(awk -F'\t' -v id="$recording" \
-        '$1 == id && $3 == "no" {print $4; found = 1} END {exit !found}' "$index") ||
-        fail "$index has no refused recording $recording of run $run. Run make table MILESTONE=$milestone again"
+        '$1 == id && $4 != "" {print $4; found = 1} END {exit !found}' "$index") ||
+        fail "$index has no reason for a refused recording $recording of run $run. See recordings/index.tsv"
       ;;
   esac
   unusable+=$'\n'"$id	$run	$wrong"
