@@ -12,13 +12,39 @@ concurrency:
   group: check-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  check:
-    # main takes only a commit with a green "check". A draft runs less, so its job has another name:
-    # a skipped or shorter "check" would count as green.
-    name: ${{ github.event.pull_request.draft && 'draft' || 'check' }}
+  # Which parts of "make check" this run needs: all of them, but for a draft.
+  plan:
     runs-on: ubuntu-24.04
-    # Only against a job that hangs. All checks take 10 to 15 minutes, by the machine that GitHub gives.
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # GitHub merges the change into main for this run, so the first parent is main
+      - id: plan
+        shell: bash # with pipefail
+        env:
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          targets=check
+          if [[ $DRAFT == true ]]; then
+            targets=$(git diff --name-only --no-renames HEAD^1 HEAD | scripts/affected.sh)
+          fi
+          parts=$(scripts/parts.sh <<<"$targets")
+          echo "parts=$parts" | tee -a "$GITHUB_OUTPUT"
+  part:
+    needs: plan
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    # Only against a job that hangs.
     timeout-minutes: 25
+    strategy:
+      fail-fast: false # a part that fails does not stop the others: one run shows all that is wrong
+      max-parallel: 5
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.parts) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,12 +53,25 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - if: ${{ !github.event.pull_request.draft }}
-        run: make check
-      - name: Only what the change affects
-        if: ${{ github.event.pull_request.draft }}
-        shell: bash # with pipefail
+      - env:
+          TARGETS: ${{ matrix.targets }}
+        run: make $TARGETS
+  check:
+    # main takes only a commit with a green "check". A draft runs less, so this job has another name:
+    # a shorter "check" would count as green.
+    name: ${{ github.event.pull_request.draft && 'draft' || 'check' }}
+    needs: [plan, part]
+    # Also after a failure and in a cancelled run: GitHub counts a skipped "check" as green.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        if: always() # a step without this is skipped in a cancelled run
+        env:
+          PLAN: ${{ needs.plan.result }}
+          PART: ${{ needs.part.result }}
+          PARTS: ${{ needs.plan.outputs.parts }}
         run: |
-          targets=$(git diff --name-only --no-renames HEAD^1 HEAD | scripts/affected.sh)
-          echo "running:" $targets
-          make $targets
+          echo "plan: $PLAN, parts: $PART"
+          [[ $PLAN == success && $PART == success && $PARTS == '['?*']' ]]
