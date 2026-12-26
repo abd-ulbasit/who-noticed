@@ -5,7 +5,7 @@
 # Sourced, never run: by a script that has set -euo pipefail, stands in the repository root, and has set
 # $out to the folder that "make table" left, such as .runs/milestone-2.
 # It gives: point, holds, release_points, bed_point, number_points, recording_points, stranger_points,
-# page_points, table_points, whole_table_points, and $failed, which is 1 after a point that failed.
+# page_points, and $failed, which is 1 after a point that failed.
 # No output of a point names a fault, a verdict, an alert or a recording, so that it can be passed on.
 # shellcheck disable=SC2016 # in single quotes, $ is read by awk or jq, not by the shell
 # shellcheck disable=SC2034 # $failed is read by the scripts that source this
@@ -268,48 +268,4 @@ page_points() {
   for sentence; do
     point "the page says \"$sentence\"" "$page" says "$sentence"
   done
-}
-
-# The points above look for words. The ones below hold the published page against what the program wrote,
-# so that no typing mistake and no table edited by hand is published as our result. They come after
-# page_points, which leaves the part under "## The table" in $part.
-number_row='^ *[|] *[0-9]+ *[|]'
-# rows_are_ours <pattern> <table.md>: the lines of that form under "## The table" are those of that form in
-# the table, byte for byte, each once and in its order. The table must have the row of an outage among them.
-rows_are_ours() {
-  local ours
-  ours=$(grep -E "$1" "$2") && grep -qE "$number_row" <<<"$ours" && [[ $(grep -E "$1" <<<"$part") == "$ours" ]]
-}
-# A line with nothing but one of these words still stands where something was to be written. grep gives 1
-# if it read the file and found none.
-no_placeholder() {
-  local status=0
-  grep -qxE '[[:space:]]*(ANSWERS|CLOSED-2|CLOSED-3)[[:space:]]*' "$1" || status=$?
-  [[ $status == 1 ]]
-}
-# table_points <page> <pattern of the lines of the long table that are compared>
-table_points() {
-  local file
-  point "the rows under \"## The table\" are those of the table, each once and in its order" "$1" \
-    rows_are_ours "$2" "$out/table.md"
-  for file in "$1" docs/milestones/2.md docs/milestones/3.md; do
-    point "no placeholder is left" "$file" no_placeholder "$file"
-  done
-}
-# The rows of 8 columns above "## The table" are those of the short table. What short-table.sh says about
-# an error is not passed on, as it names an outage.
-short_table_is_ours() {
-  local ours found
-  ours=$(recordings/short-table.sh "$table" 2>/dev/null) ||
-    { echo "recordings/short-table.sh $table gives no table: run it to see why" >&2; return 1; }
-  # Between 8 cells and the two outer | are 10 fields.
-  found=$(awk -F'|' '$0 == "## The table" {exit} NF == 10 && $2 ~ /^ *[0-9]+ *$/' "$1") &&
-    [[ $found == "$ours" ]]
-}
-# whole_table_points <page>: the short table, and the whole table in a file beside the page:
-# docs/results-table.md for docs/results.md.
-whole_table_points() {
-  local beside=${1%.md}-table.md
-  point "the short table is what recordings/short-table.sh prints" "$1" short_table_is_ours "$1"
-  point "the table beside the page is the program's, byte for byte" "$beside" same_table "$beside" "$out/table.md"
 }

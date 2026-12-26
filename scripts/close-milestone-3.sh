@@ -8,12 +8,14 @@
 # THEIRS and OURS are two table.md files of "make score": the stranger's and ours. PAGE is the page with
 # the published table. A path is from the repository root, or absolute. The rows of PAGE under "## The
 # table" must be those of .runs/milestone-3/table.md, and those of its short table, above, what
-# recordings/short-table.sh prints. Beside PAGE lies the whole table.md, with -table before .md.
+# recordings/short-table.sh prints, with the line that names its columns. No other row of an outage is on the
+# page. Beside PAGE lies the whole table.md, with -table before .md.
 # One line for each point, OK or FAIL, with its file. Never a fault, a verdict, an alert or an answer, so
 # that the output can be passed on. There is no stop rule here.
 # Exit status: 0 every point holds, 1 a point fails, 2 wrong arguments.
-# The points on the releases, the recordings, the stranger's table and the page are in closing.sh. The
-# comparison of the runs on GitHub with runs.tsv is in closing-runs.sh.
+# The points on the releases, the recordings, the stranger's table and the page are in closing.sh. Those that
+# hold the page against what the program wrote are in closing-published.sh, and the comparison of the runs on
+# GitHub with runs.tsv is in closing-runs.sh.
 # shellcheck disable=SC2016 # in single quotes, $ is read by awk or jq, not by the shell
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -31,6 +33,8 @@ done
 out=.runs/milestone-3
 # shellcheck source=scripts/closing.sh
 source scripts/closing.sh
+# shellcheck source=scripts/closing-published.sh
+source scripts/closing-published.sh
 # shellcheck source=scripts/closing-runs.sh
 source scripts/closing-runs.sh
 # The six faults of milestone 2 are not recorded again, so their runs are on the test bed of milestone 2.
@@ -204,7 +208,7 @@ if [[ -n $page ]]; then
     "We sent the comparison to the author of BlindSpot on"
   point "the table on the page has every fault with both rule sets" "$page" every_row
   # Every row of an outage, and the line that names the columns.
-  table_points "$page" '^ *[|] *([0-9]+|fault *[|] *rule set) *[|]'
+  table_points "$page" "${row_start}([0-9]+|fault *[|] *rule set)$row_end"
   whole_table_points "$page"
 fi
 

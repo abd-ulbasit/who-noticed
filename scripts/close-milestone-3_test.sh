@@ -78,32 +78,32 @@ outage() {
   line "$1-$at-b" "$1" yes "$2" "$4"
   score "$1-$at-a" "$1" "$2" "${@:5}"
   score "$1-$at-b" "$1" "$2" "${@:5}"
-  printf '%s\tstack-defaults\tMadeUp\t%s\t2\tno\tnamed it\tMadeUpAlert\t15\n' "$1" "$2" >>"$table"
-  printf '%s\tawesome\tMadeUp\t%s\t2\tno\tsymptom\tMadeUpOther\t17\n' "$1" "$2" >>"$table"
+  printf '%s\tstack-defaults\tMadeUp\t%s\t2\tno\tMadeUpRed\tMadeUpAlert\t41\n' "$1" "$2" >>"$table"
+  printf '%s\tawesome\tMadeUp\t%s\t2\tno\tMadeUpBlue\tMadeUpOther\t53\n' "$1" "$2" >>"$table"
 }
 # published_table: the page as it is published, and the whole table beside it. The two recordings of fault 14
 # differ in their times with one set, so that it has two rows there.
 # shellcheck disable=SC2086 # each id is one word
 published_table() {
   local fault
-  printf '14\tstack-defaults\tMadeUp\tbed3\t2\tno\tnamed it\tMadeUpAlert\t22\n' >>"$table"
+  printf '14\tstack-defaults\tMadeUp\tbed3\t2\tno\tMadeUpRed\tMadeUpAlert\t59\n' >>"$table"
   # The program sorts its rows by outage.
   { head -1 "$table" && tail -n +2 "$table" | sort -s -k1,1; } >"$table.new" && mv "$table.new" "$table"
   {
     printf '| fault | rule set | verdict |\n|---|---|---|\n'
     for fault in $(printf '%s\n' $faults2 $faults3 | sort); do
-      printf '| %s | stack-defaults | named it |\n' "$fault"
-      [[ $fault != 14 ]] || printf '| 14 | stack-defaults | named it later |\n'
-      printf '| %s | awesome | symptom |\n' "$fault"
+      printf '| %s | stack-defaults | MadeUpRed |\n' "$fault"
+      [[ $fault != 14 ]] || printf '| 14 | stack-defaults | MadeUpRed later |\n'
+      printf '| %s | awesome | MadeUpBlue |\n' "$fault"
     done
   } >"$out_dir/table.md"
   cp "$out_dir/table.md" page-table.md
   {
-    printf '# Results\n\n| # | outage | verdict | alert | minutes | verdict | alert | minutes |\n'
+    printf '# Results\n\n%s\n' '| outage | what broke | kube-prometheus-stack | alert | minutes | awesome-prometheus-alerts | alert | minutes |'
     printf '|---|---|---|---|---|---|---|---|\n'
     for fault in $(printf '%s\n' $faults2 $faults3 | sort); do
-      printf '| %s | made up %s | named it | `MadeUpAlert` | %s | symptom | `MadeUpOther` | 17 |\n' \
-        "$((10#$fault))" "$fault" "$([[ $fault == 14 ]] && echo '15, 22' || echo 15)"
+      printf '| %s | made up %s | MadeUpRed | `MadeUpAlert` | %s | MadeUpBlue | `MadeUpOther` | 53 |\n' \
+        "$((10#$fault))" "$fault" "$([[ $fault == 14 ]] && echo '41, 59' || echo 41)"
     done
     printf '\n## The table\n\n'
     cat "$out_dir/table.md"
@@ -201,7 +201,7 @@ commit() {
 
 made=$tmp/made
 mkdir -p "$made"/{scripts,recordings,specs/faults,docs/milestones,.tools/bin,"$out_dir"/{runs,recordings}}
-cp "$root"/scripts/{close-milestone-3.sh,closing.sh,closing-runs.sh,get-tools.sh,tools.txt} "$made/scripts/"
+cp "$root"/scripts/{close-milestone-3.sh,closing.sh,closing-published.sh,closing-runs.sh,get-tools.sh,tools.txt} "$made/scripts/"
 # The definition is the real one: the script has to find its parts in these files.
 cp "$root"/specs/{README.md,blindspot.tsv,limits.yaml} "$made/specs/"
 cp "$root"/recordings/short-table.sh "$made/recordings/"
@@ -246,7 +246,7 @@ passes() {
   madeup
   (cd "$repo" && "$@")
   closing -stranger theirs.md ours.md -published page.md
-  [[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 63 ]] || report "$name"
+  [[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 65 ]] || report "$name"
 }
 # change <file> <jq expression>
 change() { "$jq" -c "$2" "$1" >"$1.new" && mv "$1.new" "$1"; }
@@ -281,6 +281,8 @@ every="FAIL: the table of make score has a row for each fault: ours.md"
 rows="FAIL: the table on the page has every fault with both rule sets: page.md"
 long="FAIL: the rows under \"## The table\" are those of the table, each once and in its order: page.md"
 short="FAIL: the short table is what recordings/short-table.sh prints: page.md"
+outside="FAIL: the rows of outages outside \"## The table\" are those of the short table: page.md"
+lines="FAIL: the table under \"## The table\" is the program's, down to the next empty line: page.md"
 whole="FAIL: the table beside the page is the program's, byte for byte: page-table.md"
 left="FAIL: no placeholder is left:"
 
@@ -304,7 +306,7 @@ closing
 from=$quick
 passes "the quick folder passes" true
 plant "a fault file more" "$files" add specs/faults/19.yaml x
-plant "a fault file less" "$files"$'\n'"$short" rm specs/faults/17.yaml
+plant "a fault file less" "$files"$'\n'"$outside"$'\n'"$short" rm specs/faults/17.yaml
 
 # BlindSpot.
 plant "no answer file" "$of_list"$'\n'"$rests"$'\n'"$why" rm "$answers"
@@ -483,27 +485,63 @@ plant "a table that is not of make score" "$every" other_table
 for sentence in "${sentences[@]}"; do
   plant "the page without: $sentence" "FAIL: the page says \"$sentence\": page.md" edit page.md "s/$sentence/x/"
 done
-plant "a fault without a row" "$rows"$'\n'"$long" edit page.md '/^| 14 | awesome |/d'
+plant "a fault without a row" "$rows"$'\n'"$long"$'\n'"$lines" edit page.md '/^| 14 | awesome |/d'
 no_table() { edit page.md 's/^| fault | rule set |/| x |/'; }
-plant "no table" "FAIL: the page has the table under the heading \"## The table\": page.md"$'\n'"$long" no_table
+plant "no table" "FAIL: the page has the table under the heading \"## The table\": page.md"$'\n'"$long"$'\n'"$lines" no_table
 
 # The rows of the page against the tables of the program. Each is a planted mistake.
-plant "a verdict changed in the long table" "$long" edit page.md 's/^| 05 | awesome | symptom |/| 05 | awesome | silent |/'
-plant "one of two rows of an outage and set is missing" "$long" edit page.md '/^| 14 | stack-defaults | named it later |/d'
-plant "a row twice" "$long" edit page.md '/^| 05 | awesome |/p'
+both=$long$'\n'$lines
+plant "a verdict changed in the long table" "$both" edit page.md 's/^| 05 | awesome | MadeUpBlue |/| 05 | awesome | MadeUpGrey |/'
+plant "one of two rows of an outage and set is missing" "$both" edit page.md '/^| 14 | stack-defaults | MadeUpRed later |/d'
+plant "a row twice" "$both" edit page.md '/^| 05 | awesome |/p'
 swapped() {
   awk 'index($0, "| 05 | stack-defaults |") == 1 {held = $0; next} {print} index($0, "| 05 | awesome |") == 1 {print held}' \
     page.md >page.new && mv page.new page.md
 }
-plant "two rows in the wrong order" "$long" swapped
+plant "two rows in the wrong order" "$both" swapped
+# by_hand <line>: a line more, under the row of outage 05 in the long table. awk makes a tab of \t.
 by_hand() { awk -v row="$1" '{print} index($0, "| 05 | awesome |") == 1 {print row}' page.md >page.new && mv page.new page.md; }
-plant "a row added by hand" "$long" by_hand '| 05 | yours | by hand |'
-plant "another line that names the columns" "$long" edit page.md 's/^| fault | rule set | verdict |/| fault | rule set | alert |/'
-plant "the minutes changed in the short table" "$short" edit page.md '/^| 5 |/s/| 17 |$/| 18 |/'
-plant "the alert of the other set" "$short" edit page.md '/^| 5 |/s/MadeUpAlert/MadeUpOther/'
-plant "a short row missing" "$short" edit page.md '/^| 5 |/d'
-plant "a short row twice" "$short" edit page.md '/^| 5 |/p'
-plant "no short table" "$short" edit page.md '/^| [0-9]* | made up /d'
+plant "a row added by hand" "$both" by_hand '| 05 | yours | by hand |'
+plant "a row added by hand, without the zero" "$both" by_hand '| 5 | yours | by hand |'
+plant "a row added by hand, with a tab" "$both" by_hand '|\t05 | yours | by hand |'
+plant "a row added by hand, without the outer |" "$both" by_hand ' 05 | yours | by hand'
+plant "a row added by hand, without a number" "$lines" by_hand '| five | yours | by hand |'
+plant "a line of words that Markdown shows as a row" "$lines" by_hand 'by hand'
+plant "another line that names the columns" "$both" edit page.md 's/^| fault | rule set | verdict |/| fault | rule set | alert |/'
+
+mistake=$outside$'\n'$short
+plant "the minutes changed in the short table" "$mistake" edit page.md '/^| 5 |/s/| 53 |$/| 54 |/'
+plant "the alert of the other set" "$mistake" edit page.md '/^| 5 |/s/MadeUpAlert/MadeUpOther/'
+plant "a short row missing" "$mistake" edit page.md '/^| 5 |/d'
+plant "a short row twice" "$mistake" edit page.md '/^| 5 |/p'
+plant "no short table" "$mistake" edit page.md '/^| [0-9]* | made up /d'
+# in_short <line>: a line more, under the row of outage 5 in the short table.
+in_short() { awk -v row="$1" '{print} index($0, "| 5 | made up ") == 1 {print row}' page.md >page.new && mv page.new page.md; }
+plant "a short row without the outer |" "$mistake" in_short '5 | by hand'
+plant "a short row with a bold number" "$mistake" in_short '| **5** | by hand |'
+plant "a short row of 7 cells" "$mistake" in_short '| 5 | by | hand | MadeUpGrey | - | - | - |'
+plant "a short row without a number" "$short" in_short '| five | by hand |'
+sets_swapped() {
+  edit page.md '/^| outage |/s/kube-prometheus-stack\(.*\)awesome-prometheus-alerts/awesome-prometheus-alerts\1kube-prometheus-stack/'
+}
+plant "the two sets swapped in the line that names the columns" "$short" sets_swapped
+names_above() {
+  awk 'index($0, "| outage |") == 1 {print "| outage | by hand |\n|---|---|"} {print}' page.md >page.new &&
+    mv page.new page.md
+}
+plant "other names of the columns right above the right ones" "$short" names_above
+
+# Rows where no table of the program stands: above the heading, or under a later one.
+above() { awk -v row="$1" '$0 == "## The table" {print row "\n"} {print}' page.md >page.new && mv page.new page.md; }
+after() { printf '\n## After\n\n%s\n' "$1" >>page.md; }
+plant "a long row above the heading" "$outside" above '| 05 | awesome | MadeUpGrey |'
+plant "a long row under a later heading" "$outside" after '| 05 | awesome | MadeUpGrey |'
+plant "a short row under a later heading" "$outside" after '| 5 | made up 05 | MadeUpGrey | - | - | MadeUpGrey | - | - |'
+long_again() { after "$(sed 's/MadeUp[A-Za-z]* |$/MadeUpGrey |/' "$out_dir/table.md")"; }
+plant "the whole long table again, changed, under a later heading" "$outside" long_again
+short_again() { after "$(grep -E '^[|] [0-9]+ [|] made up' page.md | sed 's/MadeUpRed/MadeUpGrey/')"; }
+plant "the whole short table again, changed, under a later heading" "$outside" short_again
+
 plant "a changed byte in the table beside the page" "$whole" edit page-table.md '1s/verdict/Verdict/'
 plant "a line more in the table beside the page" "$whole" add page-table.md ''
 plant "no table beside the page" "$whole" rm page-table.md
@@ -512,19 +550,19 @@ plant "a link to our own table beside the page" "$whole" linked_table
 plant "a placeholder on the page" "$left page.md" add page.md CLOSED-2
 plant "a placeholder on the page of milestone 2" "$left docs/milestones/2.md" add docs/milestones/2.md ANSWERS
 plant "a placeholder on the page of milestone 3" "$left docs/milestones/3.md" add docs/milestones/3.md CLOSED-3
-plant "an empty table.md" "$long"$'\n'"$whole" cp /dev/null "$out_dir/table.md"
+plant "an empty table.md" "$both"$'\n'"$whole" cp /dev/null "$out_dir/table.md"
 # Empty on both sides too.
 emptied() {
   cp /dev/null "$out_dir/table.md" && cp /dev/null page-table.md && edit page.md '/^| [0-9][0-9] | [sa]/d'
 }
-plant "an empty table everywhere" "$rows"$'\n'"$long" emptied
+plant "an empty table everywhere" "$rows"$'\n'"$both" emptied
 # The line that names the columns is no row: with it alone the two are equal, and have no outage.
 no_outage() {
   edit "$out_dir/table.md" '/^| [0-9]/d' && cp "$out_dir/table.md" page-table.md && edit page.md '/^| [0-9][0-9] | [sa]/d'
 }
 plant "a table without the row of an outage, on both sides" "$rows"$'\n'"$long" no_outage
 no_rows() { columns "$table" 'NR == 1' && edit page.md '/^| [0-9]* | made up /d'; }
-plant "a table.tsv without rows, and no short table" "$short" no_rows
+plant "a table.tsv without rows, and no short table" "$mistake" no_rows
 
 # Without the two options, and with one, it says what was not looked at.
 left_stranger="Not looked at: the stranger's table (-stranger THEIRS OURS)"

@@ -5,11 +5,13 @@
 # recordings/milestones.tsv, and asks GitHub which files are released. It downloads each released
 # ID.json, and the archive of an accepted run that is not unpacked. It replays and scores nothing.
 # PAGE is the page with the published table, under the heading "## The table", a path from the
-# repository root or absolute. The rows of the six there must be those of .runs/milestone-2/table.md.
+# repository root or absolute. The rows of the six there must be those of .runs/milestone-2/table.md, and
+# above that heading those that recordings/short-table.sh prints from .runs/milestone-2/table.tsv.
 # One line for each point, OK or FAIL, with its file. Then STOP or GO ON, only when every point on the
 # recordings holds. Never a fault or a verdict, so that the output can be passed on.
 # Exit status: 0 every point holds, 1 a point fails, 2 wrong arguments, 3 every point holds and STOP.
-# The points on the releases, the recordings and the page are in closing.sh.
+# The points on the releases, the recordings and the page are in closing.sh. Those that hold the page
+# against what the program wrote are in closing-published.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,6 +21,8 @@ page=${2:-}
 out=.runs/milestone-2
 # shellcheck source=scripts/closing.sh
 source scripts/closing.sh
+# shellcheck source=scripts/closing-published.sh
+source scripts/closing-published.sh
 
 release_points
 bed_point 2 '01 02 03 06 09 10'
@@ -51,7 +55,7 @@ if [[ -n $page ]]; then
   point "the page says when the prediction for fault 3 was written, or that there is none" "$page" says \
     "The prediction for fault 3 was written on" "The owner wrote no prediction for fault 3"
   # The rows of the six of this milestone. The page may hold the rows of the other outages too.
-  table_points "$page" '^ *[|] *0?(1|2|3|6|9|10) *[|]'
+  table_points "$page" "${row_start}0?(1|2|3|6|9|10)$row_end"
 fi
 
 [[ -z $answer ]] || echo "$answer"
