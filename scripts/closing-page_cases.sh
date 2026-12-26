@@ -17,7 +17,7 @@ fill_pages() {
   local id set then=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   mkdir -p case/new-rules .runs/score
   {
-    printf '| fault | rule set |\n|---|---|\n'
+    printf '| fault | rule set | verdict |\n|---|---|---|\n'
     for id in 04 19 20 21 22 23; do
       for set in stack-defaults awesome; do printf '| %s | %s | MadeUp |\n' "$id" "$set"; done
     done
@@ -42,7 +42,8 @@ fill_pages() {
     printf '    24\t-\t-\tno accepted recording\t-\n\n## False alarms of our rules\n\n'
     # Code may hold what a page may not.
     printf '    MadeUp\t{"created_by_kind":"<none>","summary":"~5 <b>"}\n'
-    printf '    MadeUp\t{"summary":"[1]: ~5 <b>"}\n\nScored at commit %s.\n' "$then"
+    printf '    MadeUp\t{"summary":"[1]: ~5 <b>"}\n'
+    printf '    MadeUp\t{"summary":"$5 ![a](b \\"c\\") [](d) ```math"}\n\nScored at commit %s.\n' "$then"
   } >case/new-rules/details.md
 
   page_of later >page-published.md
@@ -116,7 +117,8 @@ page_cases() {
 
   heading='## What our rules did'
   hidden=$(fail "the page hides nothing: no HTML, nothing struck out, and the sentences start a paragraph" page.md)
-  linked=$(fail "each run that left nothing, was refused or withdrew an outage is linked on the page" page.md)
+  linked="each run that left nothing, was refused or withdrew an outage is linked on the page, outside tables"
+  linked=$(fail "$linked" page.md)
   again_fails=$(fail "recordings/new-rules.sh goes through again" .runs/milestone-4/new-rules.log)
   sentences=$(fail "the page has the sentences and the scored commit, in order, under \"$heading\"" page.md)
   rehearsal=$(fail "the page is not from a rehearsal" page.md)
@@ -160,8 +162,38 @@ page_cases() {
   page_plant -published "a tag in a list item" "$hidden" add '' '- runs' '' '    <details>'
   page_plant -published "a tag with three spaces under a heading" "$hidden" add '' '## Next' '' '   <details>'
 
+  # Math and diagrams: GitHub draws them, and may show none of their text. fenced <first line> <last line>
+  # puts the two around the sentences.
+  fenced() {
+    turn "$heading"$'\n\n' "$heading"$'\n'"$1"$'\n\n' &&
+      turn "Scored at commit $scored." "Scored at commit $scored."$'\n\n'"$2"
+  }
+  page_plant -published "the sentences in a math block" "$hidden" fenced $'```math\n\\phantom{' $'}\n```'
+  page_plant -published "the sentences in a diagram" "$hidden" \
+    fenced $'```mermaid\nflowchart LR\naccDescr {' $'}\nA --> B\n```'
+  page_plant -published "math after a space, in a quote" "$hidden" add '> ``` math' '> x' '> ```'
+  page_plant -published "math between dollars" "$hidden" \
+    turn "It is a home-made test." 'It is a home-made test. $\phantom{x}$'
+  page_passes -published "a block of code with no word after its backticks" add '```' 'pick -> open' '```'
+  # A link title is not shown.
+  page_plant -published "words in a link title" "$hidden" add '[more](#next "MadeUp")'
+  page_plant -published "a quoted address alone" "$hidden" add '[more]("MadeUp")'
+  page_plant -published "a quoted address alone, one quote" "$hidden" add "[more]('MadeUp')"
+  page_plant -published "a row in a link title of several lines" "$hidden" \
+    add '' '[more](#next "' '| 23 | awesome | MadeUp |' '")'
+  page_plant -published "a link title on the next line" "$hidden" add '[more](#next' '"MadeUp")'
+  page_plant -published "an image" "$hidden" add '![MadeUp](x.png)'
+
   # The runs.
   lost=https://github.com/abd-ulbasit/who-noticed/actions/runs/1024
+  titled_link() { drop "- $lost" && add '' "[more](#next \"$lost\")"; }
+  page_plant -published "a run linked only in a link title" "$hidden" titled_link
+  no_text() { drop "- $lost" && add "- [ ]($lost)"; }
+  page_plant -published "a run linked only by a link without text" "$hidden" no_text
+  worded() { drop "- $lost" && add '' "\`\`\` text $lost" '```'; }
+  page_plant -published "a run linked only after the word of a block of code" "$hidden" worded
+  celled() { drop "- $lost" && add '' '| run |' '|---|' "| left nothing | $lost |"; }
+  page_plant -published "a run linked only in a cell that the table does not have" "$linked" celled
   page_plant -published "a lost run that the page does not link" "$linked" drop "- $lost"
   # GitHub shows no link definition and no footnote that nothing uses.
   defined() { drop "- $lost" && add '' "[lost]: $lost"; }
@@ -178,6 +210,9 @@ page_cases() {
   refused() { columns case/seen.tsv "\$1 == $1 && \$2 == \"$2\" {\$8 = \"$3\"} {print}"; }
   page_plant -published "a refused full run that is not linked" "$linked" refused 22 19 other
   page_plant -published "a refused quiet run that is not linked" "$linked" refused 23 quiet machine
+  page_plant -published "a full run refused for the outage that is not linked" "$linked" refused 22 19 outage
+  page_plant -published "a quiet run refused for an outage that is not linked" "$linked" \
+    refused 23 quiet outage:19
   linked_too() { refused 22 19 other && add "${lost%1024}1022"; }
   page_passes -published "a refused full run that is linked" linked_too
   quiet_lost() { seen 23 quiet full lost; }
@@ -248,6 +283,13 @@ page_cases() {
   no_row() { sed -i.bak '/^| 23 | yours |/d' .runs/score/table.md; }
   page_plant -published "an outage without a row in a table" "$no_rows" no_row
   page_passes -published "a row of another fault left out" drop '| 04 | awesome | MadeUp |'
+  # A table with fewer columns than the row has drops the verdict.
+  page_plant -published "the rows under a narrower header" "$no_rows" \
+    turn $'| fault | rule set | verdict |\n|---|---|---|' $'| fault |\n|---|'
+  page_plant -published "the rows under other names of columns" "$no_rows" \
+    turn '| fault | rule set | verdict |' '| fault | rule set | note |'
+  moved() { turn $'| 23 | awesome | MadeUp |\n' '' && add '' '| 23 | awesome | MadeUp |'; }
+  page_plant -published "a row outside its table" "$no_rows" moved
 
   # At once: nothing of the two sets.
   page_plant -at-once "sentence f at once" "$told" add 'Both other rule sets missed 2 of them.'
@@ -275,6 +317,9 @@ page_cases() {
     page_plant -published "without: $full" "$(says_not "$full")" turn "$phrase" "so"
   done
   page_plant -published "without: the same AI model" "$(says_not "the same AI model")" turn $'AI\nmodel' "model"
+  in_a_cell() { turn "It is a home-made test. " $'\n| a |\n|---|\n| b | It is a home-made test. |\n\n'; }
+  page_plant -published "a phrase only in a cell that the table does not have" "$(says_not "a home-made test")" \
+    in_a_cell
   elsewhere() { turn "It is a home-made test. " "" && add 'It is a home-made test.'; }
   page_plant -at-once "a phrase in another part of the page" "$(says_not "a home-made test")" elsewhere
 }

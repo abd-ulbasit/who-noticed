@@ -135,7 +135,8 @@ rules_unchanged() {
   files=$(git ls-tree -r origin/main -- rules) && awk '$1 !~ /^100/ {exit 1}' <<<"$files"
 }
 
-# 5. Up to now, not only to the score: the sentences of the page are made again at the newest commit.
+# 5. Up to now, not only to the score: the sentences of the page are made again at the newest commit. The
+# links of both times go under the one heading, which a "###" heading can divide.
 # may_change <path>: it may change after the checksum. A name that git has to quote is none of them.
 may_change() {
   local allowed="^(rules/|docs/|README\.md$|specs/sealed/|specs/faults/($six)\.yaml$"
@@ -146,11 +147,11 @@ may_change() {
     { [[ $1 =~ ^internal/spec/faults_[^/]*_test\.go$ ]] && ! git cat-file -e "$checksum:$1" 2>/dev/null; }
 }
 nothing_else_changed() {
-  local commits commit files path page link without=''
+  local commits commit files path page link without='' heading='## Changed between checksum and score'
   [[ -n $checksum ]] || return 1
   commits=$(git rev-list --first-parent "$checksum..origin/main") || return 1
   page=$(git cat-file blob origin/main:docs/milestones/4.md |
-    awk '/^##? / {inside = $0 == "## Changed between checksum and score"} inside') || return 1
+    awk -v heading="$heading" '/^##? / {inside = $0 == heading} inside') || return 1
   for commit in $commits; do
     # Without rename detection a renamed file is here with both names.
     files=$(git -c core.quotePath=false diff-tree -r --no-renames --name-only "$commit^" "$commit") || return 1
@@ -162,7 +163,8 @@ nothing_else_changed() {
     done <<<"$files"
   done
   [[ -z $without ]] ||
-    { echo "no line with the link of its pull request for:$without" >&2; return 1; }
+    { echo "under \"$heading\" of docs/milestones/4.md there is no link of the pull request of:$without" >&2
+      return 1; }
 }
 
 # 6. What LIST says is compared with a list made here from the files that are there, so that a file that is

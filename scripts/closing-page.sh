@@ -3,9 +3,11 @@
 # there, and what recordings/new-rules.sh writes stands there word for word, with nothing hidden. If it were
 # wrong, a run could go unsaid, or a bad result could be softened.
 #
-# Not seen: what else the page says beside all this. And the commit that was scored is the page's own word:
-# it has to be on main, but nothing shows that the score was made at it. A later change of what makes the
-# sentences is caught by closing-sealed.sh, which looks at all changes up to now.
+# Not seen: what else the page says beside all this. A link, a row or a phrase inside a block of code counts,
+# though it shows as plain text there. A link whose text shows nothing, such as a space written as "&nbsp;",
+# counts too. The ways to hide are a short list, not a reading of Markdown. And the commit that was scored is
+# the page's own word: it has to be on main, but nothing shows that the score was made at it. A later change
+# of what makes the sentences is caught by closing-sealed.sh, which looks at all changes up to now.
 #
 # Sourced, never run: after closing.sh, closing-opened.sh and closing-due.sh, and our_page_points after the
 # other points, as it reads what recordings/runs-due.sh left. It reads $six, $titled, $recorded, $ran,
@@ -24,36 +26,47 @@ scored_of() {
     [[ $found =~ ^[0-9a-f]{40}$ ]] && echo "$found"
 }
 
-# No HTML comment anywhere. Outside code no HTML tag, no "~", which GitHub shows as struck out, and no "]:",
-# which starts a link definition or a footnote: GitHub shows neither where nothing uses it, and a footnote
-# takes the lines below it with it. Code, such as details.md, may have all three. Code is only what has four
-# spaces under a heading and an empty line: four spaces elsewhere can continue a paragraph or a list item,
-# and HTML there counts. Above the first sentence is the heading or an empty line: else an open link or the
-# like above could take the sentences in.
+# No HTML comment anywhere. Outside code, nothing that GitHub leaves out or may show as something else:
+# - an HTML tag;
+# - "~", which strikes out;
+# - "]:", which starts a link definition or a footnote. GitHub shows neither where nothing uses it, and a
+#   footnote takes the lines below it with it;
+# - "$", and a word after three backticks: GitHub draws math and diagrams from those, and may show none of
+#   their text. Three backticks with nothing after them show what is in them;
+# - an image, a link without text, and a link with more than an address between its brackets, or with no ")"
+#   on its line: a title is not shown.
+# Code, such as details.md, may have all of these. Code is only what has four spaces under a heading and an
+# empty line: four spaces elsewhere can continue a paragraph or a list item, and HTML there counts. Above the
+# first sentence is the heading or an empty line: else an open link or the like above could take the
+# sentences in.
 hides_nothing() {
   [[ -f $page ]] && awk -v heading="$heading" '
     {code = /^    / && (code || (before == "" && above ~ /^##? /))}
-    /<!--/ || (!code && (/<[A-Za-z\/!?]/ || /~/ || /\]:/)) {exit 1}
+    {links = $0; gsub(/\]\([^ \t()"\047]*\)/, "", links)}
+    /<!--/ {exit 1}
+    !code && (/<[A-Za-z\/!?]/ || /~|\$|\]:|!\[|\[[ \t]*\]\(/ || /```[ \t]*[^ \t`]/ || links ~ /\]\(/) {exit 1}
     /^[0-9]+ of the [a-z]+ outages could be scored\.$/ && before != "" && before != heading {exit 1}
     {above = before; before = $0}' "$page"
 }
 
 # The runs: each line of seen.tsv that says that the run left nothing, a trial too, or that a run which is
 # not a trial was refused, and the run that due.tsv has behind each withdrawn outage. Without a line of the
-# six in the one, or any line in the other, nothing was looked at. The address has GitHub's id of the run, not its number.
+# six in the one, or any line in the other, nothing was looked at. The address has GitHub's id of the run, not
+# its number. It stands on a line without "|", as GitHub drops the cells that a table has no column for.
 runs_linked() {
-  local numbers number id address='https://github\.com/abd-ulbasit/who-noticed/actions/runs/'
+  local numbers number id lines address='https://github\.com/abd-ulbasit/who-noticed/actions/runs/'
   [[ -n $ran && -f $page ]] || return 1
   numbers=$(awk -F'\t' -v six="^($six)\$" '
       NR > 1 && $2 ~ six {of_six = 1}
       NR > 1 && ($5 == "lost" || $5 == "cancelled" || ($3 != "trial" && $8 != "-")) {print $1}
       END {exit !of_six}' "$out/seen.tsv" &&
     awk -F'\t' 'NR > 1 && $2 == "withdrawn" {print $4} END {exit NR < 2}' "$out/due.tsv") || return 1
+  lines=$(grep -v '|' "$page") || return 1
   for number in $numbers; do
     id=$("$jq" -r --arg number "$number" '.[] | select((.number | tostring) == $number) | .id' <<<"$titled") &&
       [[ $id =~ ^[0-9]+$ ]] || return 1
     # Not as the beginning of a longer number.
-    grep -qE "$address$id([^0-9]|\$)" "$page" || return 1
+    grep -qE "$address$id([^0-9]|\$)" <<<"$lines" || return 1
   done
 }
 
@@ -111,17 +124,28 @@ nothing_of_theirs() {
     ! grep -qxF -- "$theirs" "$page"
 }
 
+# under_header <table of "make table" or "make score">: the lines of the page in a table with the two lines
+# that head that one. Elsewhere GitHub can drop a row, or some of its cells.
+under_header() {
+  awk 'NR == FNR {if (/^\|/ && n < 2) head[++n] = $0; next}
+    !/^\|/ {under = 0}
+    under {print}
+    before == head[1] && $0 == head[2] {under = 1}
+    {before = $0}' "$1" "$page"
+}
+
 # Each outage with an accepted recording has a row for each set in the tables of "make table" and "make
-# score", and each row of the six there is a line of the page, as it was written.
+# score", and each row of the six there is a line of the page, as it was written, under the header of its
+# table.
 rows_of_six() {
-  local set file id rows row
+  local set file id rows row tabled
   [[ -n $recorded && -f $page ]] || return 1
   for set in $sets yours; do
     file=$out/table.md
     [[ $set != yours ]] || file=.runs/score/table.md
     for id in $recorded; do grep -q "^| $id | $set |" "$file" 2>/dev/null || return 1; done
-    rows=$(grep -E "^\| ($six) \| $set \|" "$file") || return 1
-    while IFS= read -r row; do grep -qxF -- "$row" "$page" || return 1; done <<<"$rows"
+    rows=$(grep -E "^\| ($six) \| $set \|" "$file") && tabled=$(under_header "$file") || return 1
+    while IFS= read -r row; do grep -qxF -- "$row" <<<"$tabled" || return 1; done <<<"$rows"
   done
 }
 
@@ -131,7 +155,8 @@ our_page_points() {
   page=$2
   point "the page hides nothing: no HTML, nothing struck out, and the sentences start a paragraph" "$page" \
     hides_nothing
-  point "each run that left nothing, was refused or withdrew an outage is linked on the page" "$page" runs_linked
+  point "each run that left nothing, was refused or withdrew an outage is linked on the page, outside tables" \
+    "$page" runs_linked
   point "recordings/new-rules.sh goes through again" "$out/new-rules.log" new_pages
   point "the page has the sentences and the scored commit, in order, under \"$heading\"" "$page" \
     the_sentences "$sentences"
@@ -144,9 +169,10 @@ our_page_points() {
   else
     point "the page says nothing yet of what the two other sets did" "$page" nothing_of_theirs
   fi
-  # For says, in closing.sh. Without a page it is empty, and every phrase fails.
+  # For says, in closing.sh. Without a page it is empty, and every phrase fails. A line with "|" does not
+  # count, as for the links.
   # shellcheck disable=SC2034
-  text=$(page_part "$page" | tr -s '[:space:]' ' ') || text=
+  text=$(page_part "$page" | grep -v '|' | tr -s '[:space:]' ' ') || text=
   for phrase in "a home-made test" "the same AI model" "an idle, young cluster" "Written after seeing these"; do
     point "the page says \"$phrase\" under \"$heading\"" "$page" says "$phrase"
   done

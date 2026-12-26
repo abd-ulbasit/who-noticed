@@ -126,7 +126,10 @@ fill() {
   printf '%s\tdone\tmade up\t-\n' 23 19 24 20 22 21 >>case/next.tsv
   printf 'quiet\tover\tmade up\t-\n' >>case/next.tsv
 
-  { printf '| fault | rule set |\n|---|---|\n'; printf '| %s | yours | MadeUp |\n' 04 19 20 21 22 23; } >ours.md
+  {
+    printf '| fault | rule set | our verdict |\n|---|---|---|\n'
+    printf '| %s | yours | MadeUp |\n' 04 19 20 21 22 23
+  } >ours.md
   cp ours.md theirs.md
   fill_pages
 }

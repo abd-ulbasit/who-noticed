@@ -330,7 +330,8 @@ link=https://github.com/abd-ulbasit/who-noticed/pull
 next=$((made_commits + 1))
 for file in go.mod specs/limits.yaml docs/PRD.md internal/score/score.go bed/values.yaml; do
   plant "$file changed, without a link" "$changed" between "$file"
-  says "no line with the link of its pull request for: $scored"
+  says "under \"## Changed between checksum and score\" of docs/milestones/4.md there is no link of the pull"
+  says "request of: $scored"
   passes "$file changed, with a link" between "$file" "- Why: $link/$next."
   plant "$file changed, with the link elsewhere" "$changed" between "$file" '' "$link/$next"
 done
@@ -351,6 +352,8 @@ after() { change "$1" && commit && pr 15 16 && page "${2-}" '' && commit; }
 for file in recordings/new-rules.sh specs/limits.yaml; do
   plant "$file changed after the score, without a link" "$changed" after "$file"
   passes "$file changed after the score, with a link" after "$file" "- Why: $link/$next."
+  passes "$file changed after the score, with a link under a heading of its own" after "$file" \
+    $'### After the score\n\n'"- Why: $link/$next."
 done
 
 # 6. The sealed files. They are changed after the scored commit.

@@ -246,8 +246,11 @@ The 18 stand under "Written after seeing these".'
   printf -- '- https://github.com/abd-ulbasit/who-noticed/actions/runs/%s\n' 1002 1004
   echo
   if [[ $1 == later ]]; then
-    grep -hE '^\| (19|2[0-3]) \|' "$table/table.md" .runs/score/table.md
-    echo
+    for file in "$table/table.md" .runs/score/table.md; do
+      grep -m 2 '^|' "$file"
+      grep -E '^\| (19|2[0-3]) \|' "$file"
+      echo
+    done
     sed '$d' .runs/new-rules/details.md
   else
     sed '$d' .runs/new-rules/details.md | grep -vE $'\t(stack-defaults|awesome)\t'
