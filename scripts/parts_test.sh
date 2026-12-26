@@ -36,6 +36,21 @@ whole=$(make -n check)
 split=$(make -n $targets)
 differ=$(diff <(sort <<<"$whole") <(sort <<<"$split")) || fail "make check (<) and its parts (>) run other commands:"$'\n'"$differ"
 
+# A half must reach the mutation program, and a run without one must get all. Else mutants go untried
+# and nothing turns red. The halves above are only what parts.sh prints, so ask make.
+# tries <share> <make argument>...
+tries() {
+  local share=$1 said
+  shift
+  said=$(make -n "$@") || true
+  [[ $said == *"scripts/mutate -part $share "* ]] || fail "make $* does not run the mutation tests with -part $share"
+}
+tries 1/1 mutate
+while IFS='|' read -r name run; do
+  # shellcheck disable=SC2086 # one word for each argument
+  [[ $name != 'mutate '* ]] || tries "${name#mutate }" $run
+done <<<"$lines"
+
 # A draft gets the parts that have something to do, each with those targets. expect <parts> <target>...
 expect() {
   local want=$1 got
@@ -75,7 +90,9 @@ is() {
   is '.jobs.plan.steps[] | select(.id == "plan") | .env.DRAFT' '${{ github.event.pull_request.draft }}'
   is '.jobs.part.strategy.matrix.include' '${{ fromJSON(needs.plan.outputs.parts) }}'
   is '.jobs.part.name' '${{ matrix.name }}'
-  is '.jobs.part.steps[-1].env.TARGETS' '${{ matrix.targets }}'
+  # Nothing else in any env: with MAKEFLAGS=-i, say, a failed part would pass.
+  is '.jobs.part.steps[-1].env | to_entries | map(.key + "=" + .value) | join(" ")' 'TARGETS=${{ matrix.targets }}'
+  is '[(., .jobs.part) | select(has("env"))] | length' 0
   is '.jobs.part.steps[-1].run' 'make $TARGETS'
   is '[(.jobs.part, .jobs.part.steps[]) | select(has("if"))] | length' 0
   is '[.. | select(tag == "!!map" and has("continue-on-error"))] | length' 0

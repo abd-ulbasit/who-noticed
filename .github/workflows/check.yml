@@ -41,7 +41,7 @@ jobs:
     # Only against a job that hangs.
     timeout-minutes: 25
     strategy:
-      fail-fast: false # a part that fails does not stop the others: one run shows all that is wrong
+      fail-fast: false # a part that fails does not stop the others: one run shows the first failure of each part
       max-parallel: 5
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.parts) }}
