@@ -255,7 +255,11 @@ page_cases() {
   page_plant -at-once "sentence g at once" "$told" add 'For 1 of them it is not known whether' 'both missed them.'
   page_plant -at-once "sentence k at once" "$told" add 'The five do not show whether our rules are needed.'
   page_plant -at-once "a bad result at once, which at-once.md does not have" "$told" add 'This is a bad result.'
-  bad_at_once() { echo 'This is a bad result.' >>case/new-rules/at-once.md && page_of at-once >page.md; }
+  # At the top: the last line of at-once.md is the commit.
+  bad_at_once() {
+    { echo 'This is a bad result.' && cat case/new-rules/at-once.md; } >at-once.new &&
+      mv at-once.new case/new-rules/at-once.md && page_of at-once >page.md
+  }
   page_passes -at-once "a bad result at once, as at-once.md has it" bad_at_once
   page_plant -at-once "a row of the two sets at once" "$told" add '| 24 | stack-defaults | silent |'
   page_plant -at-once "a row of theirs without the first bar" "$told" add '19 | awesome | silent'
