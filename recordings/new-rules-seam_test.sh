@@ -54,11 +54,12 @@ sha=$(cd "$repo/rules" && shasum -a 256 -- ours.yaml | shasum -a 256 | cut -d' '
 #   24  one set is silent, the other cannot say. We named it.
 # Quiet runs: q-01 to q-10 count. q-11 does not, as the scorer refused it for 23-a. q-12 was not accepted.
 # q-old is from the test bed of an earlier milestone.
-index_line() { printf '%s\t%s\t%s\t\t1\tsum\turl\t%s\n' "$1" "$2" "$3" "$4"; }
+# index_line <id> <fault> <accepted> <bed> [reason]
+index_line() { printf '%s\t%s\t%s\t%s\t1\tsum\turl\t%s\n' "$1" "$2" "$3" "${5-}" "$4"; }
 {
   printf 'id\tfault\taccepted\treason\tbytes\tsha256\turl\tbed_sha256\n'
   index_line q-old quiet yes bed-1
-  index_line 19-a 19 no bed-4
+  index_line 19-a 19 no bed-4 'no check after the injection says broken'
   index_line 20-a 20 no bed-4
   index_line 20-b 20 no bed-4
   for id in 21-a 21-b 22-a 22-b 22-c 23-a 23-b 24-a 24-b; do index_line "$id" "${id%-*}" yes bed-4; done
@@ -69,6 +70,12 @@ cp "$table/index.tsv" "$repo/recordings/index.tsv"
 printf 'milestone\tbed_sha256\n1\tbed-1\n4\tbed-4\n' >"$repo/recordings/milestones.tsv"
 printf 'fault\tstate\treason\trun\n19\twithdrawn\toutage\t19-a\n' >"$table/due.tsv"
 printf '%s\tdone\t-\t-\n' 20 21 22 23 24 >>"$table/due.tsv"
+# What runs-seen.sh would have left: the run that withdrew 19, and one of 20 that was lost.
+{
+  printf 'run\tfault\tkind\tbranch\tstate\tskipped\trecording\trefused\n'
+  printf '1\t19\tfull\tmain\tkept\tno\t19-a\toutage\n'
+  printf '2\t20\tfull\tmain\tlost\tno\t-\t-\n'
+} >"$table/seen.tsv"
 head -n 1 "$root/internal/table/testdata/table.tsv" >"$table/table.tsv"
 for fault in 21 22 23 24; do
   for set in stack-defaults awesome; do
@@ -237,6 +244,10 @@ pages "the first run" 6 15.5
 same "the false alarms" "$(listed 'False alarms of our rules')" 'Already BeforeInjection Same Same Twice Twice'
 same "about something else" "$(listed 'Alerts of our rules about something else')" 'Both Else Other'
 same "earlier milestones" "$(listed 'False alarms in quiet runs of earlier milestones, in no number')" Earlier
+same "the runs that left no usable recording" \
+  "$(awk '/^## / {on = $0 == "## Runs that left no usable recording"} on && /^    [0-9]/' "$new/details.md")" \
+  '    19	1	no check after the injection says broken
+    20	2	its job failed and left nothing'
 
 # One more quiet run counts, with two false alarms. The table and the scores are made again, and the files
 # of the run before are still there. H gets 5100 seconds more: 60900, which is 16.9 hours.
