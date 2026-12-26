@@ -33,10 +33,14 @@ def others($word):
    first: {ids: ["20"], trials: ["20"], full: []},
    began: {ids: ["20", "21"], trials: ["20"], full: jobs("21"; "full"; ["accepted"])},
    lost: {ids: ["20", "21"], trials: ["20", "21"],
-     full: (jobs("20"; "full"; ["accepted"]) + jobs("21"; "full"; ["lost"]))},
+     full: (jobs("20"; "full"; ["accepted"]) + jobs("21"; "full"; ["lost", "lost", "lost"]))},
+   "used up": {ids: ["20", "21"], trials: ["20", "21"],
+     full: (jobs("20"; "full"; ["accepted"]) + jobs("21"; "full"; ["lost", "lost", "lost", "lost"]))},
+   "lost twice": {ids: ["20", "21"], trials: ["20", "21"],
+     full: (jobs("20"; "full"; ["accepted"]) + jobs("21"; "full"; ["lost", "lost"]))},
    ready: {ids: ["20", "21"], trials: ["20", "21"],
-     full: (jobs("20"; "full"; ["accepted"]) + jobs("21"; "full"; ["lost", "lost"]))}}
-  | .[$word // "ready" | one_of(["trials", "first", "began", "lost", "ready"])];
+     full: (jobs("20"; "full"; ["accepted"]) + jobs("21"; "full"; ["accepted"]))}}
+  | .[$word // "ready" | one_of(["trials", "first", "began", "lost", "lost twice", "used up", "ready"])];
 
 def outage_case:
   keys_of(["asks", "trials", "quiet_trials", "runs", "others", "quiet", "third", "want", "extra"])

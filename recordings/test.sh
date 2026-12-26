@@ -207,6 +207,17 @@ has '      - uses: actions/setup-go@' <<'END'
           PUBLISH: ${{ inputs.publish }}
           TRIAL: ${{ inputs.trial }}
 END
+# The downloads come before the cluster, and a step that fails there ends the job. The lines that
+# follow it are part of the piece, so that nothing can be added to the step.
+has <<'END'
+      # Before the cluster, while waiting for a server costs nothing. The script says what it does not cover.
+      - run: recordings/downloads.sh
+      # Before the cluster, so that the compiler does not load the machine that is measured.
+      # A built program, because "go run" turns exit status 2 into 1.
+      - run: go build -o .tools/bin/noticed ./cmd/noticed
+      - run: make up 2>&1 | recordings/hide-alerts.sh
+        shell: bash # with pipefail
+END
 has <<'END'
   publish:
     needs: record

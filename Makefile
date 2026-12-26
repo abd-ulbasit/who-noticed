@@ -48,6 +48,7 @@ recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/runs-seen_test.sh
 	recordings/runs-due_test.sh
 	recordings/test.sh
+	recordings/downloads_test.sh
 
 closing: ## Try the scripts that close the milestones on made-up runs
 	scripts/close-milestone-1_test.sh
