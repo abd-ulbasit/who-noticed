@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # The numbers and the sentences of "Rules of our own" in specs/README.md, for milestone 4. It reads the
-# score files of the three rule sets, what missed.sh answers, .runs/milestone-N/due.tsv and what
-# recordings/alarms.sh, which it runs, puts into .runs/new-rules/. It writes into that folder:
+# score files of the three rule sets, what missed.sh answers, .runs/milestone-N/due.tsv and seen.tsv, which
+# runs-due.sh leaves, and what recordings/alarms.sh, which it runs, puts into .runs/new-rules/. It writes
+# into that folder:
 #
 #   at-once.md   the sentences for the day of the score
 #   later.md     the sentences for when the authors of the two sets have had the table
-#   details.md   the alert behind each verdict, each false alarm and each alert about something else
+#   details.md   each run that left no usable recording, the alert behind each verdict, each false alarm and
+#                each alert about something else
 #
 #   recordings/new-rules.sh 4 19 20 21 22 23 24      the milestone, and the ids of all that were sealed
 #
@@ -27,7 +29,7 @@ milestone=$1
 shift
 out=.runs/milestone-$milestone
 new=.runs/new-rules
-index=$out/index.tsv table=$out/table.tsv missed=$out/missed.tsv due=$out/due.tsv
+index=$out/index.tsv table=$out/table.tsv missed=$out/missed.tsv due=$out/due.tsv seen=$out/seen.tsv
 alarms=$new/alarms.tsv hours=$new/hours.tsv
 sets=(stack-defaults awesome)
 
@@ -108,6 +110,30 @@ awk -F'\t' 'NR > 1 && (NF != 3 || $1 !~ /^(quiet|before)$/ || $3 !~ /^[0-9]+(\.[
 
 # shellcheck disable=SC2086 # each id is one word
 recordings/missed.sh "$milestone" "${sets[@]}" $recorded >/dev/null
+
+# The runs that left no usable recording, for details.md: each full run of the six on main that was lost or
+# cancelled, or refused for more than an overloaded machine. The page has to name them (decision 5 of the
+# PRD), and a line of seen.tsv that is not read here could be one of them.
+starts_with "$seen" 'run	fault	kind	branch	state	skipped	recording	refused' recordings/runs-due.sh
+awk -F'\t' -v kind='(outage(:[^,]+)?|machine|other)' 'NR > 1 && (NF != 8 || $1 !~ /^[0-9]+$/ ||
+    $2 !~ /^([0-9][0-9]|quiet)$/ || $3 !~ /^(trial|full)$/ || $5 !~ /^(running|lost|cancelled|kept)$/ ||
+    $6 !~ /^(yes|no)$/ || $8 !~ ("^(-|" kind "(," kind ")*)$")) {exit 1}' "$seen" ||
+  fail "$seen has a line that this script does not read"
+unusable='outage	run	what was wrong'
+while IFS=$'\t' read -r run id state recording; do
+  case $state in
+    lost) wrong='its job failed and left nothing' ;;
+    cancelled) wrong='its job was cancelled and left nothing' ;;
+    *) # The reason of the recorder, word for word.
+      wrong=$(awk -F'\t' -v id="$recording" \
+        '$1 == id && $3 == "no" {print $4; found = 1} END {exit !found}' "$index") ||
+        fail "$index has no refused recording $recording of run $run. Run make table MILESTONE=$milestone again"
+      ;;
+  esac
+  unusable+=$'\n'"$id	$run	$wrong"
+done < <(awk -F'\t' -v ids=" $* " 'index(ids, " " $2 " ") && $3 == "full" && $4 == "main" &&
+  ($5 == "lost" || $5 == "cancelled" || ($8 != "-" && $8 != "machine")) {print $1 "\t" $2 "\t" $5 "\t" $7}' "$seen")
+[[ $unusable == *$'\n'* ]] || unusable+=$'\nnone'
 
 # verdict <file>: the verdict of a score file and the alert behind it, or "not scored" and "-".
 verdict() {
@@ -236,6 +262,7 @@ details() {
   echo
   echo 'A minute is counted from the healthy bed for a false alarm,'
   echo 'and from the injection for an alert about something else.'
+  section 'Runs that left no usable recording' "$unusable"
   section 'Verdicts' "$verdicts"
   section 'False alarms of our rules' "$(of false)"
   section 'Alerts of our rules about something else' "$(of else)"
