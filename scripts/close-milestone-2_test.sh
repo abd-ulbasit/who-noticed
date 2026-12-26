@@ -66,9 +66,11 @@ score() {
     verdict=$5
   done
 }
-# row <fault> <set> <cell of verdict> <bed> <scored recordings>: a line of table.tsv, with the columns of #74.
+# row <fault> <set> <cell of verdict> <bed> <scored recordings> [<note>]: a line of table.tsv, with the
+# columns of #74.
 row() {
-  printf '%s\t%s\tMadeUp\t%s\tMadeUpAlert\twarning\t1\tnone\t4\t0\t0\t-\t-\t-\t%s\t%s\tno\n' "$@" >>"$table"
+  printf '%s\t%s\tMadeUp\t%s\tMadeUpAlert\twarning\t41\tnone\t4\t0\t0\t%s\t-\t-\t%s\t%s\tno\n' \
+    "$1" "$2" "$3" "${6:--}" "$4" "$5" >>"$table"
 }
 # release <page> <id...>: one more release on a page, each recording with its two files. A page holds
 # several, as the real one does, so what is added to a page comes after its first release.
@@ -90,8 +92,6 @@ fill() {
   printf 'match that cannot be judged\tbed_sha256\tscored recordings\tthird missing\n' >>"$table"
   line 02-old 02 yes bed1
   score 02-old 02 bed1 named misleading
-  row 02 stack-defaults 'named it' bed1 1
-  row 02 awesome misleading bed1 1
   for fault in $faults; do
     verdict=named
     [[ $fault != 10 ]] || verdict=silent
@@ -100,16 +100,22 @@ fill() {
       score "$id" "$fault" bed2 named "$verdict"
       ids+=("$id")
     done
+    # The rows are sorted by outage, as the program's are. Those of the older bed come first.
+    if [[ $fault == 02 ]]; then
+      row 02 stack-defaults MadeUpRed bed1 1 'another bed'
+      row 02 awesome MadeUpBlue bed1 1 'another bed'
+    fi
     # Equal verdicts can look different in the cells of the table.
-    row "$fault" stack-defaults 'silent*' bed2 2
-    row "$fault" awesome 'silent (2 rules not judged)' bed2 2
+    row "$fault" stack-defaults 'MadeUpGrey*' bed2 2
+    row "$fault" awesome 'MadeUpGrey (2 rules not judged)' bed2 2
+    echo "name: made up $fault" >"specs/faults/$fault.yaml"
   done
   # The table as Markdown, which the page holds. Fault 02 has two rows for each set.
   printf '| fault | rule set | recordings | verdict |\n|---|---|---|---|\n' >"$out_dir/table.md"
   for fault in $faults; do
     for set in $sets; do
-      [[ $fault != 02 ]] || printf '| 02 | %s | MadeUp old | named it |\n' "$set" >>"$out_dir/table.md"
-      printf '| %s | %s | MadeUp | named it |\n' "$fault" "$set" >>"$out_dir/table.md"
+      [[ $fault != 02 ]] || printf '| 02 | %s | MadeUp old | MadeUpRed |\n' "$set" >>"$out_dir/table.md"
+      printf '| %s | %s | MadeUp | MadeUpRed |\n' "$fault" "$set" >>"$out_dir/table.md"
     done
   done
   printf '# Milestone 2\n' >docs/milestones/2.md
@@ -122,8 +128,9 @@ fill() {
 }
 # Filled once, then copied for each case: making the archives takes time.
 made=$tmp/made
-mkdir -p "$made"/{scripts,recordings,releases,docs/milestones,.tools/bin,"$out_dir"/{runs,recordings}}
-cp "$root"/scripts/{close-milestone-2.sh,closing.sh,get-tools.sh,tools.txt} "$made/scripts/"
+mkdir -p "$made"/{scripts,recordings,releases,docs/milestones,specs/faults,.tools/bin,"$out_dir"/{runs,recordings}}
+cp "$root"/scripts/{close-milestone-2.sh,closing.sh,closing-published.sh,get-tools.sh,tools.txt} "$made/scripts/"
+cp "$root"/recordings/short-table.sh "$made/recordings/"
 ln -s "$jq" "$jq.sha256" "$made/.tools/bin/"
 (cd "$made" && fill)
 madeup() { rm -rf "$repo" && cp -R "$made" "$repo"; }
@@ -425,12 +432,19 @@ published() {
     report "published: ${2:-all sentences}"
 }
 words=$(printf '%s 1.\n' "${sentences[@]}" "$dated")
+nl=$'\n'
+# The short table stands above the heading.
+shortly='| outage | what broke | kube-prometheus-stack | alert | minutes | awesome-prometheus-alerts | alert | minutes |
+|---|---|---|---|---|---|---|---|'
+for fault in $faults; do
+  shortly+="$nl| $((10#$fault)) | made up $fault | MadeUpGrey* | \`MadeUpAlert\` | 41 | MadeUpGrey | \`MadeUpAlert\` | 41 |"
+done
 ours=$(cat "$made/$out_dir/table.md")
-page=$(printf '# Page\n\n%s\n\n%s\n\n### Fault 1\n\n%s\n\n## After\n' "$heading" "$ours" "$words")
+page=$(printf '# Page\n\n%s\n\n%s\n\n%s\n\n### Fault 1\n\n%s\n\n## After\n' "$shortly" "$heading" "$ours" "$words")
 published 0 "" "$page"
 [[ $(grep -c '^OK: the page' <<<"$out") == 9 ]] || report "the table and eight sentences"
 published 0 "" "${page//$dated/$none}"
-published 0 "" "$heading"$'\n'"$ours"$'\n'"${words// /$'\n'  }" # a sentence may be broken over lines
+published 0 "" "$shortly$nl$nl$heading"$'\n'"$ours"$'\n'"${words// /$'\n'  }" # a sentence may be broken over lines
 for sentence in "${sentences[@]}"; do
   published 1 "FAIL: the page says \"$sentence\": page.md" "${page//$sentence/MadeUp}"
 done
@@ -462,21 +476,33 @@ closing -published page.md
 
 # The rows on the page are those of table.md. Each is a planted mistake in a copy of the page.
 rows="FAIL: the rows under \"$heading\" are those of the table, each once and in its order: page.md"
-nl=$'\n'
-old='| 02 | stack-defaults | MadeUp old | named it |'
-new='| 02 | stack-defaults | MadeUp | named it |'
-next='| 02 | awesome | MadeUp old | named it |'
-published 1 "$rows" "${page/$new/${new/named it/symptom}}" # a verdict changed
+outside="FAIL: the rows of outages outside \"$heading\" are those of the short table: page.md"
+old='| 02 | stack-defaults | MadeUp old | MadeUpRed |'
+new='| 02 | stack-defaults | MadeUp | MadeUpRed |'
+next='| 02 | awesome | MadeUp old | MadeUpRed |'
+published 1 "$rows" "${page/$new/${new/MadeUpRed/MadeUpBlue}}" # a verdict changed
 published 1 "$rows" "${page/$new$nl/}" # one of the two rows of an outage and set is missing
 published 1 "$rows" "${page/$old$nl/}" # the other one is missing
-published 1 "$rows" "${page/| 09 | awesome | MadeUp | named it |$nl/}"
+published 1 "$rows" "${page/| 09 | awesome | MadeUp | MadeUpRed |$nl/}"
 published 1 "$rows" "${page/$new/$new$nl$new}" # a row twice
 published 1 "$rows" "${page/$new$nl$next/$next$nl$new}" # two rows in the wrong order
-published 1 "$rows" "${page/$new/$new$nl| 03 | awesome | by hand | silent |}"
-published 1 "$rows" "${page/$new/$new$nl| 3 | awesome | by hand | silent |}"
+published 1 "$rows" "${page/$new/$new$nl| 03 | awesome | by hand | MadeUpGrey |}"
+published 1 "$rows" "${page/$new/$new$nl| 3 | awesome | by hand | MadeUpGrey |}"
 published 1 "$rows" "${page/$new/$new }" # one byte
-# The page may hold the outages that milestone 2 did not record.
-published 0 "" "${page/$new/$new$nl| 04 | awesome | MadeUp | named it |$nl| 16 | awesome | MadeUp | silent |}"
+published 1 "$rows" "${page/$new/$new$nl|$'\t'03 | by hand |}"
+published 1 "$rows" "${page/$new/$new$nl 03 | by hand}"
+# A row of one of the six where no table of the program stands: above the heading, or under a later one.
+row_of_3='| 3 | made up 03 | MadeUpGrey* | `MadeUpAlert` | 41 | MadeUpGrey | `MadeUpAlert` | 41 |'
+published 1 "$outside" "${page/"$heading"/| 03 | awesome | by hand |$nl$nl$heading}"
+published 1 "$outside" "$page$nl$nl| 03 | awesome | by hand |"
+published 1 "$outside" "${page/"$row_of_3"/${row_of_3/MadeUpGrey/MadeUpRed}}" # a short row changed
+published 1 "$outside" "${page/"$row_of_3"/}" # a short row missing
+published 1 "$outside" "${page/"$row_of_3"/$row_of_3$nl 3 | by hand}"
+published 1 "$outside" "$page$nl$nl$row_of_3"
+# The page may hold the outages that milestone 2 did not record, in both tables.
+others="| 04 | awesome | MadeUp | MadeUpRed |$nl| 16 | awesome | MadeUp | MadeUpGrey |"
+with_4=${page/"$row_of_3"/$row_of_3$nl| 4 | made up 04 | MadeUpRed | - | - | MadeUpRed | - | - |}
+published 0 "" "${with_4/$new/$new$nl$others}"
 
 # no_rows <case> command...: the command spoils table.md, and the page is as above.
 no_rows() {
@@ -491,7 +517,7 @@ no_rows "no table.md" rm "$out_dir/table.md"
 # A table without rows fails also with a page that has none either.
 madeup
 write "$repo/$out_dir/table.md" "$header"
-write "$repo/page.md" "$heading$nl$header$nl$words"
+write "$repo/page.md" "$shortly$nl$nl$heading$nl$header$nl$words"
 closing -published page.md
 [[ $status == 1 && $(grep '^FAIL' <<<"$out") == "$rows" ]] || report "a table without rows, on both sides"
 

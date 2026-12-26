@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # recordings/short-table.sh TABLE.tsv: the short table for a reader, from the table.tsv that "make table"
-# writes. One row for each outage: its number, its name from specs/faults, and then for stack-defaults and
-# for awesome the verdict, the alert and the minutes. It exists so that nobody copies a cell by hand. If it
-# were wrong, a page would show as our result something that the program did not say.
+# writes. Two lines that head it, with the names of the two rule sets, then one row for each outage: its
+# number, its name from specs/faults, and then for stack-defaults and for awesome the verdict, the alert and
+# the minutes. It exists so that nobody writes a part of it by hand. If it were wrong, a page would show as
+# our result something that the program did not say.
 #
 # Rows that are not scored, and rows of an older test bed, stay out. An outage that is left with two verdicts
 # or two alerts for one rule set needs a person: then there is an error and no table.
@@ -76,5 +77,9 @@ awk -F'\t' '
       }
       rows = rows row " |\n"
     }
+    # The names of the sets, in the order of their columns.
+    print "| outage | what broke | kube-prometheus-stack | alert | minutes |" \
+      " awesome-prometheus-alerts | alert | minutes |"
+    print "|---|---|---|---|---|---|---|---|"
     printf "%s", rows
   }' - "$1" <<<"$names"
