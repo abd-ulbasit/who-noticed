@@ -1,0 +1,31 @@
+set -uo pipefail
+scripts/get-tools.sh jq >/dev/null
+# plant <name> <file> <old> <new> <test>...: in a copy of the folder, change one text, which has to be there
+# exactly once, and run the tests. At least one has to fail.
+plant() {
+  local name=$1 file=$2 old=$3 new=$4 dir test
+  shift 4
+  dir=$(mktemp -d)
+  cp -R . "$dir"
+  python3 - "$dir/$file" "$old" "$new" <<'PY' || { echo "$name: NOT PLANTED"; return; }
+import sys
+path, old, new = sys.argv[1:]
+text = open(path).read()
+if text.count(old) != 1:
+    sys.exit("the text is there %d times" % text.count(old))
+open(path, "w").write(text.replace(old, new))
+PY
+  for test; do
+    local status=0
+    (cd "$dir" && "$test") >"$dir.log" 2>&1 || status=$?
+    echo "$name: $test: status $status, failed cases: $(grep -c '^FAIL: .*: status [0-9]*, output:' "$dir.log")"
+    grep '^FAIL: .*: status [0-9]*, output:' "$dir.log" | sed 's/^FAIL:/   /; s/: status [0-9]*, output:$//' | head -6
+  done
+}
+plant 'P1 no look outside the two places' scripts/closing-published.sh '  ours=$(short_table) || return 1
+  found=' '  return 0
+  ours=$(short_table) || return 1
+  found=' scripts/close-milestone-2_test.sh >p1 &
+plant 'P4 only rows written as the program writes them' scripts/closing-published.sh "row_start='^[[:space:]]*([|][[:space:]]*)?[*_]*'" "row_start='^ *[|] *'" scripts/close-milestone-2_test.sh >p4 &
+wait
+cat p1 p4

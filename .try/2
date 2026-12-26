@@ -1,0 +1,2 @@
+set -uo pipefail
+scripts/close-milestone-3_test.sh && echo ALL-OK-2

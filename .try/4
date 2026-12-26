@@ -1,0 +1,9 @@
+set -uo pipefail
+for f in scripts/closing.sh scripts/close-milestone-2.sh scripts/close-milestone-3.sh recordings/short-table.sh; do git show 8e6c2de:$f >$f; done
+for t in scripts/close-milestone-2_test.sh scripts/close-milestone-3_test.sh; do
+  status=0; $t >log 2>&1 || status=$?
+  echo "reviewed scripts, $t: status $status, failed cases: $(grep -c '^FAIL: .*: status [0-9]*, output:' log)"
+  grep '^FAIL: .*: status [0-9]*, output:' log | sed 's/^FAIL:/   /; s/: status [0-9]*, output:$//' >names
+  cat names | head -60
+done
+true

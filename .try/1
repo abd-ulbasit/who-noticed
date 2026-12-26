@@ -1,0 +1,2 @@
+set -uo pipefail
+make lint text && recordings/short-table_test.sh && scripts/close-milestone-2_test.sh && scripts/close-milestone-4_test.sh && echo ALL-OK-1
