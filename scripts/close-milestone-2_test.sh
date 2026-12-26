@@ -423,6 +423,7 @@ none="The owner wrote no prediction for fault 3"
 heading='## The table'
 header='| fault | rule set | recordings | verdict |'
 no_table="FAIL: the page has the table under the heading \"$heading\": page.md"
+rows="FAIL: the rows under \"$heading\" are those of the table, each once and in its order: page.md"
 # published <status> <the FAIL lines> <text of the page>
 published() {
   madeup
@@ -450,7 +451,7 @@ for sentence in "${sentences[@]}"; do
 done
 published 1 "FAIL: the page says when the prediction for fault 3 was written, or that there is none: page.md" \
   "${page//$dated/MadeUp}"
-published 1 "$no_table" "${page//$header/no table yet}"
+published 1 "$no_table$nl$rows" "${page//$header/no table yet}"
 # all_fail <case> <text of the page>: neither the table nor a sentence is found.
 all_fail() {
   madeup
@@ -475,7 +476,6 @@ closing -published page.md
 [[ $status == 1 && $(tail -1 <<<"$out") == "$stop" ]] || report "published, a sentence missing, and STOP"
 
 # The rows on the page are those of table.md. Each is a planted mistake in a copy of the page.
-rows="FAIL: the rows under \"$heading\" are those of the table, each once and in its order: page.md"
 outside="FAIL: the rows of outages outside \"$heading\" are those of the short table: page.md"
 old='| 02 | stack-defaults | MadeUp old | MadeUpRed |'
 new='| 02 | stack-defaults | MadeUp | MadeUpRed |'
