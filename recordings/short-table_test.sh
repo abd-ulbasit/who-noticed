@@ -56,7 +56,7 @@ head='| outage | what broke | kube-prometheus-stack | alert | minutes | awesome-
 |---|---|---|---|---|---|---|---|'
 usual="$head"'
 | 91 | made-up one | MadeUpRed | `MadeUpGone` | 41 | MadeUpBlue | `MadeUpStuck` | 53, 59 |
-| 92 | made-up two | MadeUpGrey | - | - | MadeUpBlue | `MadeUpSlow` | 67 |'
+| 92 | made-up two | MadeUpGrey (93, 94 rules not judged) | - | - | MadeUpBlue | `MadeUpSlow` | 67 |'
 table "$a" "$b" "$c" "$d"
 gives "two outages" "$usual"
 # A row that is not scored, and a row of an older bed, stay out, whatever they say.
@@ -93,7 +93,17 @@ table "$(row 091 stack-defaults 'MadeUpRed (target changed)' MadeUpGone 41 "$not
   "$(row 091 stack-defaults 'MadeUpRed (target changed)' MadeUpGone 41 "$note")" "$b" "$c" "$d"
 gives "a changed target on both recordings" "$changed"
 table "$a" "$b" "$(row 092 stack-defaults 'MadeUpGrey (93 rules not judged) (target changed)' - -)" "$d"
-gives "a changed target behind a count of rules" "${usual/| MadeUpGrey |/| MadeUpGrey (target changed) |}"
+gives "a changed target behind a number of rules" "${usual/(93, 94 rules not judged)/(93 rules not judged) (target changed)}"
+# The PRD: "silent" is always shown with the number of rules that could not be judged. It is one number if
+# every recording has it, or else all of them in their order, also when they come from two rows.
+table "$a" "$b" "$(row 092 stack-defaults 'MadeUpGrey (93 rules not judged)' - '-, -')" "$d"
+gives "one number of rules for both recordings" "${usual/93, 94/93}"
+table "$a" "$b" "$(row 092 stack-defaults 'MadeUpGrey* (93 rules not judged)' - - "$note")" \
+  "$(row 092 stack-defaults 'MadeUpGrey (95 rules not judged)' - - "$note")" "$d"
+gives "two rows with two numbers of rules" "${usual/MadeUpGrey (93, 94/MadeUpGrey* (93, 95}"
+
+table "$a" "$b" "$(row 092 stack-defaults silent - -)" "$d"
+stops "silent without its number of rules" "outage 92: stack-defaults is silent without the number of rules that could not be judged"
 
 needs='so this row needs a person'
 table "$(row 091 stack-defaults 'MadeUpRed (target changed)' MadeUpGone 41 "$note")" \

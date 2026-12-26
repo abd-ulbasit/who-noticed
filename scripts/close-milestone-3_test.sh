@@ -524,7 +524,7 @@ plant "a short row without a number" "$short" in_short '| five | by hand |'
 sets_swapped() {
   edit page.md '/^| outage |/s/kube-prometheus-stack\(.*\)awesome-prometheus-alerts/awesome-prometheus-alerts\1kube-prometheus-stack/'
 }
-plant "the two sets swapped in the line that names the columns" "$short" sets_swapped
+plant "the two sets swapped in the line that names the columns" "$mistake" sets_swapped
 names_above() {
   awk 'index($0, "| outage |") == 1 {print "| outage | by hand |\n|---|---|"} {print}' page.md >page.new &&
     mv page.new page.md
@@ -541,6 +541,13 @@ long_again() { after "$(sed 's/MadeUp[A-Za-z]* |$/MadeUpGrey |/' "$out_dir/table
 plant "the whole long table again, changed, under a later heading" "$outside" long_again
 short_again() { after "$(grep -E '^[|] [0-9]+ [|] made up' page.md | sed 's/MadeUpRed/MadeUpGrey/')"; }
 plant "the whole short table again, changed, under a later heading" "$outside" short_again
+# The right short table, but under a later heading: what a reader finds above the heading is no table.
+short_moved() {
+  local moved
+  moved=$(awk '$0 == "## The table" {exit} /^[|]/' page.md)
+  awk '$0 == "## The table" {on = 1} on || !/^[|]/' page.md >page.new && mv page.new page.md && after "$moved"
+}
+plant "the short table under a later heading" "$short" short_moved
 
 plant "a changed byte in the table beside the page" "$whole" edit page-table.md '1s/verdict/Verdict/'
 plant "a line more in the table beside the page" "$whole" add page-table.md ''
@@ -549,6 +556,7 @@ linked_table() { rm page-table.md && ln -s "$out_dir/table.md" page-table.md; }
 plant "a link to our own table beside the page" "$whole" linked_table
 plant "a placeholder on the page" "$left page.md" add page.md CLOSED-2
 plant "a placeholder on the page of milestone 2" "$left docs/milestones/2.md" add docs/milestones/2.md ANSWERS
+plant "no page of milestone 2" "$left docs/milestones/2.md" rm docs/milestones/2.md
 plant "a placeholder on the page of milestone 3" "$left docs/milestones/3.md" add docs/milestones/3.md CLOSED-3
 plant "an empty table.md" "$both"$'\n'"$whole" cp /dev/null "$out_dir/table.md"
 # Empty on both sides too.

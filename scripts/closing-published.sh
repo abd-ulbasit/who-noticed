@@ -2,10 +2,12 @@
 # The points that hold the published page against what the program wrote, so that no typing mistake and no
 # table edited by hand is published as our result. page_points in closing.sh only looks for words. If these
 # were wrong, a page could show another verdict than the program gave, and a milestone would close on it.
+# They are against mistakes, not against somebody who wants to cheat. Not seen: what the sentences say, a
+# table written by hand whose rows do not begin with a bare number, and HTML that hides the right table.
 #
 # Sourced, never run: after closing.sh, which gives point, same_table, $out and $table. page_points has to
 # run before the points here, as it leaves the part under "## The table" in $part.
-# It gives: table_points, whole_table_points, $row_start and $row_end.
+# It gives: table_points and whole_table_points.
 # No output of a point names a fault, a verdict or an alert, so that it can be passed on.
 # shellcheck disable=SC2016 # in single quotes, $ is read by awk
 # shellcheck disable=SC2154 # $out, $table and $part are set by closing.sh and by the script that sources it
@@ -14,6 +16,9 @@
 # no | in front or with a bold number: Markdown can still show it as a row.
 row_start='^[[:space:]]*([|][[:space:]]*)?[*_]*'
 row_end='[*_]*[[:space:]]*[|]'
+# The lines that name the columns of the two tables begin with these. With the two rule sets swapped there,
+# each verdict would stand under the wrong one.
+column_names='fault *[|] *rule set|outage *[|] *what broke'
 number_row="${row_start}[0-9]+$row_end"
 # rows_are_ours <pattern> <table.md>: the lines of that form under "## The table" are those of that form in
 # the table, byte for byte, each once and in its order. The table must have the row of an outage among them.
@@ -41,19 +46,20 @@ no_placeholder() {
   grep -qxE '[[:space:]]*(ANSWERS|CLOSED-2|CLOSED-3)[[:space:]]*' "$1" || status=$?
   [[ $status == 1 ]]
 }
-# table_points <page> <pattern of the lines of the long table that are compared>
+# table_points <page> <pattern of the numbers of the outages that are compared>: their rows, and the lines
+# that name the columns.
 table_points() {
-  local file
+  local file lines="$row_start($2|$column_names)$row_end"
   point "the rows under \"## The table\" are those of the table, each once and in its order" "$1" \
-    rows_are_ours "$2" "$out/table.md"
-  point "the rows of outages outside \"## The table\" are those of the short table" "$1" other_rows_are_ours "$1" "$2"
+    rows_are_ours "$lines" "$out/table.md"
+  point "the rows of outages outside \"## The table\" are those of the short table" "$1" other_rows_are_ours "$1" "$lines"
   for file in "$1" docs/milestones/2.md docs/milestones/3.md; do
     point "no placeholder is left" "$file" no_placeholder "$file"
   done
 }
 # block <first line>: of standard input, the lines from that one down to the next empty line. Markdown shows
-# each of them as a row of the table. A line right above the first one would make the first one a row, so
-# then there is no block.
+# each of them as a row of the table. An empty line has to stand above the first one, or there is no block:
+# right under another table, the first one would be only a row of that.
 block() { awk -v first="$1" '$0 == first && !filled {inside = 1} inside && !NF {exit} inside; {filled = NF}'; }
 # same_table_lines <text of the page> <text that the program wrote>: from the first line of the program's
 # table down to the next empty line, the page has the lines of the program and no other.

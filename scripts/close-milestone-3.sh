@@ -9,7 +9,8 @@
 # the published table. A path is from the repository root, or absolute. The rows of PAGE under "## The
 # table" must be those of .runs/milestone-3/table.md, and those of its short table, above, what
 # recordings/short-table.sh prints, with the line that names its columns. No other row of an outage is on the
-# page. Beside PAGE lies the whole table.md, with -table before .md.
+# page. An empty line has to stand above and below each of the two tables. Beside PAGE lies the whole
+# table.md, with -table before .md.
 # One line for each point, OK or FAIL, with its file. Never a fault, a verdict, an alert or an answer, so
 # that the output can be passed on. There is no stop rule here.
 # Exit status: 0 every point holds, 1 a point fails, 2 wrong arguments.
@@ -207,8 +208,8 @@ if [[ -n $page ]]; then
     "We sent this table to the authors of both rule sets on" \
     "We sent the comparison to the author of BlindSpot on"
   point "the table on the page has every fault with both rule sets" "$page" every_row
-  # Every row of an outage, and the line that names the columns.
-  table_points "$page" "${row_start}([0-9]+|fault *[|] *rule set)$row_end"
+  # Every row of an outage, and the lines that name the columns.
+  table_points "$page" '[0-9]+'
   whole_table_points "$page"
 fi
 

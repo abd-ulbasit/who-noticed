@@ -437,7 +437,7 @@ nl=$'\n'
 shortly='| outage | what broke | kube-prometheus-stack | alert | minutes | awesome-prometheus-alerts | alert | minutes |
 |---|---|---|---|---|---|---|---|'
 for fault in $faults; do
-  shortly+="$nl| $((10#$fault)) | made up $fault | MadeUpGrey* | \`MadeUpAlert\` | 41 | MadeUpGrey | \`MadeUpAlert\` | 41 |"
+  shortly+="$nl| $((10#$fault)) | made up $fault | MadeUpGrey* | \`MadeUpAlert\` | 41 | MadeUpGrey (2 rules not judged) | \`MadeUpAlert\` | 41 |"
 done
 ours=$(cat "$made/$out_dir/table.md")
 page=$(printf '# Page\n\n%s\n\n%s\n\n%s\n\n### Fault 1\n\n%s\n\n## After\n' "$shortly" "$heading" "$ours" "$words")
@@ -492,13 +492,24 @@ published 1 "$rows" "${page/$new/$new }" # one byte
 published 1 "$rows" "${page/$new/$new$nl|$'\t'03 | by hand |}"
 published 1 "$rows" "${page/$new/$new$nl 03 | by hand}"
 # A row of one of the six where no table of the program stands: above the heading, or under a later one.
-row_of_3='| 3 | made up 03 | MadeUpGrey* | `MadeUpAlert` | 41 | MadeUpGrey | `MadeUpAlert` | 41 |'
+row_of_3='| 3 | made up 03 | MadeUpGrey* | `MadeUpAlert` | 41 | MadeUpGrey (2 rules not judged) | `MadeUpAlert` | 41 |'
 published 1 "$outside" "${page/"$heading"/| 03 | awesome | by hand |$nl$nl$heading}"
 published 1 "$outside" "$page$nl$nl| 03 | awesome | by hand |"
 published 1 "$outside" "${page/"$row_of_3"/${row_of_3/MadeUpGrey/MadeUpRed}}" # a short row changed
 published 1 "$outside" "${page/"$row_of_3"/}" # a short row missing
 published 1 "$outside" "${page/"$row_of_3"/$row_of_3$nl 3 | by hand}"
 published 1 "$outside" "$page$nl$nl$row_of_3"
+published 1 "$outside" "${page/"$row_of_3"/${row_of_3/2 rules/3 rules}}"
+# Each of the six is compared, in both tables.
+for fault in $faults; do
+  published 1 "$rows" "${page/| $fault | awesome | MadeUp | MadeUpRed |/| $fault | awesome | MadeUp | MadeUpBlue |}"
+  published 1 "$outside" "${page/| made up $fault | MadeUpGrey\* |/| made up $fault | MadeUpBlue |}"
+done
+# The lines that name the columns. With the two sets swapped, each verdict stands under the wrong one.
+sets_swapped=${page/kube-prometheus-stack/x}
+sets_swapped=${sets_swapped/awesome-prometheus-alerts/kube-prometheus-stack}
+published 1 "$outside" "${sets_swapped/| x |/| awesome-prometheus-alerts |}"
+published 1 "$rows" "${page/| fault | rule set | recordings |/| fault | rule set | verdict |}"
 # The page may hold the outages that milestone 2 did not record, in both tables.
 others="| 04 | awesome | MadeUp | MadeUpRed |$nl| 16 | awesome | MadeUp | MadeUpGrey |"
 with_4=${page/"$row_of_3"/$row_of_3$nl| 4 | made up 04 | MadeUpRed | - | - | MadeUpRed | - | - |}

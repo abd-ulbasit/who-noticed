@@ -6,7 +6,8 @@
 # ID.json, and the archive of an accepted run that is not unpacked. It replays and scores nothing.
 # PAGE is the page with the published table, under the heading "## The table", a path from the
 # repository root or absolute. The rows of the six there must be those of .runs/milestone-2/table.md, and
-# above that heading those that recordings/short-table.sh prints from .runs/milestone-2/table.tsv.
+# above that heading those that recordings/short-table.sh prints from .runs/milestone-2/table.tsv. An empty
+# line has to stand above and below each of the two tables.
 # One line for each point, OK or FAIL, with its file. Then STOP or GO ON, only when every point on the
 # recordings holds. Never a fault or a verdict, so that the output can be passed on.
 # Exit status: 0 every point holds, 1 a point fails, 2 wrong arguments, 3 every point holds and STOP.
@@ -54,8 +55,9 @@ if [[ -n $page ]]; then
     "This is about alerts firing, not about messages arriving" "Six outages are not a grade"
   point "the page says when the prediction for fault 3 was written, or that there is none" "$page" says \
     "The prediction for fault 3 was written on" "The owner wrote no prediction for fault 3"
-  # The rows of the six of this milestone. The page may hold the rows of the other outages too.
-  table_points "$page" "${row_start}0?(1|2|3|6|9|10)$row_end"
+  # The rows of the six of this milestone, and the lines that name the columns. The page may hold the rows of
+  # the other outages too.
+  table_points "$page" '0?(1|2|3|6|9|10)'
 fi
 
 [[ -z $answer ]] || echo "$answer"

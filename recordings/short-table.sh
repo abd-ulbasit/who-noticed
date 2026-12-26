@@ -25,6 +25,14 @@ awk -F'\t' '
     }
     of[key] = value
   }
+  # list(of, key, value): one more value for a cell that lists them, such as the minutes.
+  function list(of, key, value) {
+    if (!((of, key) in first)) first[of, key] = every[of, key] = value
+    else every[of, key] = every[of, key] ", " value
+    if (value != first[of, key]) differs[of, key] = 1
+  }
+  # listed(of, key): one value if every recording has it, or else all of them in their order.
+  function listed(of, key) { return (of, key) in differs ? every[of, key] : first[of, key] }
   NR == FNR { split($0, part, ".yaml:name: "); name[part[1]] = part[2]; next }
   # The columns are found by their names.
   FNR == 1 { for (i = 1; i <= NF; i++) at[$i] = i; next }
@@ -42,7 +50,14 @@ awk -F'\t' '
     # A cell lists one value for each recording if they are not all the same.
     count = split($at["verdict"], value, ", ")
     for (i = 1; i <= count; i++) {
-      sub(/ \([0-9]+ rules not judged\)/, "", value[i])
+      # The number of rules that could not be judged is no other verdict, and it stays: "silent" is always
+      # shown with it.
+      if (match(value[i], / \([0-9]+ rules not judged\)/)) {
+        list("rules", key, substr(value[i], RSTART + 2) + 0)
+        value[i] = substr(value[i], 1, RSTART - 1) substr(value[i], RSTART + RLENGTH)
+      } else if (value[i] ~ /^silent/)
+        stop("outage " fault + 0 ": " $at["rule set"] \
+          " is silent without the number of rules that could not be judged")
       # "*" says that the verdict would change if pending alerts counted. It is not another verdict, and
       # the mark stays.
       plain = value[i]
@@ -52,13 +67,8 @@ awk -F'\t' '
     }
     count = split($at["alert"], value, ", ")
     for (i = 1; i <= count; i++) one(alerts, key, value[i])
-    # The minutes: one number if every recording has it, or else all of them in their order.
     count = split($at["minutes"], value, ", ")
-    for (i = 1; i <= count; i++) {
-      if (!(key in first)) first[key] = every[key] = value[i]
-      else every[key] = every[key] ", " value[i]
-      if (value[i] != first[key]) differs[key] = 1
-    }
+    for (i = 1; i <= count; i++) list("minutes", key, value[i])
   }
   END {
     if (failed) exit 1
@@ -73,7 +83,12 @@ awk -F'\t' '
         key = fault SUBSEP sets[s]
         if (!(key in verdicts)) stop("outage " fault + 0 " has no scored row for " sets[s])
         alert = alerts[key] == "-" ? "-" : "`" alerts[key] "`"
-        row = row " | " shown[key] " | " alert " | " (key in differs ? every[key] : first[key])
+        verdict = shown[key]
+        if (("rules", key) in first) {
+          changed = sub(/ \(target changed\)$/, "", verdict) ? " (target changed)" : ""
+          verdict = verdict " (" listed("rules", key) " rules not judged)" changed
+        }
+        row = row " | " verdict " | " alert " | " listed("minutes", key)
       }
       rows = rows row " |\n"
     }
