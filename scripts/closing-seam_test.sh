@@ -101,7 +101,8 @@ cp specs/sealed/[0-9]*.yaml specs/faults/
 commit && pr 3 5 6
 
 # The runs of record.yml. 1 recorded outage 04 for an earlier milestone. 2 is the trial, where 24 is refused.
-# 3 and 4 are the full runs: in 4, the job of 23 left nothing and 22 is refused. 5 is ten quiet runs.
+# 3 and 4 are the full runs: in 4, the job of 23 left nothing and 22 is refused. 5 is ten quiet runs. 6 makes
+# 22 and 23 again, as neither of their runs in 4 left a usable recording.
 index=recordings/index.tsv
 printf 'id\tfault\taccepted\treason\tbytes\tsha256\turl\tbed_sha256\n' >"$index"
 runs=() assets=()
@@ -174,13 +175,16 @@ jobs_done 4 && release_done 4
 github_run 5 full true quiet quiet quiet quiet quiet quiet quiet quiet quiet quiet
 for name in a b c d e f g h i j; do job 5 quiet success success && released 5 bed-4 quiet "$name"; done
 jobs_done 5 && release_done 5
+github_run 6 full true 22 23
+for name in 22 23; do job 6 "$name" success success && released 6 bed-4 "$name" a; done
+jobs_done 6 && release_done 6
 printf '%s\n' "${runs[@]}" | "$jq" -sc '{workflow_runs: reverse}' >"$api/runs-1.json"
 echo '{"workflow_runs":[]}' >"$api/runs-2.json"
 printf '%s\n' "${releases[@]}" | "$jq" -sc . >"$api/releases-1.json"
 echo '[]' >"$api/releases-2.json"
 {
   printf 'run\tattempt\tkind\twhy\n'
-  printf '%s\t1\t%s\tmade up\n' 2 trial 3 released 4 released 5 released
+  printf '%s\t1\t%s\tmade up\n' 2 trial 3 released 4 released 5 released 6 released
 } >recordings/runs.tsv
 rm specs/faults/24.yaml
 commit
@@ -275,7 +279,7 @@ closing "published" -published docs/milestones/4.md
 closing "at once" -at-once ../at-once.md
 [[ $status == 0 && $(grep -c '^OK: ' <<<"$out") == 54 ]] || report_case "at once"
 # The story is the one that was meant: what alarms.sh found is in the sentences.
-for sentence in '3 of the six outages could be scored.' \
+for sentence in '5 of the six outages could be scored.' \
   'False alarms of our rules in [0-9.]+ hours with nothing broken: 1.' \
   'Alerts of our rules about something else in the six outages: 1.' \
   'Outages withdrawn before they were scored: 1.'; do
