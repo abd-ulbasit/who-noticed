@@ -198,7 +198,8 @@ page_cases() {
   # GitHub shows no link definition and no footnote that nothing uses.
   defined() { drop "- $lost" && add '' "[lost]: $lost"; }
   page_plant -published "a run linked only by a link definition" "$hidden" defined
-  page_plant -published "a row in a footnote" "$hidden" \
+  # The footnote's line also ends the table, so the row is not under its header any more.
+  page_plant -published "a row in a footnote" "$(all "$hidden" "$no_rows")" \
     turn '| 23 | awesome | MadeUp |' $'[^1]: old\n| 23 | awesome | MadeUp |'
   cancelled() { kept cancelled && drop "- $lost"; }
   page_plant -at-once "a cancelled run that the page does not link" "$linked" cancelled
