@@ -104,6 +104,16 @@ fill() {
     row "$fault" stack-defaults 'silent*' bed2 2
     row "$fault" awesome 'silent (2 rules not judged)' bed2 2
   done
+  # The table as Markdown, which the page holds. Fault 02 has two rows for each set.
+  printf '| fault | rule set | recordings | verdict |\n|---|---|---|---|\n' >"$out_dir/table.md"
+  for fault in $faults; do
+    for set in $sets; do
+      [[ $fault != 02 ]] || printf '| 02 | %s | MadeUp old | named it |\n' "$set" >>"$out_dir/table.md"
+      printf '| %s | %s | MadeUp | named it |\n' "$fault" "$set" >>"$out_dir/table.md"
+    done
+  done
+  printf '# Milestone 2\n' >docs/milestones/2.md
+  printf '# Milestone 3\n' >docs/milestones/3.md
   for id in quiet-1 quiet-2 quiet-3; do line "$id" quiet yes bed2; ids+=("$id"); done
   line 01-rejected 01 no bed2
   release 1 02-old 01-rejected "${ids[@]:0:5}"
@@ -112,7 +122,7 @@ fill() {
 }
 # Filled once, then copied for each case: making the archives takes time.
 made=$tmp/made
-mkdir -p "$made"/{scripts,recordings,releases,.tools/bin,"$out_dir"/{runs,recordings}}
+mkdir -p "$made"/{scripts,recordings,releases,docs/milestones,.tools/bin,"$out_dir"/{runs,recordings}}
 cp "$root"/scripts/{close-milestone-2.sh,closing.sh,get-tools.sh,tools.txt} "$made/scripts/"
 ln -s "$jq" "$jq.sha256" "$made/.tools/bin/"
 (cd "$made" && fill)
@@ -415,11 +425,12 @@ published() {
     report "published: ${2:-all sentences}"
 }
 words=$(printf '%s 1.\n' "${sentences[@]}" "$dated")
-page=$(printf '# Page\n\n%s\n\n%s\n\n### Fault 1\n\n%s\n\n## After\n' "$heading" "$header" "$words")
+ours=$(cat "$made/$out_dir/table.md")
+page=$(printf '# Page\n\n%s\n\n%s\n\n### Fault 1\n\n%s\n\n## After\n' "$heading" "$ours" "$words")
 published 0 "" "$page"
 [[ $(grep -c '^OK: the page' <<<"$out") == 9 ]] || report "the table and eight sentences"
 published 0 "" "${page//$dated/$none}"
-published 0 "" "$heading"$'\n'"$header"$'\n'"${words// /$'\n'  }" # a sentence may be broken over lines
+published 0 "" "$heading"$'\n'"$ours"$'\n'"${words// /$'\n'  }" # a sentence may be broken over lines
 for sentence in "${sentences[@]}"; do
   published 1 "FAIL: the page says \"$sentence\": page.md" "${page//$sentence/MadeUp}"
 done
@@ -448,6 +459,55 @@ closing -published page.md
 printf '%s\n' "${page//Six outages are not a grade/MadeUp}" >"$repo/page.md"
 closing -published page.md
 [[ $status == 1 && $(tail -1 <<<"$out") == "$stop" ]] || report "published, a sentence missing, and STOP"
+
+# The rows on the page are those of table.md. Each is a planted mistake in a copy of the page.
+rows="FAIL: the rows under \"$heading\" are those of the table, each once and in its order: page.md"
+nl=$'\n'
+old='| 02 | stack-defaults | MadeUp old | named it |'
+new='| 02 | stack-defaults | MadeUp | named it |'
+next='| 02 | awesome | MadeUp old | named it |'
+published 1 "$rows" "${page/$new/${new/named it/symptom}}" # a verdict changed
+published 1 "$rows" "${page/$new$nl/}" # one of the two rows of an outage and set is missing
+published 1 "$rows" "${page/$old$nl/}" # the other one is missing
+published 1 "$rows" "${page/| 09 | awesome | MadeUp | named it |$nl/}"
+published 1 "$rows" "${page/$new/$new$nl$new}" # a row twice
+published 1 "$rows" "${page/$new$nl$next/$next$nl$new}" # two rows in the wrong order
+published 1 "$rows" "${page/$new/$new$nl| 03 | awesome | by hand | silent |}"
+published 1 "$rows" "${page/$new/$new$nl| 3 | awesome | by hand | silent |}"
+published 1 "$rows" "${page/$new/$new }" # one byte
+# The page may hold the outages that milestone 2 did not record.
+published 0 "" "${page/$new/$new$nl| 04 | awesome | MadeUp | named it |$nl| 16 | awesome | MadeUp | silent |}"
+
+# no_rows <case> command...: the command spoils table.md, and the page is as above.
+no_rows() {
+  madeup
+  (cd "$repo" && "${@:2}")
+  printf '%s\n' "$page" >"$repo/page.md"
+  closing -published page.md
+  [[ $status == 1 && $(grep '^FAIL' <<<"$out") == "$rows" ]] || report "$1"
+}
+no_rows "an empty table" cp /dev/null "$out_dir/table.md"
+no_rows "no table.md" rm "$out_dir/table.md"
+# A table without rows fails also with a page that has none either.
+madeup
+write "$repo/$out_dir/table.md" "$header"
+write "$repo/page.md" "$heading$nl$header$nl$words"
+closing -published page.md
+[[ $status == 1 && $(grep '^FAIL' <<<"$out") == "$rows" ]] || report "a table without rows, on both sides"
+
+# left <file> <line>: a placeholder that stayed, on the page or on the page of a milestone.
+left() {
+  madeup
+  write "$repo/page.md" "$page"
+  printf '%s\n' "$2" >>"$repo/$1"
+  closing -published page.md
+  [[ $status == 1 && $(grep '^FAIL' <<<"$out") == "FAIL: no placeholder is left: $1" ]] || report "$1: $2"
+}
+for file in page.md docs/milestones/2.md docs/milestones/3.md; do
+  for word in ANSWERS CLOSED-2 '  CLOSED-3 '; do left "$file" "$word"; done
+done
+# The word inside a sentence is no placeholder.
+published 0 "" "$page$nl$nl""See CLOSED-2 and the ANSWERS."
 
 for wrong in "page.md" "-published" "-published page.md more"; do
   # shellcheck disable=SC2086 # each word is one argument

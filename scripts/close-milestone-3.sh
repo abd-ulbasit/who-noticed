@@ -6,7 +6,9 @@
 # GitHub which files are released and which runs of the recording workflow there were. It replays and
 # scores nothing.
 # THEIRS and OURS are two table.md files of "make score": the stranger's and ours. PAGE is the page with
-# the published table. A path is from the repository root, or absolute.
+# the published table. A path is from the repository root, or absolute. The rows of PAGE under "## The
+# table" must be those of .runs/milestone-3/table.md, and those of its short table, above, what
+# recordings/short-table.sh prints. Beside PAGE lies the whole table.md, with -table before .md.
 # One line for each point, OK or FAIL, with its file. Never a fault, a verdict, an alert or an answer, so
 # that the output can be passed on. There is no stop rule here.
 # Exit status: 0 every point holds, 1 a point fails, 2 wrong arguments.
@@ -201,6 +203,9 @@ if [[ -n $page ]]; then
     "We sent this table to the authors of both rule sets on" \
     "We sent the comparison to the author of BlindSpot on"
   point "the table on the page has every fault with both rule sets" "$page" every_row
+  # Every row of an outage, and the line that names the columns.
+  table_points "$page" '^ *[|] *([0-9]+|fault *[|] *rule set) *[|]'
+  whole_table_points "$page"
 fi
 
 [[ -n $theirs ]] || echo "Not looked at: the stranger's table (-stranger THEIRS OURS)"
