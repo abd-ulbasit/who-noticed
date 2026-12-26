@@ -38,6 +38,7 @@ rules: ## Try the check of our own rules on made-up folders, then check the fold
 
 recordings: ## Try the scripts of the recordings on made-up runs
 	recordings/table_test.sh
+	recordings/short-table_test.sh
 	recordings/score_test.sh
 	recordings/compare_test.sh
 	recordings/refusals_test.sh
