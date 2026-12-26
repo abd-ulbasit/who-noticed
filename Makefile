@@ -5,7 +5,14 @@ SHELL := bash
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /\t/' | expand -t 14
 
-check: lint text affected healthy facts rulesets blindspot rules recordings closing fmt vet test fuzz mutate ## Every cheap check, no cluster needed (CI runs this)
+# The checks of "make check", in parts. CI runs the parts side by side (scripts/parts.sh),
+# so a check is in a part or it is not in "check" at all.
+PART_scripts := lint text affected healthy facts rulesets blindspot rules recordings
+PART_closing := closing
+PART_go := fmt vet test fuzz
+PART_mutate := mutate
+
+check: $(PART_scripts) $(PART_closing) $(PART_go) $(PART_mutate) ## Every cheap check, no cluster needed
 
 lint: ## shellcheck all shell scripts
 	@scripts/get-tools.sh shellcheck
@@ -15,8 +22,9 @@ text: ## No em dashes, home paths, email addresses or tokens
 	scripts/check-text_test.sh
 	scripts/check-text.sh
 
-affected: ## Try the rules for what a draft pull request runs
+affected: ## Try the rules for what a draft pull request runs, and how CI splits the check
 	scripts/affected_test.sh
+	scripts/parts_test.sh
 
 healthy: ## Try the health check of the test bed on made-up answers
 	bed/healthy_test.sh
@@ -66,6 +74,7 @@ vet: ## go vet
 	go vet ./...
 
 test: ## Go tests with the race detector, and 85% coverage in each package but main
+	@scripts/get-tools.sh jq # a test of the recorder runs its script of facts with this jq
 	scripts/coverage.sh
 
 fuzz: ## Every fuzz target for 5 seconds
@@ -75,8 +84,11 @@ fuzz: ## Every fuzz target for 5 seconds
 # The packages that decide a verdict. Add a new one here and in scripts/affected_test.sh.
 DECIDING := internal/proof internal/judgeable internal/agree internal/score internal/repeat internal/blindspot
 
+# CI tries the mutants in two halves, side by side: MUTATE_PART=1/2 and 2/2. Without it, all.
+MUTATE_PART := 1/1
+
 mutate: ## Change one thing at a time in the deciding packages: a test must fail
-	go run ./scripts/mutate $(DECIDING)
+	go run ./scripts/mutate -part $(MUTATE_PART) $(DECIDING)
 
 up: ## Create the test bed cluster and wait until healthy
 	bed/up.sh

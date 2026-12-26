@@ -72,7 +72,8 @@ for package in $imported; do
 done
 
 # Before a merge everything runs. So what a draft runs must be a part of it.
-all=$(sed -n 's/^check: \([^#]*\)##.*/\1/p' Makefile)
+# "make check" is made of the parts: parts_test.sh holds that.
+all=$(sed -n 's/^PART_[a-z]* := //p' Makefile | paste -sd ' ' -)
 for target in $deciding recordings rules; do has "$all" "$target" || fail "make check does not run $target"; done
 
 ((!failed)) || exit 1
