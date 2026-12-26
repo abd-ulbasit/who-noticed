@@ -309,7 +309,7 @@ expect "the points of closing-sealed.sh are called" "$(all \
   "$(fail "the checksum came in one commit, is one line and was never changed" specs/sealed.txt)" \
   "$(fail "by GitHub's clock: checksum, then rules, then opening, then the runs of the six" rules)" \
   "$(fail "the rules are the same at the tag rules-1, at the opening, at the score and now" rules)" \
-  "$(fail "nothing else changed between checksum and score, or the page links the pull request" docs/milestones/4.md)" \
+  "$(fail "nothing else changed since the checksum, or the page links the pull request" docs/milestones/4.md)" \
   "$(fail "the sealed files are those of the checksum, and no other" specs/sealed/LIST)" \
   "$(fail "the fault files of the six are the sealed ones, and there is no other" specs/faults)" \
   "$without_ids")"

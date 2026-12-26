@@ -41,7 +41,8 @@ fill_pages() {
     printf '    19\t19-a\t%s\tsilent\tMadeUp\n' stack-defaults awesome ours
     printf '    24\t-\t-\tno accepted recording\t-\n\n## False alarms of our rules\n\n'
     # Code may hold what a page may not.
-    printf '    MadeUp\t{"created_by_kind":"<none>","summary":"~5 <b>"}\n\nScored at commit %s.\n' "$then"
+    printf '    MadeUp\t{"created_by_kind":"<none>","summary":"~5 <b>"}\n'
+    printf '    MadeUp\t{"summary":"[1]: ~5 <b>"}\n\nScored at commit %s.\n' "$then"
   } >case/new-rules/details.md
 
   page_of later >page-published.md
@@ -74,7 +75,8 @@ page_cases() {
   # paged <-at-once or -published> command...: a fresh copy with that page as page.md, changed by the command.
   paged() {
     madeup
-    (cd "$repo" && echo "$scored" >case/scored && cp "page$1.md" page.md && "${@:2}")
+    # Outside the subshell, where setting $failed is not lost.
+    (cd "$repo" && echo "$scored" >case/scored && cp "page$1.md" page.md && "${@:2}") || failed=1
   }
   # page_plant <-at-once or -published> <case> <lines> command...
   page_plant() {
@@ -93,15 +95,24 @@ page_cases() {
   turn() {
     "$jq" -Rsj --arg text "$1" --arg other "$2" 'split($text)
       | if length == 2 then join($other) else error("not once on the page: \($text)") end' page.md >page.new &&
-      mv page.new page.md || failed=1
+      mv page.new page.md
   }
   # drop <line>: without the line that is exactly this.
   drop() {
-    grep -qxF -- "$1" page.md || { echo "not a line of the page: $1" >&2; failed=1; }
+    grep -qxF -- "$1" page.md || { echo "not a line of the page: $1" >&2; return 1; }
     grep -vxF -- "$1" page.md >page.new
     mv page.new page.md
   }
   add() { printf '%s\n' "$@" >>page.md; }
+
+  # A case whose change does not apply fails the test.
+  local was=$failed change
+  for change in turn drop; do
+    failed=0
+    paged -published "$change" "no such text" other 2>/dev/null
+    ((failed)) || { echo "FAIL: a case whose $change does not apply passes" >&2; was=1; }
+  done
+  failed=$was
 
   heading='## What our rules did'
   hidden=$(fail "the page hides nothing: no HTML, nothing struck out, and the sentences start a paragraph" page.md)
@@ -140,10 +151,23 @@ page_cases() {
   # A footnote that nothing refers to is not shown, and takes in the lines below it.
   page_plant -published "the sentences as part of a footnote" "$hidden" turn "$heading"$'\n\n' "$heading"$'\n\n[^1]: old\n'
   page_passes -published "the sentences right under the heading" turn "$heading"$'\n\n' "$heading"$'\n'
+  # An inline link that is not closed here takes the lines below into its title, which is not shown.
+  page_plant -published "words right above the first sentence" "$hidden" \
+    turn "$heading"$'\n\n' "$heading"$'\n\n[more](#next "\n'
+  # Four spaces make code only under a heading and an empty line.
+  page_plant -published "a tag with four spaces after words" "$hidden" \
+    add '' '## Next' 'Some words about it.' '    <details>'
+  page_plant -published "a tag in a list item" "$hidden" add '' '- runs' '' '    <details>'
+  page_plant -published "a tag with three spaces under a heading" "$hidden" add '' '## Next' '' '   <details>'
 
   # The runs.
   lost=https://github.com/abd-ulbasit/who-noticed/actions/runs/1024
   page_plant -published "a lost run that the page does not link" "$linked" drop "- $lost"
+  # GitHub shows no link definition and no footnote that nothing uses.
+  defined() { drop "- $lost" && add '' "[lost]: $lost"; }
+  page_plant -published "a run linked only by a link definition" "$hidden" defined
+  page_plant -published "a row in a footnote" "$hidden" \
+    turn '| 23 | awesome | MadeUp |' $'[^1]: old\n| 23 | awesome | MadeUp |'
   cancelled() { kept cancelled && drop "- $lost"; }
   page_plant -at-once "a cancelled run that the page does not link" "$linked" cancelled
   withdrew=https://github.com/abd-ulbasit/who-noticed/actions/runs/1020
@@ -158,6 +182,13 @@ page_cases() {
   page_passes -published "a refused full run that is linked" linked_too
   quiet_lost() { seen 23 quiet full lost; }
   page_plant -published "a lost quiet run that is not linked" "$linked" quiet_lost
+  elsewhere_lost() { printf '23\tquiet\tfull\tside\tlost\tno\t-\t-\n' >>case/seen.tsv; }
+  page_plant -published "a lost quiet run from another branch that is not linked" "$linked" elsewhere_lost
+  page_plant -published "a cancelled trial of one of the six that is not linked" "$linked" \
+    seen 21 19 trial cancelled
+  page_plant -published "a lost quiet trial that is not linked" "$linked" seen 21 quiet trial lost
+  trial_linked() { seen 21 19 trial cancelled && add "${lost%1024}1021"; }
+  page_passes -published "a cancelled trial that is linked" trial_linked
   page_passes -published "a refused trial that withdrew nothing needs no link" refused 21 quiet other
   no_id() { columns case/due.tsv '$1 == 24 {$4 = "99"} {print}'; }
   page_plant -published "a withdrawal by a run that GitHub does not have" "$linked" no_id
@@ -186,6 +217,10 @@ page_cases() {
     turn "Scored at commit $scored." "Scored at commit $scored."$'\n'"Scored at commit ${scored//c/d}."
   # The script takes the commit from the page: the sealed points get it.
   page_plant -published "another commit on the page" "$no_commit" turn "$scored" "${scored//c/d}"
+  # Without a commit on the page, the one that is checked out does not stand in.
+  unnamed() { drop "Scored at commit $scored." && git rev-parse HEAD >case/scored; }
+  page_plant -published "no scored commit, and the sealed points would pass the one checked out" \
+    "$(all "$no_commit" "$sentences")" unnamed
   page_plant -published "a page from a rehearsal" "$(all "$no_commit" "$sentences" "$rehearsal")" \
     turn "Scored at commit $scored." "A rehearsal with other rules than ours, at commit $scored."
   page_plant -published "a rehearsal elsewhere on the page" "$rehearsal" add 'A rehearsal with other rules.'
@@ -219,6 +254,9 @@ page_cases() {
   page_plant -at-once "the second half of sentence f at once" "$told" add 'Our rules named 1 of those.'
   page_plant -at-once "sentence g at once" "$told" add 'For 1 of them it is not known whether' 'both missed them.'
   page_plant -at-once "sentence k at once" "$told" add 'The five do not show whether our rules are needed.'
+  page_plant -at-once "a bad result at once, which at-once.md does not have" "$told" add 'This is a bad result.'
+  bad_at_once() { echo 'This is a bad result.' >>case/new-rules/at-once.md && page_of at-once >page.md; }
+  page_passes -at-once "a bad result at once, as at-once.md has it" bad_at_once
   page_plant -at-once "a row of the two sets at once" "$told" add '| 24 | stack-defaults | silent |'
   page_plant -at-once "a row of theirs without the first bar" "$told" add '19 | awesome | silent'
   page_plant -at-once "a verdict of theirs from details.md at once" "$told" add $'    19\t19-a\tawesome\tsilent\tMadeUp'

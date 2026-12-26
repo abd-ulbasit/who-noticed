@@ -201,7 +201,7 @@ checkout="FAIL: the checkout is clean and newest, and the scored commit is on ma
 checksummed="FAIL: the checksum came in one commit, is one line and was never changed: specs/sealed.txt"
 order="FAIL: by GitHub's clock: checksum, then rules, then opening, then the runs of the six: rules"
 ruled="FAIL: the rules are the same at the tag rules-1, at the opening, at the score and now: rules"
-changed="FAIL: nothing else changed between checksum and score, or the page links the pull request: docs/milestones/4.md"
+changed="FAIL: nothing else changed since the checksum, or the page links the pull request: docs/milestones/4.md"
 sealed="FAIL: the sealed files are those of the checksum, and no other: specs/sealed/LIST"
 faults="FAIL: the fault files of the six are the sealed ones, and there is no other: specs/faults"
 
@@ -226,9 +226,9 @@ passes "the opening is the scored commit" eval 'scored=$opening'
 
 # 2. The checksum file.
 again() { change specs/sealed.txt && commit; }
-plant "sealed.txt changed later" "$checksummed" again
+plant "sealed.txt changed later" "$checksummed"$'\n'"$changed" again
 back() { cp specs/sealed.txt ../before && again && cp ../before specs/sealed.txt && commit; }
-plant "sealed.txt changed later and changed back" "$checksummed" back
+plant "sealed.txt changed later and changed back" "$checksummed"$'\n'"$changed" back
 for more in '\n\n' '\nmore\n' ''; do
   madeup sealed_more="$more"
   expect "sealed.txt that is not one line: $more" "$checksummed"
@@ -346,6 +346,13 @@ unrequested() { change go.mod && commit && scored=$head; }
 plant "a change without a pull request" "$changed" unrequested
 plant "a change that a merge brought" "$changed" merged go.mod
 
+# after <file> [<line under the heading>]: a change of the file came after the scored commit.
+after() { change "$1" && commit && pr 15 16 && page "${2-}" '' && commit; }
+for file in recordings/new-rules.sh specs/limits.yaml; do
+  plant "$file changed after the score, without a link" "$changed" after "$file"
+  passes "$file changed after the score, with a link" after "$file" "- Why: $link/$next."
+done
+
 # 6. The sealed files. They are changed after the scored commit.
 later() { "$@" && commit; }
 for file in specs/sealed/pool.tsv internal/spec/testdata/fault20/works.txt specs/sealed/more.txt \
@@ -354,8 +361,9 @@ for file in specs/sealed/pool.tsv internal/spec/testdata/fault20/works.txt specs
 done
 plant "a sealed file that is gone" "$sealed" later rm specs/sealed/pool.tsv
 # git puts the first two kinds of name in quotes, and "read" would cut the space off the last.
-for file in $'specs/sealed/a\nb' $'specs/sealed/\303\251.yaml' $'internal/spec/testdata/fault19/\303\251.txt' \
-  'specs/sealed/LIST '; do
+# A name with a line break is one that git has to quote, which is not among the files that may change.
+plant "one more file with a line break in its name" "$changed"$'\n'"$sealed" later change $'specs/sealed/a\nb'
+for file in $'specs/sealed/\303\251.yaml' $'internal/spec/testdata/fault19/\303\251.txt' 'specs/sealed/LIST '; do
   plant "one more file with a name that is easy to miss: $file" "$sealed" later change "$file"
 done
 linked() { rm specs/sealed/nonce && ln -s marmalade specs/sealed/nonce; }
@@ -367,15 +375,15 @@ for line in "$sum  go.mod" "$sum  specs/sealed/../../go.mod" "$sum  $PWD/go.mod"
   expect "a list with: $line" "$sealed"
 done
 other_sum() { echo "$sum  specs/sealed/LIST" >specs/sealed.txt && commit; }
-plant "a list that does not have the checksum" "$checksummed"$'\n'"$sealed" other_sum
+plant "a list that does not have the checksum" "$checksummed"$'\n'"$changed"$'\n'"$sealed" other_sum
 
 # 7. The fault files.
 plant "a copy that differs" "$faults" later change specs/faults/19.yaml
 at_score_only() { change specs/faults/20.yaml && commit && scored=$head &&
   cp specs/sealed/20.yaml specs/faults/ && commit; }
 plant "a copy that differed at the scored commit" "$faults" at_score_only
-plant "a fault file of no one" "$faults" later change specs/faults/21.yaml
-plant "a fault file with a space behind its name" "$faults" later change 'specs/faults/01.yaml '
+plant "a fault file of no one" "$changed"$'\n'"$faults" later change specs/faults/21.yaml
+plant "a fault file with a space behind its name" "$changed"$'\n'"$faults" later change 'specs/faults/01.yaml '
 passes "a copy that was taken out" later rm specs/faults/20.yaml
 
 ((failed == 0)) || exit 1

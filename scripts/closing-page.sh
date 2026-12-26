@@ -4,7 +4,8 @@
 # wrong, a run could go unsaid, or a bad result could be softened.
 #
 # Not seen: what else the page says beside all this. And the commit that was scored is the page's own word:
-# it has to be on main, but nothing shows that the score was made at it.
+# it has to be on main, but nothing shows that the score was made at it. A later change of what makes the
+# sentences is caught by closing-sealed.sh, which looks at all changes up to now.
 #
 # Sourced, never run: after closing.sh, closing-opened.sh and closing-due.sh, and our_page_points after the
 # other points, as it reads what recordings/runs-due.sh left. It reads $six, $titled, $recorded, $ran,
@@ -23,26 +24,29 @@ scored_of() {
     [[ $found =~ ^[0-9a-f]{40}$ ]] && echo "$found"
 }
 
-# No HTML comment anywhere, and outside lines that start with four spaces no HTML tag and no "~", which
-# GitHub shows as struck out. Code, such as details.md, may have both. Above the first sentence is the
-# heading or an empty line: else a footnote or a link definition above could take the sentences in, and
-# GitHub would not show them.
+# No HTML comment anywhere. Outside code no HTML tag, no "~", which GitHub shows as struck out, and no "]:",
+# which starts a link definition or a footnote: GitHub shows neither where nothing uses it, and a footnote
+# takes the lines below it with it. Code, such as details.md, may have all three. Code is only what has four
+# spaces under a heading and an empty line: four spaces elsewhere can continue a paragraph or a list item,
+# and HTML there counts. Above the first sentence is the heading or an empty line: else an open link or the
+# like above could take the sentences in.
 hides_nothing() {
   [[ -f $page ]] && awk -v heading="$heading" '
-    /<!--/ || (!/^    / && (/<[A-Za-z\/!?]/ || /~/)) {exit 1}
+    {code = /^    / && (code || (before == "" && above ~ /^##? /))}
+    /<!--/ || (!code && (/<[A-Za-z\/!?]/ || /~/ || /\]:/)) {exit 1}
     /^[0-9]+ of the [a-z]+ outages could be scored\.$/ && before != "" && before != heading {exit 1}
-    {before = $0}' "$page"
+    {above = before; before = $0}' "$page"
 }
 
-# The runs: each line of seen.tsv that is not a trial and says that the run left nothing or was refused,
-# and the run that due.tsv has behind each withdrawn outage. Without a line of the six in the one, or any
-# line in the other, nothing was looked at. The address has GitHub's id of the run, not its number.
+# The runs: each line of seen.tsv that says that the run left nothing, a trial too, or that a run which is
+# not a trial was refused, and the run that due.tsv has behind each withdrawn outage. Without a line of the
+# six in the one, or any line in the other, nothing was looked at. The address has GitHub's id of the run, not its number.
 runs_linked() {
   local numbers number id address='https://github\.com/abd-ulbasit/who-noticed/actions/runs/'
   [[ -n $ran && -f $page ]] || return 1
   numbers=$(awk -F'\t' -v six="^($six)\$" '
       NR > 1 && $2 ~ six {of_six = 1}
-      NR > 1 && $3 != "trial" && ($5 == "lost" || $5 == "cancelled" || $8 != "-") {print $1}
+      NR > 1 && ($5 == "lost" || $5 == "cancelled" || ($3 != "trial" && $8 != "-")) {print $1}
       END {exit !of_six}' "$out/seen.tsv" &&
     awk -F'\t' 'NR > 1 && $2 == "withdrawn" {print $4} END {exit NR < 2}' "$out/due.tsv") || return 1
   for number in $numbers; do
@@ -94,13 +98,15 @@ nothing_left_to_publish() {
     ! grep -qE 'Whether both other rule sets missed them(, and so whether this is a bad result,)? is not' <<<"$all"
 }
 # Sentences f, g and k, a row of the two sets for one of the six, and a verdict of theirs from details.md.
+# Sentence j only if at-once.md has it: later it also stands for what the two sets missed.
 nothing_of_theirs() {
-  local all theirs
+  local all theirs bad='This is a bad result'
   local told='Both other rule sets missed [0-9]+ of them|Our rules named [0-9]+ of those'
   told+='|For [0-9]+ of them it is not known whether both missed them'
   told+='|The [a-z]+ do not show whether our rules are needed'
   [[ -n $made ]] && all=$(whole_page) && theirs=$(grep -E "$verdict_of_theirs" .runs/new-rules/details.md) &&
     ! grep -qE "$told" <<<"$all" &&
+    { grep -qxF "$bad." .runs/new-rules/at-once.md || ! grep -qF "$bad" <<<"$all"; } &&
     ! grep -qE "(^|\|) *($six) *\| *(stack-defaults|awesome) *\|" "$page" &&
     ! grep -qxF -- "$theirs" "$page"
 }

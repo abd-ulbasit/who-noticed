@@ -314,6 +314,14 @@ plant "alarms.sh renames a file" "recordings/new-rules.sh goes through again" \
   change recordings/alarms.sh '>"$out/hours.tsv"' '>"$out/spans.tsv"'
 plant "new-rules.sh renames a file" "the page has what details.md has" \
   change recordings/new-rules.sh '>"$new/details.md"' '>"$new/behind.md"'
+# The program no longer writes the bad result, and the page no longer has it: only one point can see that.
+softened() {
+  change recordings/new-rules.sh 'echo "This is a bad result."' 'true' &&
+    grep -vx 'This is a bad result.' "$work/repo/docs/milestones/4.md" >"$tmp/changed" &&
+    cp "$tmp/changed" "$work/repo/docs/milestones/4.md"
+}
+plant "the bad result is taken out after the score" "nothing else changed since the checksum" softened
+[[ $(grep -c '^FAIL' <<<"$out") == 1 ]] || report_case "the bad result is taken out: one point alone"
 
 ((failed == 0)) || exit 1
 ok=1
