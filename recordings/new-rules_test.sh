@@ -60,6 +60,7 @@ empty_folder() {
   printf 'id\tfault\taccepted\treason\tbytes\tsha256\turl\tbed_sha256\n' >"$folder/index.tsv"
   head -n 1 "$root/internal/table/testdata/table.tsv" >"$folder/table.tsv"
   printf 'fault\tstate\treason\trun\n' >"$folder/due.tsv"
+  printf 'run\tfault\tkind\tbranch\tstate\tskipped\trecording\trefused\n' >"$folder/seen.tsv"
   printf 'kind\trecording\tminute\trule\tlabels\tsummary\n' >"$given/alarms.tsv"
   printf 'kind\trecording\tseconds\n' >"$given/hours.tsv"
 }
@@ -242,8 +243,11 @@ for third in yes,no no,yes; do
   same "third missing $third" "$(head -n 1 "$new/later.md" 2>/dev/null)" "0 of the one outages could be scored."
 done
 
-# refused_run <id>: a line of the index for a run of the outage that was not accepted. It has no score file.
-refused_run() { printf '%s-refused\t%s\tno\tmade up\t1\tsum\turl\tbed\n' "$1" "$1" >>"$folder/index.tsv"; }
+# refused_run <id> [name] [reason]: a line of the index for a run of the outage that was not accepted. It has
+# no score file.
+refused_run() {
+  printf '%s-%s\t%s\tno\t%s\t1\tsum\turl\tbed\n' "$1" "${2-refused}" "$1" "${3-made up}" >>"$folder/index.tsv"
+}
 # An outage can be done without an accepted recording. It could not be scored, and the others still get
 # their sentences. No refused run is read, neither of that outage nor of one that has recordings.
 one_outage
@@ -299,6 +303,11 @@ want="# The alerts behind the verdicts and the numbers
 A minute is counted from the healthy bed for a false alarm,
 and from the injection for an alert about something else.
 
+## Runs that left no usable recording
+
+    outage	run	what was wrong
+    none
+
 ## Verdicts
 
     outage	recording	rule set	verdict	alert
@@ -331,7 +340,59 @@ pushed
 
 one_outage
 new_rules 9 19
-same "no alarm of any kind" "$(grep -c '^    none$' "$new/details.md" 2>/dev/null)" 3
+same "no alarm and no run without a recording" "$(grep -c '^    none$' "$new/details.md" 2>/dev/null)" 4
+
+# seen <run> <fault> <trial or full> <branch> <state> <skipped> <recording> <refused>: a line of seen.tsv.
+seen() { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$@" >>"$folder/seen.tsv"; }
+# The runs that left no usable recording. 19 has two recordings and 20 is withdrawn. Each of their full runs on
+# main that was lost or cancelled, or refused for more than an overloaded machine, has a line, with the reason of
+# its own recording as the index has it, also a backslash. The runs between them have none.
+one_outage
+printf '20\twithdrawn\t\t\n' >>"$folder/due.tsv"
+rm "${repo:?}/specs/faults/20.yaml"
+in_repo commit -qam withdraw
+pushed
+seen 1 19 trial main lost no - -
+seen 1 quiet full main lost no - -
+seen 2 quiet full main kept no quiet-bad outage:19,machine
+seen 2 19 full side lost no - -
+seen 2 19 full side kept no 19-side other
+seen 3 04 full main lost no - -
+seen 3 19 full main kept no 19-0 -
+seen 3 20 full main kept no 20-withdrew outage
+seen 4 19 full main lost no - -
+seen 4 19 full main cancelled no - -
+seen 5 19 full main kept no 19-slow machine
+seen 5 19 full main kept no 19-clocks other
+seen 6 19 full main kept no 19-late outage
+seen 6 19 full main kept no 19-both machine,other
+seen 7 19 full main kept yes 19-skipped other
+seen 7 19 full main running no - -
+seen 8 19 trial main kept no 19-trial outage
+refused_run 19 side 'made up: another branch'
+refused_run 19 slow 'made up: an overloaded machine'
+refused_run 19 trial 'made up: a trial'
+refused_run 20 withdrew 'the injection check of fault "20" says "works"'
+refused_run 19 clocks 'the last sample is 1\tmade up'
+refused_run 19 late 'no check after the injection says broken'
+refused_run 19 both 'etcd was slow; window_end is missing'
+refused_run 19 skipped 'the injection was skipped'
+new_rules 9 19 20
+went_through "runs that left no usable recording"
+same "their lines" \
+  "$(awk '/^## / {on = $0 == "## Runs that left no usable recording"} on' "$new/details.md" 2>/dev/null)" \
+  '## Runs that left no usable recording
+
+    outage	run	what was wrong
+    20	3	the injection check of fault "20" says "works"
+    19	4	its job failed and left nothing
+    19	4	its job was cancelled and left nothing
+    19	5	the last sample is 1\tmade up
+    19	6	no check after the injection says broken
+    19	6	etcd was slow; window_end is missing
+    19	7	the injection was skipped'
+in_repo reset -q --hard HEAD~1
+pushed
 
 # What it refuses. Each starts from a folder that goes through.
 ours=.runs/score/runs/19-1/yours.score.json
@@ -390,6 +451,30 @@ refused "a scored recording without its hours" "$other"
 one_outage
 printf 'before\t18-0\t1\n' >>"$given/hours.tsv"
 refused "hours of another recording" "$other"
+
+file=.runs/milestone-9/seen.tsv
+one_outage
+rm "${repo:?}/${file:?}"
+refused "no seen.tsv" "FAIL: no $file. Run recordings/runs-due.sh first"
+one_outage
+: >"$repo/$file"
+refused "seen.tsv is empty" "FAIL: $file does not start with its header"
+# A line that is not read could be a run that the page leaves out.
+for line in '4	19	full	main	lost	no	-' '4	19	full	main	lost	no	-	-	-' 'four	19	full	main	lost	no	-	-' '4	 19	full	main	lost	no	-	-' \
+  '4	19	Full	main	lost	no	-	-' '4	19	full	main	failed	no	-	-' '4	19	full	main	lost	-	-	-' \
+  '4	19	full	main	kept	no	19-x	othr' '4	19	full	main	kept	no	19-x	other,'; do
+  one_outage
+  echo "$line" >>"$repo/$file"
+  refused "seen.tsv has: $line" "FAIL: $file has a line that this script does not read"
+done
+# The reason of a refused run is in the index alone: no line there, one of an accepted recording, or no reason.
+for recording in 19-gone 19-0 19-mute; do
+  one_outage
+  refused_run 19 mute ''
+  seen 4 19 full main kept no "$recording" other
+  want="FAIL: .runs/milestone-9/index.tsv has no reason for a refused recording $recording of run 4."
+  refused "run 4 has the refused recording $recording" "$want See recordings/index.tsv"
+done
 
 due=.runs/milestone-9/due.tsv
 one_outage

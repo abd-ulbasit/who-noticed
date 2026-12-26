@@ -141,7 +141,8 @@ released() {
   id=$(id_of "$3" "$1" "$4")
   [[ $# == 4 ]] || accepted=no
   report "$api" "$id" "${@:5}"
-  printf '%s\t%s\t%s\t\t1\tsum\t%s\t%s\n' "$id" "$3" "$accepted" \
+  # The column reason is made as recordings/index-lines.sh makes it. new-rules.sh reads it.
+  printf '%s\t%s\t%s\t%s\t1\tsum\t%s\t%s\n' "$id" "$3" "$accepted" "$("$jq" -r '.problems | join("; ")' "$api/$id.json")" \
     "https://github.com/abd-ulbasit/who-noticed/releases/download/recordings-$1/$id.tar.gz" "$2" >>"$index"
   assets+=("$id")
 }
@@ -322,6 +323,9 @@ plant "alarms.sh renames a file" "recordings/new-rules.sh goes through again" \
   change recordings/alarms.sh '>"$out/hours.tsv"' '>"$out/spans.tsv"'
 plant "new-rules.sh renames a file" "the page has what details.md has" \
   change recordings/new-rules.sh '>"$new/details.md"' '>"$new/behind.md"'
+# Run 6 made 23 again, and the page must still name the run that was lost.
+plant "a lost run that was made again is not on the page" "the page has what details.md has" \
+  change docs/milestones/4.md $'    23\t4\tits job failed and left nothing\n' ''
 # The program no longer writes the bad result, and the page no longer has it: only one point can see that.
 softened() {
   change recordings/new-rules.sh 'echo "This is a bad result."' 'true' &&

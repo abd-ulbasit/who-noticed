@@ -3,7 +3,12 @@
 // lines ran, not what was checked. If it were wrong, a check that decides a
 // verdict could lose its test and nobody would notice.
 //
-// Usage, from the root of the repository: go run ./scripts/mutate PACKAGE...
+// Usage, from the root of the repository:
+//
+//	go run ./scripts/mutate [-part n/m] PACKAGE...
+//
+// With -part it tries only share n of m, so that m runs side by side try each
+// mutant once. Without it, all.
 // The list below is checked against the packages given, so give every package
 // that has a line in it, as `make mutate` does. A line of another package fails
 // the run: it could be a misspelt one that allows nothing and stays for ever.
@@ -14,6 +19,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"maps"
@@ -37,11 +43,21 @@ func main() {
 	}
 }
 
-func run(root string, packages []string, limit time.Duration, out io.Writer) error {
+func run(root string, args []string, limit time.Duration, out io.Writer) error {
+	flags := flag.NewFlagSet("mutate", flag.ContinueOnError)
+	text := flags.String("part", "1/1", "try only share n of m of the mutants, as n/m")
+	if err := flags.Parse(args); err != nil {
+		return fmt.Errorf("read the arguments %q: %w", args, err)
+	}
+	p, err := readPart(*text)
+	if err != nil {
+		return err
+	}
+	packages := flags.Args()
 	if len(packages) == 0 {
 		return errors.New("no package given")
 	}
-	root, err := filepath.Abs(root) // the overlay wants absolute paths
+	root, err = filepath.Abs(root) // the overlay wants absolute paths
 	if err != nil {
 		return fmt.Errorf("find the root: %w", err)
 	}
@@ -60,6 +76,11 @@ func run(root string, packages []string, limit time.Duration, out io.Writer) err
 			return err
 		}
 		mutants = append(mutants, found...)
+	}
+	if p.m > 1 {
+		all := len(mutants)
+		mutants = p.share(mutants, allowed)
+		fmt.Fprintf(out, "part %d/%d: %d of %d mutants\n", p.n, p.m, len(mutants), all)
 	}
 	outcomes, err := tryAll(root, mutants, limit)
 	if err != nil {

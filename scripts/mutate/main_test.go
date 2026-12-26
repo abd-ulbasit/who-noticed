@@ -210,6 +210,88 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// CI tries the mutants in two parts, side by side. A mutant that neither part
+// tries, or an allowance that neither judges, would be a hole that nothing shows.
+func TestRunInParts(t *testing.T) {
+	// Nothing is asserted, so every mutant survives and is printed by name.
+	three := "func A(x, y bool) bool { return x && y }\n" +
+		"func B(x, y bool) bool { return x || y }\n" +
+		"func C(x, y int) int { return x + y }\n"
+	for name, c := range map[string]struct {
+		code, test, allowed string
+		said                int // how often the two parts name what one run names
+		fails               int // of the two parts, how many fail
+	}{
+		"survivors in both parts": {three, testOf(""), "", 1, 2},
+		"a survivor in one part":  {adult, testOf(at17), "", 1, 1},
+		"an allowance for it":     {adult, testOf(at17), survivor + " | a reason\n", 1, 0},
+		"a line, but killed":      {adult, testOf(at18 + at17), survivor + " | a reason\n", 1, 1},
+		"a line without a mutant": {adult, testOf(at18 + at17), "q q.go:F a becomes b | a reason\n", 2, 2},
+		// Both mutants of one name are in one part, or each part would use the line up.
+		"one line, two of a name":  {twice, testOf(not18), equalLine, 1, 1},
+		"two lines, two of a name": {twice, testOf(not18), equalLine + equalLine, 1, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := module(t, c.code, c.test, c.allowed)
+			// named gives the lines about single mutants, and whether the run failed.
+			named := func(args ...string) ([]string, bool) {
+				var out strings.Builder
+				err := run(root, append(args, "p"), 5*time.Second, &out)
+				var found []string
+				for line := range strings.Lines(out.String()) {
+					if !strings.Contains(line, "mutants") {
+						found = append(found, line)
+					}
+				}
+				return found, err != nil
+			}
+			whole, _ := named()
+			first, firstFailed := named("-part", "1/2")
+			second, secondFailed := named("-part", "2/2")
+			both := slices.Sorted(slices.Values(append(first, second...)))
+			want := slices.Sorted(slices.Values(slices.Repeat(whole, c.said)))
+			if !slices.Equal(both, want) {
+				t.Errorf("the two parts printed %q, want %q", both, want)
+			}
+			fails := 0
+			for _, failed := range []bool{firstFailed, secondFailed} {
+				if failed {
+					fails++
+				}
+			}
+			if fails != c.fails {
+				t.Errorf("%d parts failed, want %d", fails, c.fails)
+			}
+		})
+	}
+}
+
+// A part says how many mutants are its own, so that a log shows that the parts
+// add up to all of them.
+func TestRunSaysItsShare(t *testing.T) {
+	code := "func A(x, y bool) bool { return x && y }\nfunc B(x, y bool) bool { return x || y }\n" +
+		"func C(x, y int) int { return x + y }\n"
+	root := module(t, code, testOf(""), "")
+	for part, want := range map[string]string{"1/2": "part 1/2: 2 of 3 mutants\n", "2/2": "part 2/2: 1 of 3 mutants\n"} {
+		var out strings.Builder
+		_ = run(root, []string{"-part", part, "p"}, 5*time.Second, &out)
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("printed %q, want it to hold %q", out.String(), want)
+		}
+	}
+}
+
+func TestRunRefusesAPart(t *testing.T) {
+	root := module(t, adult, testOf(at18+at17), "")
+	for _, part := range []string{"0/2", "3/2", "1", "x/2", "1/x", "1/0", "1/2/3", ""} {
+		err := run(root, []string{"-part", part, "p"}, 5*time.Second, &strings.Builder{})
+		if err == nil || !strings.Contains(err.Error(), "want n/m") {
+			t.Errorf("-part %q: error %v, want one that wants n/m", part, err)
+		}
+	}
+}
+
 func TestRunNeedsAPackage(t *testing.T) {
 	root := module(t, adult, testOf(at18+at17), "")
 	for name, packages := range map[string][]string{"none": nil, "one that is not there": {"q"}} {
