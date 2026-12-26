@@ -299,11 +299,12 @@ rename_step() {
   "$jq" -c '.jobs[].steps |= map(if .name == "Record" then .name = "Run it" else . end)' \
     "$work/api/jobs-1002.json" >"$tmp/changed" && cp "$tmp/changed" "$work/api/jobs-1002.json"
 }
-# plant <case> <what must fail> command...: the command changes a fresh copy.
+# plant <case> <what must fail> command...: the command changes a fresh copy. Its commit has a pull request on
+# GitHub, as every change on main has one, and no link on the page.
 plant() {
   rm -rf "$work" && cp -R "$made" "$work"
   "${@:3}" || { failed=1; return; }
-  (cd "$work/repo" && commit)
+  (cd "$work/repo" && commit && api=$work/api && pr 9 7 8)
   closing "$1" -published docs/milestones/4.md
   if [[ $status != 1 ]] || ! grep -qF "FAIL: $2" <<<"$out"; then report_case "$1"; fi
 }
