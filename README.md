@@ -6,9 +6,8 @@ misled, or stayed silent, and after how many minutes.
 
 **Status: being built.** Milestone 1 is done: fault 2 (scheduler crash-looping) and four quiet runs are recorded and
 released, and fault 2 is scored with both rule sets ([how it was closed](docs/milestones/1.md#how-it-was-closed)).
-The six outages of milestone 2 and the other twelve of milestone 3 are recorded, released and scored. No results of
-these recordings are printed here yet: the authors of the rule sets
-[see the table first](docs/PRD.md#risks-and-when-to-stop). Milestone 4, rules of our own for outages that both sets
+The six outages of milestone 2 and the other twelve of milestone 3 are recorded, released and scored, and
+[the results](docs/results.md) are published. Milestone 4, rules of our own for outages that both sets
 missed, is being built. The plan is in [docs/PRD.md](docs/PRD.md); its
 [early observations](docs/PRD.md#why-it-is-worth-doing) are marked there as not a result.
 
@@ -21,6 +20,9 @@ filled it in: on 2026-12-26, after all 18 outages were recorded, the owner decid
 ([decision 6](docs/PRD.md#decisions)). The tables say "not written". If you want to predict, write yours down before you
 open any of these:
 
+- [The results page](docs/results.md), [its whole table](docs/results-table.md), the section [The result](#the-result)
+  below, and the pages of
+  [milestone 2](docs/milestones/2.md) and [milestone 3](docs/milestones/3.md).
 - The releases of this repository, the downloads of a run of the workflow `record`, and what `make table`,
   `make score` and `make compare` write. They hold what Prometheus recorded, also in short trials. From run 11 on, the
   name of a run says which faults it has.
@@ -28,6 +30,14 @@ open any of these:
   alerts, and their downloads hold the same kind of data.
 - [The PRD](docs/PRD.md) and the pages under [Earlier work](#earlier-work). They say what others saw or expect in some of
   these outages. For faults 7 and 17 that is above all [BlindSpot](docs/milestones/3.md#do-we-agree-with-blindspot).
+
+## The result
+
+This section gives the answers. If you want to predict first, stop here: the section above says what not to open.
+We broke small clusters in 18 ways and replayed the default rules of kube-prometheus-stack and five files of awesome-prometheus-alerts over the recordings.
+Both were silent on a namespace stuck on a finalizer, a Service that selects no Pods, a Service pointing at the wrong port, and CoreDNS scaled to zero. In those recordings 31 to 37 rules of kube-prometheus-stack and 30 to 35 of awesome-prometheus-alerts could not be judged.
+Each set also named outages that the other did not.
+[The results page](docs/results.md) has the table, the reasons, and what could be wrong.
 
 ## What works today
 
@@ -116,9 +126,8 @@ few of each fault.
 recording that [recordings/index.tsv](recordings/index.tsv) accepts, replays each with both sets, scores each run of a
 fault and writes the table to `.runs/table.md`. It prints no verdict and no name of an alert. What `noticed` says goes
 into logs in `.runs/`. A second run does not download the recordings again, but it replays and scores again. It first
-deletes every score file in `.runs/`, also those you made, so that the table holds only what it has just scored. No
-result is printed here: the authors of the rule sets
-[see the table before it is public](docs/PRD.md#risks-and-when-to-stop).
+deletes every score file in `.runs/`, also those you made, so that the table holds only what it has just scored.
+The table of all 18 outages, as it was published, is in [docs/results.md](docs/results.md#the-table).
 
 `make table` downloads all 53 accepted recordings, 491 MB by [the index](recordings/index.tsv). Unpacked, they take
 about 1.2 GB. In a fresh clone on an Apple M1 Pro (8 cores, busy with other work), `make table MILESTONE=3`, which takes
@@ -255,10 +264,20 @@ Others got to parts of this before us.
   scores what the default rules deliver, alone and with five tested rules of its own. We look only at alerts firing. It
   publishes results, not metrics, so testing another rule set means running everything again. Its
   [README](https://github.com/aymen-nasri/blindspot#build-status) plans awesome-prometheus-alerts, etcd and the
-  scheduler. We plan to share recordings that others can replay.
+  scheduler. We share recordings that others can replay.
+- [alert-fatigue](https://github.com/The-DevOps-Daily/alert-fatigue) by DevOps Daily ([post](https://devops-daily.com/posts/alert-fatigue-measured)): compares
+  the same two rule sets as we do, on four simulated weeks of a small cluster, and counts which pages needed a human.
+  Its incidents are a bad release, a failing payment service and a full disk, and its scripts make the metrics again
+  from a seed. It pins the same versions as we do, and uses three files of awesome-prometheus-alerts, where we use five.
+  We break kind clusters and share the recordings.
+- [kubernetes-alert-lab](https://github.com/ShanikaNishadhi/kubernetes-alert-lab) by Shanika Wickramasinghe: breaks kind
+  clusters in 11 ways, also the API server and etcd, and measures how long the default alerts take, with and without four rules of its own.
+  Its [post](https://dev.to/shanikanishadhi/would-your-kubernetes-alerts-notice-if-your-app-went-down-4icf) has the
+  results for eight of the 11. It saves the times, not the metrics.
 - OpenShift's CI: free [Prometheus data of test runs](https://storage.googleapis.com/storage/v1/b/test-platform-results-public/o?prefix=logs/periodic-ci-openshift-release-main-nightly-4.23-e2e-metal-ovn-two-node-fencing-recovery-1of3/2135681740692262912/artifacts/e2e-metal-ovn-two-node-fencing-recovery/gather-extra/artifacts/metrics/)
   on full OpenShift clusters, also from a run that [crashed an etcd process on purpose](https://storage.googleapis.com/test-platform-results-public/logs/periodic-ci-openshift-release-main-nightly-4.23-e2e-metal-ovn-two-node-fencing-recovery-1of3/2135681740692262912/artifacts/e2e-metal-ovn-two-node-fencing-recovery/baremetalds-e2e-test/artifacts/junit/junit_e2e__20261223-120643.xml).
-  One dump covers several tests. We plan one named fault in each recording, with a proof of harm, and quiet runs.
+  One dump covers several tests. Each of our scored recordings has one named fault, with a proof of harm. We also share
+  quiet runs, with no fault.
 - [alert-backtest](https://github.com/gkoufie1/alert-backtest): records incidents to files and replays rules over them.
 - [ITBench-Lite](https://huggingface.co/datasets/ibm-research/ITBench-Lite) (IBM): recorded incidents with alerts and
   metrics, for testing AI agents.
