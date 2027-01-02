@@ -1,0 +1,33 @@
+format: 1
+id: "20"
+name: Volume claim deleted while in use, then the app restarts
+breaks: >-
+  Somebody deletes the claim for the disk of an app. Kubernetes keeps it as long as the app runs, so nothing is seen.
+  When the app restarts, the claim and its disk are gone, and the app cannot start again.
+inject:
+  within: 1m
+  run: |
+    kubectl --namespace stock delete persistentvolumeclaim stock --wait=false
+    kubectl --namespace stock rollout restart deployment/stock
+check:
+  asks: Can the app save something on its disk?
+  within: 3m
+  # "is being deleted" is what the scheduler says if it looked just before the claim was gone.
+  run: |
+    file=/data/proof-$RANDOM$RANDOM
+    kubectl --namespace stock exec deployment/stock -- sh -c 'echo saved >"$1" && cat "$1"; rm -f "$1"' sh "$file"
+    kubectl --namespace stock get pods --selector=app=stock --output=jsonpath='{range .items[*]}its Pod: {.status.phase}{range .status.conditions[?(@.type=="PodScheduled")]} {.message}{end}{"\n"}{end}'
+  works: '^saved\nits Pod: Running$'
+  broken: '^[Ee]rror.*\nits Pod: Pending 0/3 nodes are available: persistentvolumeclaim "stock" (not found|is being deleted)'
+target:
+  - '{namespace="stock", persistentvolumeclaim="stock"}'
+  - '{claim_namespace="stock", name="stock"}'
+  # How many claims of the namespace are bound, as the controller manager counts them. The app has this one only.
+  - '{exported_namespace="stock", job="kube-controller-manager"}'
+consequences:
+  - because: The disk goes with its claim. It is the only one in the cluster, and its name is made up anew each time.
+    match:
+      - '{job="kube-state-metrics", persistentvolume=~"pvc-.*"}'
+      - '{job="kube-state-metrics", volumename=~"pvc-.*"}'
+  - because: The app has no Pod that runs. The namespace holds nothing else but a quota, which is as it was.
+    match: ['{namespace="stock", resourcequota=""}']

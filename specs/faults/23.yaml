@@ -1,0 +1,46 @@
+format: 1
+id: "23"
+name: Namespace gets a security level that its Pods do not meet
+breaks: >-
+  Somebody sets the strictest of the security levels of Kubernetes on the namespace of an app. What runs goes on. A
+  new Pod is refused, also the one that replaces an old one.
+inject:
+  within: 1m
+  run: kubectl label namespace shop pod-security.kubernetes.io/enforce=restricted
+check:
+  asks: Does a new Pod run?
+  within: 3m
+  run: |
+    pod=proof-$RANDOM$RANDOM
+    if kubectl --namespace shop run "$pod" --image="$AGNHOST" --restart=Never --command -- true; then
+      kubectl --namespace shop wait "pod/$pod" --for=jsonpath='{.status.phase}'=Succeeded --timeout=30s
+      kubectl --namespace shop get pod "$pod" --output=jsonpath='phase: {.status.phase}{"\n"}'
+      kubectl --namespace shop delete pod "$pod" --wait=false >/dev/null
+    fi
+  works: '\nphase: Succeeded$'
+  broken: '^Error from server \(Forbidden\): pods "proof-[0-9]+" is forbidden: violates PodSecurity "restricted:latest"'
+target:
+  # The API server's own count of what each level let in and refused. It does not name the namespace.
+  - '{policy_level="restricted"}'
+  - '{decision="deny", mode="enforce"}'
+  # The namespace itself, as kube-state-metrics shows it.
+  - '{namespace="shop", phase="Active"}'
+consequences:
+  - because: The next Job of the CronJob never gets its Pod, and no other is made while it waits, so there are no more reports.
+    match:
+      - '{namespace="shop", cronjob="report"}'
+      - '{namespace="shop", job_name=~"report-.*"}'
+      - '{namespace="shop", pod=~"report-.*"}'
+      - '{namespace="shop", container="report"}'
+      - '{namespace="shop", owner_name=~"report(-.*)?"}'
+      - '{namespace="shop", created_by_name=~"report-.*"}'
+  - because: Numbers for the namespace as a whole, such as its unfinished Jobs, name none of them.
+    match: ['{namespace="shop", pod="", deployment="", replicaset="", service="", endpointslice=""}']
+  # The alert that is let in by its name counts failed calls and says only which program made them.
+  - because: The controller that makes the Pods of a Job is refused each time and tries again.
+    match:
+      - '{job="kube-controller-manager", name="job"}'
+      - '{job="kube-controller-manager", code="403"}'
+      - '{job="kube-controller-manager", alertname="KubernetesApiClientErrors"}'
+  - because: The API server refuses to create these Pods.
+    match: ['{job="apiserver", resource="pods", verb="POST"}']

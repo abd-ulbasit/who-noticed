@@ -1,0 +1,4 @@
+curl: (7) Failed to connect to 10.96.147.217 port 9093 after 0 ms: Could not connect to server
+command terminated with exit code 7
+asked through its Service: 7
+its Pod: Pending 0/3 nodes are available: 1 Insufficient memory, 1 node(s) didn't match Pod's node affinity/selector, 1 node(s) had untolerated taint(s). preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling.

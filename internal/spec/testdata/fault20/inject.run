@@ -1,0 +1,2 @@
+kubectl --namespace stock delete persistentvolumeclaim stock --wait=false
+kubectl --namespace stock rollout restart deployment/stock

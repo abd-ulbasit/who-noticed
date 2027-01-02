@@ -1,0 +1,5 @@
+address=$(kubectl --namespace monitoring get service kps-kube-prometheus-stack-alertmanager --output=jsonpath='{.spec.clusterIP}')
+kubectl --namespace shop exec deployment/client -- curl -s -S -f -m 10 -o /dev/null "http://$address:9093/-/ready"
+echo "asked through its Service: $?"
+kubectl --namespace monitoring get pods --selector=alertmanager=kps-kube-prometheus-stack-alertmanager \
+  --output=jsonpath='{range .items[*]}its Pod: {.status.phase}{range .status.conditions[?(@.type=="PodScheduled")]} {.message}{end}{"\n"}{end}'

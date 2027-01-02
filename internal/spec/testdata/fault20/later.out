@@ -1,0 +1,2 @@
+error: unable to upgrade connection: pod stock-cb7488947-fq7mb does not have a host assigned
+its Pod: Pending 0/3 nodes are available: persistentvolumeclaim "stock" not found. not found

@@ -1,0 +1,3 @@
+file=/data/proof-$RANDOM$RANDOM
+kubectl --namespace stock exec deployment/stock -- sh -c 'echo saved >"$1" && cat "$1"; rm -f "$1"' sh "$file"
+kubectl --namespace stock get pods --selector=app=stock --output=jsonpath='{range .items[*]}its Pod: {.status.phase}{range .status.conditions[?(@.type=="PodScheduled")]} {.message}{end}{"\n"}{end}'

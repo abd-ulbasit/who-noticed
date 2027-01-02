@@ -1,0 +1,2 @@
+kubectl --namespace monitoring patch alertmanager kps-kube-prometheus-stack-alertmanager --type=merge \
+  --patch='{"spec": {"resources": {"requests": {"memory": "1Ti"}}}}'

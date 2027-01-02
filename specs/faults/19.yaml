@@ -1,0 +1,51 @@
+format: 1
+id: "19"
+name: CoreDNS loses the names of the cluster to a hosts block
+breaks: >-
+  Somebody adds a private name to the configuration of CoreDNS, in a hosts block, and forgets the word that passes all
+  other names on. CoreDNS runs and answers, but it has no answer for any other name, so programs that find each other
+  by name lose each other.
+inject:
+  within: 1m
+  # CoreDNS reads its configuration again by itself. That can take two minutes: the file in its Pod is renewed about
+  # once a minute, and CoreDNS looks at it every 30 to 45 seconds.
+  run: |
+    kubectl --namespace kube-system get configmap coredns --output=json | jq '
+      "\n    ready\n" as $ready | .data.Corefile |= if contains($ready)
+      then sub($ready; $ready + "    hosts {\n        192.0.2.10 printer.example.internal\n    }\n")
+      else error("no line to put the hosts block after") end' | kubectl replace --filename=-
+check:
+  asks: Can the app be reached by its name?
+  within: 10m
+  # The app must still answer at its address, so the app and the network are fine and the name is what fails. And the
+  # name server must answer with an error: one that is down says nothing. It is asked for names of two namespaces, as all
+  # names of the cluster are lost and not only those of the app.
+  run: |
+    address=$(kubectl --namespace shop get service web --output=jsonpath='{.spec.clusterIP}')
+    kubectl --namespace shop exec deployment/client -- curl -s -S -f -m 10 -o /dev/null "http://web/"
+    echo "by name: $?"
+    kubectl --namespace shop exec deployment/client -- sh -c \
+      'for name in web.shop kubernetes.default; do
+         dig +tries=1 +time=5 "$name.svc.cluster.local" | grep -o "status: [A-Z]*"
+       done'
+    kubectl --namespace shop exec deployment/client -- curl -s -S -f -m 10 -o /dev/null "http://$address/"
+    echo "by address: $?"
+  works: '^by name: 0\nstatus: NOERROR\nstatus: NOERROR\nby address: 0$'
+  broken: '(Could not resolve host: web|Resolving timed out).*\nby name: (6|28)\nstatus: SERVFAIL\nstatus: SERVFAIL\nby address: 0$'
+target:
+  - '{job="coredns"}'
+  - '{namespace="kube-system", configmap="coredns"}'
+  - '{namespace="kube-system", deployment="coredns"}'
+  - '{namespace="kube-system", replicaset=~"coredns-.*"}'
+  - '{namespace="kube-system", pod=~"coredns-.*"}'
+  - '{namespace="kube-system", container="coredns"}'
+  - '{namespace="kube-system", service=~"kube-dns|kps-kube-prometheus-stack-coredns"}'
+  - '{namespace="kube-system", endpointslice=~"(kube-dns|kps-kube-prometheus-stack-coredns)-.*"}'
+  - '{namespace="kube-system", owner_name=~"coredns(-.*)?"}'
+  - '{namespace="kube-system", created_by_name=~"coredns-.*"}'
+  - '{namespace="kube-system", targetref_name=~"coredns-.*"}'
+  - '{namespace="kube-system", service_account="coredns"}'
+  # Prometheus's own numbers about scraping CoreDNS.
+  - '{scrape_job="serviceMonitor/monitoring/kps-kube-prometheus-stack-coredns/0"}'
+  - '{config="serviceMonitor/monitoring/kps-kube-prometheus-stack-coredns/0"}'
+  - '{dialer_name="serviceMonitor/monitoring/kps-kube-prometheus-stack-coredns/0"}'

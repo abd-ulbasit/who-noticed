@@ -35,3 +35,15 @@ fault,name,rule_set,verdict,severity,minutes_to_firing,why,counts
 17,kubelet stopped on one node,awesome,,,,,yes
 18,kube-state-metrics down,stack-defaults,,,,,yes
 18,kube-state-metrics down,awesome,,,,,yes
+19,CoreDNS loses the names of the cluster to a hosts block,stack-defaults,,,,,yes
+19,CoreDNS loses the names of the cluster to a hosts block,awesome,,,,,yes
+20,Volume claim deleted while in use then the app restarts,stack-defaults,,,,,yes
+20,Volume claim deleted while in use then the app restarts,awesome,,,,,yes
+21,Scheduler without its rights,stack-defaults,,,,,yes
+21,Scheduler without its rights,awesome,,,,,yes
+22,Network plugin missing on one node,stack-defaults,,,,,yes
+22,Network plugin missing on one node,awesome,,,,,yes
+23,Namespace gets a security level that its Pods do not meet,stack-defaults,,,,,yes
+23,Namespace gets a security level that its Pods do not meet,awesome,,,,,yes
+24,Alertmanager asks for more memory than any node has,stack-defaults,,,,,yes
+24,Alertmanager asks for more memory than any node has,awesome,,,,,yes
