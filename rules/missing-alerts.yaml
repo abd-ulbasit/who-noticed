@@ -35,7 +35,9 @@ groups:
       # and the old ones still run. A Deployment gets 10 minutes for that by default before Kubernetes says that it does
       # not get on: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#progress-deadline-seconds
       # It stays silent if the Service was wrong from the start, and it ends after 12 hours, or when the Pods are
-      # replaced. It can be wrong if a Service is emptied on purpose while its Pods go on running.
+      # replaced, except in a StatefulSet, where a new Pod has the old name. It can be wrong if a Service is emptied
+      # while its Pods rightly go on running: on purpose, or after a failover. A database with two members can have a
+      # Service for its replica. If the other member dies, the replica takes over and leaves that Service empty.
       - alert: KubeServiceLostItsPods
         expr: |
           (
@@ -69,7 +71,7 @@ groups:
       # for CoreDNS: https://kubernetes.io/docs/tasks/administer-cluster/dns-custom-nameservers/. Where the Service has
       # another name, this rule is silent until the name is changed here. The waiting time is 5 minutes: without DNS
       # almost everything fails at once, and a cluster with one DNS server needs a moment to start it again on a new
-      # version or another node.
+      # version, or when its node is emptied for maintenance.
       # "and on" is for a kube-state-metrics that does not collect EndpointSlices. Without it the alert would never end.
       # Cannot tell: nodes can be told to ask another DNS server, and then kube-dns may be scaled to zero on purpose.
       # Google describes this for its clusters: https://cloud.google.com/kubernetes-engine/docs/how-to/cloud-dns
@@ -88,4 +90,4 @@ groups:
           description: >-
             Service {{ $labels.namespace }}/{{ $labels.service }} has had no ready Pod for 5 minutes. Pods that ask it
             cannot look up any name, so programs that find each other by name lose each other. Look at the Deployment
-            of CoreDNS: how many Pods it asks for, and why none is ready.
+            behind it, mostly CoreDNS: how many Pods it asks for, and why none is ready.

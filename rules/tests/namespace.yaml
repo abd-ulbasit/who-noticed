@@ -3,7 +3,8 @@ rule_files: [../missing-alerts.yaml]
 evaluation_interval: 1m
 tests:
   # Deleted at minute 10 and never gone. kube-state-metrics itself moves to another Pod at minute 31, which
-  # must not start the waiting time again. In another cluster, "two", the same happens to a namespace of that name.
+  # must not start the waiting time again. In another cluster, "two", the same happens to a namespace of that name,
+  # and two kube-state-metrics run side by side.
   - name: "KubeNamespaceStuckTerminating: outage"
     interval: 1m
     input_series:
@@ -15,11 +16,13 @@ tests:
         values: 1x9 0x20 stale
       - series: kube_namespace_status_phase{namespace="shop", phase="Terminating", instance="10.0.0.1:8080", pod="ksm-a"}
         values: 0x30 stale
-      - series: kube_namespace_status_phase{cluster="two", namespace="orders", phase="Terminating"}
+      - series: kube_namespace_status_phase{cluster="two", namespace="orders", phase="Terminating", pod="ksm-a"}
+        values: 0x9 1x120
+      - series: kube_namespace_status_phase{cluster="two", namespace="orders", phase="Terminating", pod="ksm-b"}
         values: 0x9 1x120
     alert_rule_test:
       - {eval_time: 69m, alertname: KubeNamespaceStuckTerminating}
-      - eval_time: 71m
+      - eval_time: 70m
         alertname: KubeNamespaceStuckTerminating
         exp_alerts:
           - exp_labels: {severity: warning, namespace: orders}

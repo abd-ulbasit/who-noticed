@@ -35,11 +35,11 @@ tests:
               summary: No DNS server of the cluster is ready.
               description: >-
                 Service kube-system/kube-dns has had no ready Pod for 5 minutes. Pods that ask it cannot look up any
-                name, so programs that find each other by name lose each other. Look at the Deployment of CoreDNS: how
-                many Pods it asks for, and why none is ready.
+                name, so programs that find each other by name lose each other. Look at the Deployment behind it, mostly
+                CoreDNS: how many Pods it asks for, and why none is ready.
   # Four clusters. In "one" both servers are ready. "young" starts its first one after 3 minutes. In "old" the
-  # condition "ready" is not set, which Kubernetes says to read as ready. "bare" does not collect EndpointSlices, so
-  # nobody can know.
+  # condition "ready" is not set, which Kubernetes says to read as ready. "bare" shows some EndpointSlices but not
+  # that of DNS, as when a part of kube-state-metrics is missing, so nobody can know.
   - name: "ClusterDNSDown: healthy"
     interval: 1m
     input_series:
@@ -64,6 +64,8 @@ tests:
       - series: kube_endpointslice_endpoints{cluster="old", namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1"}
         values: 1x60
       - series: kube_service_info{cluster="bare", namespace="kube-system", service="kube-dns"}
+        values: 1x60
+      - series: kube_endpointslice_info{cluster="bare", namespace="kube-system", endpointslice="metrics-server-abcde"}
         values: 1x60
     alert_rule_test:
       - {eval_time: 6m, alertname: ClusterDNSDown}
@@ -108,7 +110,7 @@ tests:
               summary: No DNS server of the cluster is ready.
               description: >-
                 Service kube-system/kube-dns has had no ready Pod for 5 minutes. Pods that ask it cannot look up any
-                name, so programs that find each other by name lose each other. Look at the Deployment of CoreDNS: how
-                many Pods it asks for, and why none is ready.
+                name, so programs that find each other by name lose each other. Look at the Deployment behind it, mostly
+                CoreDNS: how many Pods it asks for, and why none is ready.
       - {eval_time: 31m, alertname: ClusterDNSDown}
       - {eval_time: 60m, alertname: ClusterDNSDown}

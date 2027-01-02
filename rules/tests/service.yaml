@@ -1,12 +1,12 @@
 # The tests of KubeServiceLostItsPods. One sample and one evaluation each minute.
-# An EndpointSlice is the list of the addresses behind a Service. Its name is that of the Service and five letters.
+# An EndpointSlice is the list of the addresses behind a Service. Its name is that of the Service and five letters or digits.
 rule_files: [../missing-alerts.yaml]
 evaluation_interval: 1m
 tests:
   # At minute 20 the Service "web" begins to look for a label that no Pod has. Its Pod stays ready and is still behind
   # another Service. kube-state-metrics moves to another Pod at minute 26, and keeps its address, as on the network of
-  # its node: that must neither start the waiting time again nor break the query. In another cluster, "two", a Service
-  # with the same names is fine.
+  # its node: that must neither start the waiting time again nor break the query. In another cluster, "two", and in
+  # another namespace, a Service with the same names is fine. In the cluster "new" it never had a Pod.
   - name: "KubeServiceLostItsPods: outage"
     interval: 1m
     input_series:
@@ -29,6 +29,14 @@ tests:
       - series: kube_endpointslice_info{cluster="two", namespace="shop", endpointslice="web-abcde"}
         values: 1x826
       - series: kube_endpointslice_endpoints{cluster="two", namespace="shop", endpointslice="web-abcde", targetref_kind="Pod", targetref_name="web-1", ready="true"}
+        values: 1x826
+      - series: kube_endpointslice_info{namespace="test", endpointslice="web-abcde", instance="10.0.0.1:8080"}
+        values: 1x826
+      - series: kube_endpointslice_endpoints{namespace="test", endpointslice="web-abcde", targetref_kind="Pod", targetref_name="web-1", ready="true", instance="10.0.0.1:8080"}
+        values: 1x826
+      - series: kube_endpointslice_info{cluster="new", namespace="shop", endpointslice="web-abcde"}
+        values: 1x826
+      - series: kube_pod_status_ready{cluster="new", namespace="shop", pod="web-1", condition="true"}
         values: 1x826
     alert_rule_test:
       - {eval_time: 34m, alertname: KubeServiceLostItsPods}
@@ -82,6 +90,8 @@ tests:
         values: 1x29 stale
       - series: kube_pod_status_ready{namespace="shop", pod="once-1", condition="true"}
         values: 1x29 0x90
+      - series: kube_pod_status_ready{namespace="shop", pod="once-1", condition="false"}
+        values: 0x29 1x90
     alert_rule_test:
       - {eval_time: 16m, alertname: KubeServiceLostItsPods}
       - {eval_time: 60m, alertname: KubeServiceLostItsPods}
@@ -151,7 +161,7 @@ tests:
       - {eval_time: 120m, alertname: KubeServiceLostItsPods}
   # Somebody scales the app to zero at minute 20. Its Pod takes 30 minutes to finish what it was doing: it gets no
   # new requests, but it is still ready. Then the Service is just as empty as in the outage. A Pod of another app in
-  # the same namespace is ready, and so is one with the same name in another namespace.
+  # the same namespace is ready, and so is one with the same name in another namespace, and in another cluster.
   - name: "KubeServiceLostItsPods: meant"
     interval: 1m
     input_series:
@@ -166,6 +176,8 @@ tests:
       - series: kube_pod_status_ready{namespace="shop", pod="client-1", condition="true"}
         values: 1x120
       - series: kube_pod_status_ready{namespace="test", pod="web-0", condition="true"}
+        values: 1x120
+      - series: kube_pod_status_ready{cluster="two", namespace="shop", pod="web-0", condition="true"}
         values: 1x120
     alert_rule_test:
       - {eval_time: 37m, alertname: KubeServiceLostItsPods}
