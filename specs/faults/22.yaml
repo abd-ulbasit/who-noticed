@@ -1,0 +1,50 @@
+format: 1
+id: "22"
+name: Network plugin missing on one node
+breaks: >-
+  A file of the network plugin is gone from a node. What runs there keeps its network. A new Pod on that node gets
+  none, so it never starts.
+inject:
+  within: 1m
+  run: docker exec "$WORKER" mv /opt/cni/bin/ptp /opt/cni/ptp.old
+check:
+  asks: Does a new Pod run?
+  within: 3m
+  run: |
+    pod=proof-$RANDOM$RANDOM
+    kubectl --namespace shop run "$pod" --image="$AGNHOST" --restart=Never --command -- true
+    kubectl --namespace shop wait "pod/$pod" --for=jsonpath='{.status.phase}'=Succeeded --timeout=30s
+    kubectl --namespace shop get pod "$pod" --output=jsonpath='phase: {.status.phase}{"\n"}'
+    kubectl --namespace shop get events --field-selector="involvedObject.name=$pod,reason=FailedCreatePodSandBox" \
+      --output=jsonpath='{range .items[*]}{.message}{"\n"}{end}'
+    kubectl --namespace shop delete pod "$pod" --wait=false >/dev/null
+  works: '\nphase: Succeeded$'
+  broken: 'timed out waiting for the condition on pods/proof-[0-9]+\nphase: Pending\n.*failed to find plugin "ptp" in path'
+target:
+  # No metric has a label for the plugin itself. It is about the plugin when the node gives a Pod its network or takes it
+  # away, and when the node says whether its network is ready.
+  - '{operation_type="run_podsandbox"}'
+  - '{operation_type="stop_podsandbox"}'
+  - '{node="who-noticed-worker", operation_type=~".*podsandbox.*"}'
+  - '{node="who-noticed-worker", condition=~"Ready|NetworkUnavailable"}'
+  # The program that sets the plugin up on every node.
+  - '{namespace="kube-system", daemonset="kindnet"}'
+  - '{namespace="kube-system", pod=~"kindnet-.*"}'
+  - '{namespace="kube-system", container="kindnet-cni"}'
+  - '{namespace="kube-system", owner_name="kindnet"}'
+  - '{namespace="kube-system", created_by_name="kindnet"}'
+  - '{namespace="kube-system", service_account="kindnet"}'
+consequences:
+  # kube-state-metrics speaks of the node under its own Pod's name. A node that is short of something is another matter.
+  - because: No new Pod starts on that node.
+    match: ['{node="who-noticed-worker", pod=~"(kps-kube-state-metrics-.*)?", condition!~".*Pressure", eviction_signal=""}']
+  - because: The next Pod of the CronJob never starts, and no other is made while it waits, so there are no more reports.
+    match:
+      - '{namespace="shop", cronjob="report"}'
+      - '{namespace="shop", job_name=~"report-.*"}'
+      - '{namespace="shop", pod=~"report-.*"}'
+      - '{namespace="shop", container="report"}'
+      - '{namespace="shop", owner_name=~"report(-.*)?"}'
+      - '{namespace="shop", created_by_name=~"report-.*"}'
+  - because: Numbers for the namespace as a whole, such as its waiting Pods, name none of them.
+    match: ['{namespace="shop", pod="", deployment="", replicaset="", service="", endpointslice=""}']

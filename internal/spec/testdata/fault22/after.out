@@ -1,0 +1,6 @@
+pod/proof-3126823554 created
+error: timed out waiting for the condition on pods/proof-3126823554
+phase: Pending
+Failed to create pod sandbox: rpc error: code = Unknown desc = failed to setup network for sandbox "2b96d33bc863a0e6f0b435c4ac72f5286ebe81f8ade74d60b35d98b9d44b44d6": plugin type="ptp" failed (add): failed to find plugin "ptp" in path [/opt/cni/bin]
+Failed to create pod sandbox: rpc error: code = Unknown desc = failed to setup network for sandbox "030f56abfd810d5e024c555661d18bc17adb99b468cccd9344d0fc0bf61c6a3d": plugin type="ptp" failed (add): failed to find plugin "ptp" in path [/opt/cni/bin]
+Failed to create pod sandbox: rpc error: code = Unknown desc = failed to setup network for sandbox "1b4d360851251cc1dced6838f822831e79aed69e6e0e4627f10574bda4f79873": plugin type="ptp" failed (add): failed to find plugin "ptp" in path [/opt/cni/bin]

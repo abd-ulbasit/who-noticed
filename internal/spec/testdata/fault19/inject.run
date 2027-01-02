@@ -1,0 +1,4 @@
+kubectl --namespace kube-system get configmap coredns --output=json | jq '
+  "\n    ready\n" as $ready | .data.Corefile |= if contains($ready)
+  then sub($ready; $ready + "    hosts {\n        192.0.2.10 printer.example.internal\n    }\n")
+  else error("no line to put the hosts block after") end' | kubectl replace --filename=-

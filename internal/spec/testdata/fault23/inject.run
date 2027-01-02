@@ -1,0 +1,1 @@
+kubectl label namespace shop pod-security.kubernetes.io/enforce=restricted

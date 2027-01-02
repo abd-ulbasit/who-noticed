@@ -1,0 +1,56 @@
+format: 1
+id: "24"
+name: Alertmanager asks for more memory than any node has
+breaks: >-
+  Somebody raises the memory that Alertmanager asks for, far too high. Its only Pod is replaced, and the new one fits
+  on no node. So nothing sends alerts to people any more.
+inject:
+  within: 1m
+  run: |
+    kubectl --namespace monitoring patch alertmanager kps-kube-prometheus-stack-alertmanager --type=merge \
+      --patch='{"spec": {"resources": {"requests": {"memory": "1Ti"}}}}'
+check:
+  asks: Does Alertmanager answer?
+  within: 5m
+  run: |
+    address=$(kubectl --namespace monitoring get service kps-kube-prometheus-stack-alertmanager --output=jsonpath='{.spec.clusterIP}')
+    kubectl --namespace shop exec deployment/client -- curl -s -S -f -m 10 -o /dev/null "http://$address:9093/-/ready"
+    echo "asked through its Service: $?"
+    kubectl --namespace monitoring get pods --selector=alertmanager=kps-kube-prometheus-stack-alertmanager \
+      --output=jsonpath='{range .items[*]}its Pod: {.status.phase}{range .status.conditions[?(@.type=="PodScheduled")]} {.message}{end}{"\n"}{end}'
+  works: '^asked through its Service: 0\nits Pod: Running$'
+  broken: '\nasked through its Service: 7\nits Pod: Pending 0/3 nodes are available: .*Insufficient memory'
+target:
+  - '{job="kps-kube-prometheus-stack-alertmanager"}'
+  - '{namespace="monitoring", statefulset="alertmanager-kps-kube-prometheus-stack-alertmanager"}'
+  - '{namespace="monitoring", pod=~"alertmanager-kps-kube-prometheus-stack-alertmanager-.*"}'
+  - '{namespace="monitoring", container="alertmanager"}'
+  - '{namespace="monitoring", service=~"kps-kube-prometheus-stack-alertmanager|alertmanager-operated"}'
+  - '{namespace="monitoring", endpointslice=~"(kps-kube-prometheus-stack-alertmanager|alertmanager-operated)-.*"}'
+  - '{namespace="monitoring", owner_name=~"(alertmanager-)?kps-kube-prometheus-stack-alertmanager"}'
+  - '{namespace="monitoring", created_by_name="alertmanager-kps-kube-prometheus-stack-alertmanager"}'
+  - '{namespace="monitoring", targetref_name=~"alertmanager-kps-kube-prometheus-stack-alertmanager-.*"}'
+  - '{namespace="monitoring", service_account="kps-kube-prometheus-stack-alertmanager"}'
+  - '{namespace="monitoring", secret=~"alertmanager-kps-kube-prometheus-stack-alertmanager.*"}'
+  # As the operator and the controller manager call it.
+  - '{name="kps-kube-prometheus-stack-alertmanager"}'
+  - '{job="kps-kube-prometheus-stack-operator", controller="alertmanager"}'
+  - '{job="kps-kube-prometheus-stack-operator", name=~"alertmanager(_status)?"}'
+  - '{statefulset_name="alertmanager-kps-kube-prometheus-stack-alertmanager"}'
+  # As Prometheus calls it: where it sends alerts, and what it scrapes.
+  - '{job="kps-kube-prometheus-stack-prometheus", alertmanager=~".+"}'
+  - '{dialer_name="alertmanager"}'
+  - '{job="kps-kube-prometheus-stack-prometheus", scrape_job=~"serviceMonitor/monitoring/kps-kube-prometheus-stack-alertmanager/.*"}'
+  - '{job="kps-kube-prometheus-stack-prometheus", config=~"serviceMonitor/monitoring/kps-kube-prometheus-stack-alertmanager/.*"}'
+  - '{job="kps-kube-prometheus-stack-prometheus", dialer_name=~"serviceMonitor/monitoring/kps-kube-prometheus-stack-alertmanager/.*"}'
+  # It says that nothing with such a job is there, and has no label at all.
+  - '{alertname="PrometheusAlertmanagerJobMissing"}'
+consequences:
+  # What Prometheus counts about its alerts has only its own labels. Nothing else about Prometheus is broken.
+  - because: Prometheus has nobody to send its alerts to.
+    match: ['{job="kps-kube-prometheus-stack-prometheus", scrape_job="", config="", rule_group="", dialer_name=""}']
+  - because: The cluster is asked for more memory than it has. This alert has no label but its severity.
+    match: ['{alertname="KubeMemoryOvercommit"}']
+  - because: Numbers for the namespace as a whole, such as its waiting Pods, name none of them.
+    match:
+      - '{namespace="monitoring", pod="", deployment="", replicaset="", daemonset="", statefulset="", service="", endpointslice="", container="", job=~"(kube-state-metrics)?"}'
