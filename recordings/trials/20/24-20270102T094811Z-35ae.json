@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "24-20270102T094811Z-35ae",
+  "fault": "24",
+  "trial": true,
+  "accepted": false,
+  "problems": [
+    "trial run: never scored"
+  ],
+  "archive": "24-20270102T094811Z-35ae.tar.gz",
+  "bytes": 4408278,
+  "sha256": "d939d7cb946e03d72702a9b3b33e0d7e6fb72c15f8efc66c26437d21caec9683"
+}

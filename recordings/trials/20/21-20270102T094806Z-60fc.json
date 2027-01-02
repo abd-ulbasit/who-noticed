@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "21-20270102T094806Z-60fc",
+  "fault": "21",
+  "trial": true,
+  "accepted": false,
+  "problems": [
+    "trial run: never scored"
+  ],
+  "archive": "21-20270102T094806Z-60fc.tar.gz",
+  "bytes": 4317921,
+  "sha256": "01e698b8ce65fd5329fd24aae8a937c08041e3e44f8133fc1d8f1619e431737e"
+}

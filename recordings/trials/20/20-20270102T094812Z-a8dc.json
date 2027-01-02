@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "20-20270102T094812Z-a8dc",
+  "fault": "20",
+  "trial": true,
+  "accepted": false,
+  "problems": [
+    "trial run: never scored"
+  ],
+  "archive": "20-20270102T094812Z-a8dc.tar.gz",
+  "bytes": 4444448,
+  "sha256": "562b1a65d9f9891333a1a824eb0d2dd7b731bb4857b4d6268e17644eb690ca90"
+}

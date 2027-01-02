@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "19-20270102T094804Z-32d6",
+  "fault": "19",
+  "trial": true,
+  "accepted": false,
+  "problems": [
+    "trial run: never scored"
+  ],
+  "archive": "19-20270102T094804Z-32d6.tar.gz",
+  "bytes": 4417426,
+  "sha256": "5dfc14598abc4b2c5f51cb3980457b9a807342f82bb284f38299361a72205596"
+}

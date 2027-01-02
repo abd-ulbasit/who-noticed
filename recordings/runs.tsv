@@ -9,3 +9,4 @@ run	attempt	kind	why
 17	1	released	the second wave: the same twelve and two quiet runs. Fault 05 and one quiet run stopped before the injection
 18	1	released	fault 05 and one quiet run again, because both had stopped before the injection in run 17
 19	1	not released	a quiet run over the full window, to see the test bed of milestone 4 healthy before the first run that counts
+20	1	trial	the six new outages of milestone 4 once each, and the quiet trial with the checks of all 24
