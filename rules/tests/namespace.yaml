@@ -1,0 +1,88 @@
+# The tests of KubeNamespaceStuckTerminating. One sample and one evaluation each minute.
+rule_files: [../missing-alerts.yaml]
+evaluation_interval: 1m
+tests:
+  # Deleted at minute 10 and never gone. kube-state-metrics itself moves to another Pod at minute 31, which
+  # must not start the waiting time again. In another cluster, "two", the same happens to a namespace of that name.
+  - name: "KubeNamespaceStuckTerminating: outage"
+    interval: 1m
+    input_series:
+      - series: kube_namespace_status_phase{namespace="orders", phase="Terminating", instance="10.0.0.1:8080", pod="ksm-a"}
+        values: 0x9 1x20 stale
+      - series: kube_namespace_status_phase{namespace="orders", phase="Terminating", instance="10.0.0.2:8080", pod="ksm-b"}
+        values: _x31 1x100
+      - series: kube_namespace_status_phase{namespace="orders", phase="Active", instance="10.0.0.1:8080", pod="ksm-a"}
+        values: 1x9 0x20 stale
+      - series: kube_namespace_status_phase{namespace="shop", phase="Terminating", instance="10.0.0.1:8080", pod="ksm-a"}
+        values: 0x30 stale
+      - series: kube_namespace_status_phase{cluster="two", namespace="orders", phase="Terminating"}
+        values: 0x9 1x120
+    alert_rule_test:
+      - {eval_time: 69m, alertname: KubeNamespaceStuckTerminating}
+      - eval_time: 71m
+        alertname: KubeNamespaceStuckTerminating
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: orders}
+            exp_annotations:
+              summary: A namespace is being deleted and does not go away.
+              description: >-
+                Namespace orders has been Terminating for an hour. Nothing new can be made in it, and its name cannot
+                be used again. Something in it still has a finalizer, or an API of the cluster does not answer. The
+                conditions in its status say which.
+          - exp_labels: {severity: warning, cluster: two, namespace: orders}
+            exp_annotations:
+              summary: A namespace is being deleted and does not go away.
+              description: >-
+                Namespace orders has been Terminating for an hour. Nothing new can be made in it, and its name cannot
+                be used again. Something in it still has a finalizer, or an API of the cluster does not answer. The
+                conditions in its status say which.
+  - name: "KubeNamespaceStuckTerminating: healthy"
+    interval: 1m
+    input_series:
+      - series: kube_namespace_status_phase{namespace="orders", phase="Terminating", pod="ksm-a"}
+        values: 0x180
+      - series: kube_namespace_status_phase{namespace="orders", phase="Active", pod="ksm-a"}
+        values: 1x180
+    alert_rule_test:
+      - {eval_time: 61m, alertname: KubeNamespaceStuckTerminating}
+      - {eval_time: 180m, alertname: KubeNamespaceStuckTerminating}
+  # A preview of an app gets a fresh namespace of the same name again and again. Each deletion takes 25 minutes, and
+  # all of them together more than an hour.
+  - name: "KubeNamespaceStuckTerminating: rollout"
+    interval: 1m
+    input_series:
+      - series: kube_namespace_status_phase{namespace="preview", phase="Terminating", pod="ksm-a"}
+        values: 0x9 1x24 0x9 1x24 0x9 1x24 0x60
+      - series: kube_namespace_status_phase{namespace="preview", phase="Active", pod="ksm-a"}
+        values: 1x9 0x24 1x9 0x24 1x9 0x24 1x60
+    alert_rule_test:
+      - {eval_time: 72m, alertname: KubeNamespaceStuckTerminating}
+      - {eval_time: 104m, alertname: KubeNamespaceStuckTerminating}
+      - {eval_time: 160m, alertname: KubeNamespaceStuckTerminating}
+  # Somebody removes the finalizer at minute 90, and the namespace is gone.
+  - name: "KubeNamespaceStuckTerminating: repair"
+    interval: 1m
+    input_series:
+      - series: kube_namespace_status_phase{namespace="orders", phase="Terminating", pod="ksm-a"}
+        values: 1x89 stale
+    alert_rule_test:
+      - eval_time: 89m
+        alertname: KubeNamespaceStuckTerminating
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: orders}
+            exp_annotations:
+              summary: A namespace is being deleted and does not go away.
+              description: >-
+                Namespace orders has been Terminating for an hour. Nothing new can be made in it, and its name cannot
+                be used again. Something in it still has a finalizer, or an API of the cluster does not answer. The
+                conditions in its status say which.
+      - {eval_time: 91m, alertname: KubeNamespaceStuckTerminating}
+  # A deletion that is slow for a good reason: a database gets 45 minutes to shut down.
+  - name: "KubeNamespaceStuckTerminating: meant"
+    interval: 1m
+    input_series:
+      - series: kube_namespace_status_phase{namespace="archive", phase="Terminating", pod="ksm-a"}
+        values: 0x9 1x45 stale
+    alert_rule_test:
+      - {eval_time: 54m, alertname: KubeNamespaceStuckTerminating}
+      - {eval_time: 72m, alertname: KubeNamespaceStuckTerminating}

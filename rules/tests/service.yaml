@@ -1,0 +1,173 @@
+# The tests of KubeServiceLostItsPods. One sample and one evaluation each minute.
+# An EndpointSlice is the list of the addresses behind a Service. Its name is that of the Service and five letters.
+rule_files: [../missing-alerts.yaml]
+evaluation_interval: 1m
+tests:
+  # At minute 20 the Service "web" begins to look for a label that no Pod has. Its Pod stays ready and is still behind
+  # another Service. kube-state-metrics moves to another Pod at minute 26, and keeps its address, as on the network of
+  # its node: that must neither start the waiting time again nor break the query. In another cluster, "two", a Service
+  # with the same names is fine.
+  - name: "KubeServiceLostItsPods: outage"
+    interval: 1m
+    input_series:
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="web-abcde", instance="10.0.0.1:8080", pod="ksm-a"}
+        values: 1x25 stale
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="web-abcde", instance="10.0.0.1:8080", pod="ksm-b"}
+        values: _x26 1x800
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="web-abcde", targetref_kind="Pod", targetref_name="web-1", ready="true", instance="10.0.0.1:8080", pod="ksm-a"}
+        values: 1x19 stale
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="other-abcde", instance="10.0.0.1:8080", pod="ksm-a"}
+        values: 1x25 stale
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="other-abcde", instance="10.0.0.1:8080", pod="ksm-b"}
+        values: _x26 1x800
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="other-abcde", targetref_kind="Pod", targetref_name="web-1", ready="true", instance="10.0.0.1:8080", pod="ksm-a"}
+        values: 1x25 stale
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="other-abcde", targetref_kind="Pod", targetref_name="web-1", ready="true", instance="10.0.0.1:8080", pod="ksm-b"}
+        values: _x26 1x800
+      - series: kube_pod_status_ready{namespace="shop", pod="web-1", condition="true", instance="10.0.0.1:8080"}
+        values: 1x826
+      - series: kube_endpointslice_info{cluster="two", namespace="shop", endpointslice="web-abcde"}
+        values: 1x826
+      - series: kube_endpointslice_endpoints{cluster="two", namespace="shop", endpointslice="web-abcde", targetref_kind="Pod", targetref_name="web-1", ready="true"}
+        values: 1x826
+    alert_rule_test:
+      - {eval_time: 34m, alertname: KubeServiceLostItsPods}
+      - eval_time: 36m
+        alertname: KubeServiceLostItsPods
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: shop, endpointslice: web-abcde}
+            exp_annotations:
+              summary: A Service has no Pods any more, and Pods that it had are still ready.
+              description: >-
+                EndpointSlice shop/web-abcde has been empty for 15 minutes, so nothing answers at its Service, whose
+                name is that of the slice without its last part. Pods that were in it are still ready. Compare the
+                selector of the Service with the labels of the Pods.
+      # Eleven hours later it still speaks. After twelve it does not remember the Pod, which the comment above it says.
+      - eval_time: 680m
+        alertname: KubeServiceLostItsPods
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: shop, endpointslice: web-abcde}
+            exp_annotations:
+              summary: A Service has no Pods any more, and Pods that it had are still ready.
+              description: >-
+                EndpointSlice shop/web-abcde has been empty for 15 minutes, so nothing answers at its Service, whose
+                name is that of the slice without its last part. Pods that were in it are still ready. Compare the
+                selector of the Service with the labels of the Pods.
+      - {eval_time: 800m, alertname: KubeServiceLostItsPods}
+  # "web" has its Pod. The Pod of "slow" fails its readiness probe, so it stays in the list: other rules are about
+  # that. "new" is a Service whose app is not there yet, in a young cluster. The Pod of "once" has done
+  # its work at minute 30: it left the list, and is still shown, but is not ready.
+  - name: "KubeServiceLostItsPods: healthy"
+    interval: 1m
+    input_series:
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="web-abcde", pod="ksm-a"}
+        values: 1x120
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="web-abcde", targetref_kind="Pod", targetref_name="web-1", ready="true", pod="ksm-a"}
+        values: 1x120
+      - series: kube_pod_status_ready{namespace="shop", pod="web-1", condition="true"}
+        values: 1x120
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="slow-abcde", pod="ksm-a"}
+        values: 1x120
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="slow-abcde", targetref_kind="Pod", targetref_name="slow-1", ready="true", pod="ksm-a"}
+        values: 1x29 stale
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="slow-abcde", targetref_kind="Pod", targetref_name="slow-1", ready="false", pod="ksm-a"}
+        values: _x30 1x90
+      - series: kube_pod_status_ready{namespace="shop", pod="slow-1", condition="true"}
+        values: 1x29 0x90
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="new-abcde", pod="ksm-a"}
+        values: 1x120
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="once-abcde", pod="ksm-a"}
+        values: 1x120
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="once-abcde", targetref_kind="Pod", targetref_name="once-1", ready="true", pod="ksm-a"}
+        values: 1x29 stale
+      - series: kube_pod_status_ready{namespace="shop", pod="once-1", condition="true"}
+        values: 1x29 0x90
+    alert_rule_test:
+      - {eval_time: 16m, alertname: KubeServiceLostItsPods}
+      - {eval_time: 60m, alertname: KubeServiceLostItsPods}
+      - {eval_time: 120m, alertname: KubeServiceLostItsPods}
+  # Three rollouts at minute 30. "web" stops its old Pod before the new one starts, which then needs 20 minutes.
+  # "blue" moves at once to new Pods, and the old ones stay up. "named" gets its new selector at once, and the Pods
+  # with the new label are ready 9 minutes later, while the old one still runs.
+  - name: "KubeServiceLostItsPods: rollout"
+    interval: 1m
+    input_series:
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="web-abcde", pod="ksm-a"}
+        values: 1x120
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="web-abcde", targetref_kind="Pod", targetref_name="web-1", ready="true", pod="ksm-a"}
+        values: 1x29 stale
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="web-abcde", targetref_kind="Pod", targetref_name="web-2", ready="true", pod="ksm-a"}
+        values: _x50 1x70
+      - series: kube_pod_status_ready{namespace="shop", pod="web-1", condition="true"}
+        values: 1x29 stale
+      - series: kube_pod_status_ready{namespace="shop", pod="web-2", condition="true"}
+        values: _x30 0x19 1x70
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="blue-abcde", pod="ksm-a"}
+        values: 1x120
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="blue-abcde", targetref_kind="Pod", targetref_name="blue-1", ready="true", pod="ksm-a"}
+        values: 1x29 stale
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="blue-abcde", targetref_kind="Pod", targetref_name="green-1", ready="true", pod="ksm-a"}
+        values: _x30 1x90
+      - series: kube_pod_status_ready{namespace="shop", pod="blue-1", condition="true"}
+        values: 1x120
+      - series: kube_pod_status_ready{namespace="shop", pod="green-1", condition="true"}
+        values: 1x120
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="named-abcde", pod="ksm-a"}
+        values: 1x120
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="named-abcde", targetref_kind="Pod", targetref_name="named-1", ready="true", pod="ksm-a"}
+        values: 1x29 stale
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="named-abcde", targetref_kind="Pod", targetref_name="named-2", ready="true", pod="ksm-a"}
+        values: _x39 1x81
+      - series: kube_pod_status_ready{namespace="shop", pod="named-1", condition="true"}
+        values: 1x120
+      - series: kube_pod_status_ready{namespace="shop", pod="named-2", condition="true"}
+        values: _x30 0x8 1x81
+    alert_rule_test:
+      - {eval_time: 38m, alertname: KubeServiceLostItsPods}
+      - {eval_time: 47m, alertname: KubeServiceLostItsPods}
+      - {eval_time: 120m, alertname: KubeServiceLostItsPods}
+  # The selector is mended at minute 50.
+  - name: "KubeServiceLostItsPods: repair"
+    interval: 1m
+    input_series:
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="web-abcde", pod="ksm-a"}
+        values: 1x120
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="web-abcde", targetref_kind="Pod", targetref_name="web-1", ready="true", pod="ksm-a"}
+        values: 1x19 stale _x29 1x70
+      - series: kube_pod_status_ready{namespace="shop", pod="web-1", condition="true"}
+        values: 1x120
+    alert_rule_test:
+      - eval_time: 49m
+        alertname: KubeServiceLostItsPods
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: shop, endpointslice: web-abcde}
+            exp_annotations:
+              summary: A Service has no Pods any more, and Pods that it had are still ready.
+              description: >-
+                EndpointSlice shop/web-abcde has been empty for 15 minutes, so nothing answers at its Service, whose
+                name is that of the slice without its last part. Pods that were in it are still ready. Compare the
+                selector of the Service with the labels of the Pods.
+      - {eval_time: 51m, alertname: KubeServiceLostItsPods}
+      - {eval_time: 120m, alertname: KubeServiceLostItsPods}
+  # Somebody scales the app to zero at minute 20. Its Pod takes 30 minutes to finish what it was doing: it gets no
+  # new requests, but it is still ready. Then the Service is just as empty as in the outage. A Pod of another app in
+  # the same namespace is ready, and so is one with the same name in another namespace.
+  - name: "KubeServiceLostItsPods: meant"
+    interval: 1m
+    input_series:
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="web-abcde", pod="ksm-a"}
+        values: 1x120
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="web-abcde", targetref_kind="Pod", targetref_name="web-0", ready="true", pod="ksm-a"}
+        values: 1x19 stale
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="web-abcde", targetref_kind="Pod", targetref_name="web-0", ready="false", pod="ksm-a"}
+        values: _x20 1x30 stale
+      - series: kube_pod_status_ready{namespace="shop", pod="web-0", condition="true"}
+        values: 1x50 stale
+      - series: kube_pod_status_ready{namespace="shop", pod="client-1", condition="true"}
+        values: 1x120
+      - series: kube_pod_status_ready{namespace="test", pod="web-0", condition="true"}
+        values: 1x120
+    alert_rule_test:
+      - {eval_time: 37m, alertname: KubeServiceLostItsPods}
+      - {eval_time: 67m, alertname: KubeServiceLostItsPods}
+      - {eval_time: 120m, alertname: KubeServiceLostItsPods}
