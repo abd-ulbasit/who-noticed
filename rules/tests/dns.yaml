@@ -1,0 +1,129 @@
+# The tests of ClusterDNSDown. One sample and one evaluation each minute.
+rule_files: [../missing-alerts.yaml]
+evaluation_interval: 1m
+tests:
+  # CoreDNS is scaled to zero at minute 10. Its Pods need a minute to go, and take no new questions in that time.
+  # In another cluster, "two", DNS is fine. In the cluster "three" it goes the same way as here.
+  - name: "ClusterDNSDown: outage"
+    interval: 1m
+    input_series:
+      - series: kube_service_info{namespace="kube-system", service="kube-dns", cluster_ip="10.96.0.10", pod="ksm-a"}
+        values: 1x60
+      - series: kube_endpointslice_info{namespace="kube-system", endpointslice="kube-dns-abcde", pod="ksm-a"}
+        values: 1x60
+      - series: kube_endpointslice_endpoints{namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1", ready="true", terminating="false", pod="ksm-a"}
+        values: 1x9 stale
+      - series: kube_endpointslice_endpoints{namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1", ready="false", terminating="true", pod="ksm-a"}
+        values: _x10 1 stale
+      - series: kube_endpointslice_info{namespace="kube-system", endpointslice="metrics-server-abcde", pod="ksm-a"}
+        values: 1x60
+      - series: kube_endpointslice_endpoints{namespace="kube-system", endpointslice="metrics-server-abcde", targetref_name="metrics-server-1", ready="true", pod="ksm-a"}
+        values: 1x60
+      - series: kube_service_info{cluster="two", namespace="kube-system", service="kube-dns"}
+        values: 1x60
+      - series: kube_endpointslice_info{cluster="two", namespace="kube-system", endpointslice="kube-dns-abcde"}
+        values: 1x60
+      - series: kube_endpointslice_endpoints{cluster="two", namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1", ready="true"}
+        values: 1x60
+      - series: kube_service_info{cluster="three", namespace="kube-system", service="kube-dns"}
+        values: 1x60
+      - series: kube_endpointslice_info{cluster="three", namespace="kube-system", endpointslice="kube-dns-abcde"}
+        values: 1x60
+      - series: kube_endpointslice_endpoints{cluster="three", namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1", ready="true"}
+        values: 1x9 stale
+    alert_rule_test:
+      - {eval_time: 14m, alertname: ClusterDNSDown}
+      - eval_time: 15m
+        alertname: ClusterDNSDown
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: kube-system, service: kube-dns}
+            exp_annotations:
+              summary: No DNS server of the cluster is ready.
+              description: >-
+                Service kube-system/kube-dns has had no ready Pod for 5 minutes. Pods that ask it cannot look up any
+                name, so programs that find each other by name lose each other. Look at the Deployment behind it, mostly
+                CoreDNS: how many Pods it asks for, and why none is ready.
+          - exp_labels: {severity: critical, cluster: three, namespace: kube-system, service: kube-dns}
+            exp_annotations:
+              summary: No DNS server of the cluster is ready.
+              description: >-
+                Service kube-system/kube-dns has had no ready Pod for 5 minutes. Pods that ask it cannot look up any
+                name, so programs that find each other by name lose each other. Look at the Deployment behind it, mostly
+                CoreDNS: how many Pods it asks for, and why none is ready.
+  # Four clusters. In "one" both servers are ready. "young" starts its first one after 3 minutes. In "old" the
+  # condition "ready" is not set, which Kubernetes says to read as ready. "bare" shows some EndpointSlices but not
+  # that of DNS, as when a part of kube-state-metrics is missing, so nobody can know.
+  - name: "ClusterDNSDown: healthy"
+    interval: 1m
+    input_series:
+      - series: kube_service_info{cluster="one", namespace="kube-system", service="kube-dns"}
+        values: 1x60
+      - series: kube_endpointslice_info{cluster="one", namespace="kube-system", endpointslice="kube-dns-abcde"}
+        values: 1x60
+      - series: kube_endpointslice_endpoints{cluster="one", namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1", ready="true"}
+        values: 1x60
+      - series: kube_endpointslice_endpoints{cluster="one", namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-2", ready="true"}
+        values: 1x60
+      - series: kube_service_info{cluster="young", namespace="kube-system", service="kube-dns"}
+        values: 1x60
+      - series: kube_endpointslice_info{cluster="young", namespace="kube-system", endpointslice="kube-dns-abcde"}
+        values: 1x60
+      - series: kube_endpointslice_endpoints{cluster="young", namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1", ready="true"}
+        values: _x3 1x57
+      - series: kube_service_info{cluster="old", namespace="kube-system", service="kube-dns"}
+        values: 1x60
+      - series: kube_endpointslice_info{cluster="old", namespace="kube-system", endpointslice="kube-dns-abcde"}
+        values: 1x60
+      - series: kube_endpointslice_endpoints{cluster="old", namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1"}
+        values: 1x60
+      - series: kube_service_info{cluster="bare", namespace="kube-system", service="kube-dns"}
+        values: 1x60
+      - series: kube_endpointslice_info{cluster="bare", namespace="kube-system", endpointslice="metrics-server-abcde"}
+        values: 1x60
+    alert_rule_test:
+      - {eval_time: 6m, alertname: ClusterDNSDown}
+      - {eval_time: 60m, alertname: ClusterDNSDown}
+  # A cluster with one DNS server gets a new version of it. The old Pod stops at minute 10, and the new one is ready
+  # 4 minutes later.
+  - name: "ClusterDNSDown: rollout"
+    interval: 1m
+    input_series:
+      - series: kube_service_info{namespace="kube-system", service="kube-dns"}
+        values: 1x60
+      - series: kube_endpointslice_info{namespace="kube-system", endpointslice="kube-dns-abcde"}
+        values: 1x60
+      - series: kube_endpointslice_endpoints{namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1", ready="true"}
+        values: 1x9 stale
+      - series: kube_endpointslice_endpoints{namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-2", ready="false"}
+        values: _x10 1x3 stale
+      - series: kube_endpointslice_endpoints{namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-2", ready="true"}
+        values: _x14 1x46
+    alert_rule_test:
+      - {eval_time: 13m, alertname: ClusterDNSDown}
+      - {eval_time: 16m, alertname: ClusterDNSDown}
+      - {eval_time: 60m, alertname: ClusterDNSDown}
+  # CoreDNS is scaled up again at minute 30.
+  - name: "ClusterDNSDown: repair"
+    interval: 1m
+    input_series:
+      - series: kube_service_info{namespace="kube-system", service="kube-dns"}
+        values: 1x60
+      - series: kube_endpointslice_info{namespace="kube-system", endpointslice="kube-dns-abcde"}
+        values: 1x60
+      - series: kube_endpointslice_endpoints{namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1", ready="true"}
+        values: 1x9 stale
+      - series: kube_endpointslice_endpoints{namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-3", ready="true"}
+        values: _x30 1x30
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: ClusterDNSDown
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: kube-system, service: kube-dns}
+            exp_annotations:
+              summary: No DNS server of the cluster is ready.
+              description: >-
+                Service kube-system/kube-dns has had no ready Pod for 5 minutes. Pods that ask it cannot look up any
+                name, so programs that find each other by name lose each other. Look at the Deployment behind it, mostly
+                CoreDNS: how many Pods it asks for, and why none is ready.
+      - {eval_time: 31m, alertname: ClusterDNSDown}
+      - {eval_time: 60m, alertname: ClusterDNSDown}

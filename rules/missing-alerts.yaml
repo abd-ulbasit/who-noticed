@@ -1,0 +1,95 @@
+# Our own alert rules, each for an outage that two free rule sets both missed (docs/results.md). They were written from
+# the recordings of these outages, so that they catch them proves little. docs/milestones/4.md says how they are tested
+# on outages that their writer had not seen, and for which outages there is no rule. If a rule here were wrong, it
+# would wake somebody for nothing, or stay silent while everybody trusts it.
+#
+# All three read kube-state-metrics, as kube-prometheus-stack collects it. "by (cluster, ...)" drops the labels of
+# kube-state-metrics itself, so that a new Pod of it does not start a waiting time again. If none answers for a moment,
+# the waiting time does start again. "cluster" is there for those who watch several clusters from one Prometheus. With
+# one cluster there is no such label.
+groups:
+  - name: missing-alerts
+    rules:
+      # Written for fault 09. Why this threshold and this waiting time: the threshold is one namespace that is being
+      # deleted, because there is no good number of them that never go away. A deletion is mostly done within minutes,
+      # but it can rightly take longer: Pods may have a long time to shut down, and disks and load balancers of a cloud
+      # are removed one after the other. Nobody is hurt at once by a namespace that stays, so the waiting time is an
+      # hour. That is longer than such a deletion should need, and soon enough to find out who made the mistake.
+      # It can be wrong if a Pod in the namespace may take more than an hour to stop.
+      - alert: KubeNamespaceStuckTerminating
+        expr: max by (cluster, namespace) (kube_namespace_status_phase{phase="Terminating"}) == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: A namespace is being deleted and does not go away.
+          description: >-
+            Namespace {{ $labels.namespace }} has been Terminating for an hour. Nothing new can be made in it, and its
+            name cannot be used again. Something in it still has a finalizer, or an API of the cluster does not answer.
+            The conditions in its status say which.
+
+      # Written for fault 10. Why this threshold and this waiting time: the threshold is a Service with no Pod at all,
+      # while at least one Pod that it had in the last 12 hours is still ready. An empty Service alone says nothing: an
+      # app that is scaled to zero looks the same, and there the Pods are gone. Pods that fail their readiness probe
+      # stay in the list of the Service, so this is not about them. The waiting time is 15 minutes, because a change of
+      # the selector and of the labels can come in two steps: the Service looks for new Pods that still have to start,
+      # and the old ones still run. A Deployment gets 10 minutes for that by default before Kubernetes says that it does
+      # not get on: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#progress-deadline-seconds
+      # It stays silent if the Service was wrong from the start, and it ends after 12 hours, or when the Pods are
+      # replaced, except in a StatefulSet, where a new Pod has the old name. It can be wrong if a Service is emptied
+      # while its Pods rightly go on running: on purpose, or after a failover. A database with two members can have a
+      # Service for its replica. If the other member dies, the replica takes over and leaves that Service empty.
+      - alert: KubeServiceLostItsPods
+        expr: |
+          (
+            max by (cluster, namespace, endpointslice) (kube_endpointslice_info)
+            unless on (cluster, namespace, endpointslice)
+            kube_endpointslice_endpoints
+          )
+          and on (cluster, namespace, endpointslice)
+          (
+            label_replace(
+              max by (cluster, namespace, endpointslice, targetref_name) (
+                max_over_time(kube_endpointslice_endpoints{targetref_kind="Pod"}[12h:5m])
+              ),
+              "pod", "$1", "targetref_name", "(.+)"
+            )
+            and on (cluster, namespace, pod)
+            kube_pod_status_ready{condition="true"} == 1
+          )
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: A Service has no Pods any more, and Pods that it had are still ready.
+          description: >-
+            EndpointSlice {{ $labels.namespace }}/{{ $labels.endpointslice }} has been empty for 15 minutes, so nothing
+            answers at its Service, whose name is that of the slice without its last part. Pods that were in it are
+            still ready. Compare the selector of the Service with the labels of the Pods.
+
+      # Written for fault 13. Why this threshold and this waiting time: the threshold is not one ready server behind the
+      # Service kube-dns, because one that is left still answers. That name is no choice of ours. Kubernetes keeps it
+      # for CoreDNS: https://kubernetes.io/docs/tasks/administer-cluster/dns-custom-nameservers/. Where the Service has
+      # another name, this rule is silent until the name is changed here. It is also silent if kube-state-metrics shows
+      # no such Service or no slice of it, and it sees readiness, not whether answers are right. The waiting time is 5
+      # minutes: without DNS almost everything fails at once, and a cluster with one DNS server needs a moment to start
+      # it again on a new version, or when its node is emptied for maintenance.
+      # "and on" is for a kube-state-metrics that does not collect EndpointSlices. Without it the alert would never end.
+      # Cannot tell: nodes can be told to ask another DNS server, and then kube-dns may be scaled to zero on purpose.
+      # Google describes this for its clusters: https://cloud.google.com/kubernetes-engine/docs/how-to/cloud-dns
+      - alert: ClusterDNSDown
+        expr: |
+          max by (cluster, namespace, service) (kube_service_info{namespace="kube-system", service="kube-dns"})
+          and on (cluster, namespace)
+          kube_endpointslice_info{namespace="kube-system", endpointslice=~"kube-dns.*"}
+          unless on (cluster, namespace)
+          kube_endpointslice_endpoints{namespace="kube-system", endpointslice=~"kube-dns.*", ready!="false"}
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: No DNS server of the cluster is ready.
+          description: >-
+            Service {{ $labels.namespace }}/{{ $labels.service }} has had no ready Pod for 5 minutes. Pods that ask it
+            cannot look up any name, so programs that find each other by name lose each other. Look at the Deployment
+            behind it, mostly CoreDNS: how many Pods it asks for, and why none is ready.
