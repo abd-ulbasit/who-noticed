@@ -54,15 +54,15 @@ A cell with several values has them in the order of the recordings.
 
 ### Fault 03, recording 03-20261224T004238Z-48c5
 
-- awesome, stack-defaults: not scored, overload: etcd_commit_5m_seconds is 0.3065600000000001, over the limit of 0.25
+- awesome, stack-defaults: not scored, overload: etcd_commit_5m_seconds is 0.30656, over the limit of 0.25
 
 ### Fault 06, recording 06-20261224T020835Z-c0a8
 
-- awesome, stack-defaults: not scored, overload: etcd_commit_5m_seconds is 0.43377777777777715, over the limit of 0.25
+- awesome, stack-defaults: not scored, overload: etcd_commit_5m_seconds is 0.433778, over the limit of 0.25
 
 ### Fault 09, recording 09-20261224T004034Z-353f
 
-- awesome, stack-defaults: not scored, overload: etcd_commit_5m_seconds is 0.3971657142857147, over the limit of 0.25
+- awesome, stack-defaults: not scored, overload: etcd_commit_5m_seconds is 0.397166, over the limit of 0.25
 
 ### Quiet runs on test bed 02ba85c05ae4166dd7d8fb5c3bfbcdb84e6d22df88eb781e149b7388eb231e4a
 
@@ -297,7 +297,7 @@ Recordings on this test bed: 04-20261224T141455Z-6b20, 04-20261224T172241Z-d7a9,
   - only for: 17-20261224T154445Z-5a15, 17-20261224T173813Z-c45b
 - refused: quiet-20261224T021032Z-25fa, check: it did not run the check that fault "18" has now
   - only for: 18-20261224T154452Z-7112, 18-20261224T185716Z-59d8
-- refused: quiet-20261224T021032Z-25fa, overload: etcd_commit_5m_seconds is 0.29952000000000073, over the limit of 0.25 (all 24)
+- refused: quiet-20261224T021032Z-25fa, overload: etcd_commit_5m_seconds is 0.29952, over the limit of 0.25 (all 24)
 
 ### Quiet runs on test bed ccb89d081181bd75bc114ba72e78cce3b8f48df91ac23e560f8c240b6e5494ff
 
@@ -351,7 +351,7 @@ Recordings on this test bed: 01-20261224T003808Z-81f8, 01-20261224T003811Z-588d,
   - only for: 09-20261224T004034Z-353f, 09-20261224T021101Z-0d77, 09-20261224T035329Z-8d44
 - refused: quiet-20261223T204006Z-5e31, check: it did not run the check that fault "10" has now
   - only for: 10-20261224T003808Z-6804, 10-20261224T021004Z-cf28
-- refused: quiet-20261224T021032Z-25fa, overload: etcd_commit_5m_seconds is 0.29952000000000073, over the limit of 0.25 (all 15)
+- refused: quiet-20261224T021032Z-25fa, overload: etcd_commit_5m_seconds is 0.29952, over the limit of 0.25 (all 15)
 - refused: quiet-20261224T154514Z-6681, bed: another test bed (all 15)
 - refused: quiet-20261224T155017Z-13c7, bed: another test bed (all 15)
 - refused: quiet-20261224T185248Z-721a, bed: another test bed (all 15)
@@ -370,7 +370,7 @@ Recordings on this test bed: 02-20261223T203813Z-b7dc
 - refused: quiet-20261224T003812Z-0fb3, bed: another test bed (all 1)
 - refused: quiet-20261224T021026Z-c0d5, bed: another test bed (all 1)
 - refused: quiet-20261224T021032Z-25fa, bed: another test bed (all 1)
-- refused: quiet-20261224T021032Z-25fa, overload: etcd_commit_5m_seconds is 0.29952000000000073, over the limit of 0.25 (all 1)
+- refused: quiet-20261224T021032Z-25fa, overload: etcd_commit_5m_seconds is 0.29952, over the limit of 0.25 (all 1)
 - refused: quiet-20261224T154514Z-6681, bed: another test bed (all 1)
 - refused: quiet-20261224T155017Z-13c7, bed: another test bed (all 1)
 - refused: quiet-20261224T185248Z-721a, bed: another test bed (all 1)

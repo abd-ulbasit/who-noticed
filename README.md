@@ -20,8 +20,8 @@ filled it in: on 2026-12-26, after all 18 outages were recorded, the owner decid
 ([decision 6](docs/PRD.md#decisions)). The tables say "not written". If you want to predict, write yours down before you
 open any of these:
 
-- [The results page](docs/results.md), [its whole table](docs/results-table.md), the section [The result](#the-result)
-  below, and the pages of
+- [The results page](docs/results.md), [its whole table](docs/results-table.md), the sections [The result](#the-result)
+  and [Check milestones 2 and 3](#check-milestones-2-and-3) below, and the pages of
   [milestone 2](docs/milestones/2.md) and [milestone 3](docs/milestones/3.md).
 - The releases of this repository, the downloads of a run of the workflow `record`, and what `make table`,
   `make score` and `make compare` write. They hold what Prometheus recorded, also in short trials. From run 11 on, the
@@ -255,6 +255,33 @@ make down
 
 The `record` command should end with status 1 and print the archive it made, `.recordings/ID.tar.gz`. Give the script
 the file beside it: `SKIPPED=.recordings/ID.json scripts/close-milestone-1.sh 02-20261223T203813Z-b7dc`.
+
+## Check milestones 2 and 3
+
+This repeats what was published, without a cluster. Milestone 2 has six outages and milestone 3 all 18:
+
+```sh
+make table MILESTONE=2
+scripts/close-milestone-2.sh -published docs/results.md
+
+make table MILESTONE=3
+make compare
+scripts/close-milestone-3.sh -published docs/results.md
+```
+
+Each script prints `OK` or `FAIL` for each point of "Done when" of [its milestone](docs/PRD.md#milestones), and no
+result. It also holds the published page against the table that you just made, and the script of milestone 3 the
+[whole table](docs/results-table.md) too, byte for byte. All is well when no line begins with `FAIL` and the exit status
+is 0. For milestone 2 the last line is then `GO ON`. `STOP` there would mean that both rule sets got the same verdict on
+all six outages.
+
+To see whether your machine scores a rule file as another one does, run `make score` with the same rules on both, over
+every outage, so without `FAULTS`. Then add `-stranger THEIRS OURS` to the script of milestone 3: the two `table.md`
+files. They must be equal.
+
+On GitHub's Ubuntu machines with 4 cores, `make table` took 20 minutes for milestone 2 and 42 minutes for milestone 3,
+and `make compare` under 3 minutes ([the run](https://github.com/abd-ulbasit/who-noticed/actions/runs/53213501626)). That
+run ended as failed, because the published table had digits that differ between kinds of processor. They are rounded now.
 
 ## Earlier work
 
