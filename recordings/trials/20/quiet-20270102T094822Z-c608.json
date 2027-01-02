@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "quiet-20270102T094822Z-c608",
+  "fault": "quiet",
+  "trial": true,
+  "accepted": false,
+  "problems": [
+    "trial run: never scored"
+  ],
+  "archive": "quiet-20270102T094822Z-c608.tar.gz",
+  "bytes": 4490799,
+  "sha256": "3e9c801065719f3cb1a3e95d48522336cf2f957750870c3d58d0a343862de110"
+}

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "22-20270102T094804Z-554a",
+  "fault": "22",
+  "trial": true,
+  "accepted": false,
+  "problems": [
+    "trial run: never scored"
+  ],
+  "archive": "22-20270102T094804Z-554a.tar.gz",
+  "bytes": 4350981,
+  "sha256": "f74f44f8c14d534f27ede56267333f8f625ecb31d6e4c1b67a14148b38164742"
+}
