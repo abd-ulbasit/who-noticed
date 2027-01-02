@@ -4,10 +4,10 @@ Break a small Kubernetes cluster on purpose and record each outage. Then replay 
 recordings, and say for each outage whether an alert named the thing that broke, showed only a symptom,
 misled, or stayed silent, and after how many minutes.
 
-**Status: being built.** Milestone 1 is done: fault 2 (scheduler crash-looping) and four quiet runs are recorded and
-released, and fault 2 is scored with both rule sets ([how it was closed](docs/milestones/1.md#how-it-was-closed)).
-The six outages of milestone 2 and the other twelve of milestone 3 are recorded, released and scored, and
-[the results](docs/results.md) are published. Milestone 4, rules of our own for outages that both sets
+**Status: milestones 1, 2 and 3 are done.** All 18 outages are recorded, released and scored with both rule sets, and
+[the results](docs/results.md) are published. You can score your own rule file over the same recordings. How each
+milestone was closed: [1](docs/milestones/1.md#how-it-was-closed), [2](docs/milestones/2.md#how-it-was-closed),
+[3](docs/milestones/3.md#how-it-was-closed). Milestone 4, rules of our own for outages that both sets
 missed, is being built. The plan is in [docs/PRD.md](docs/PRD.md); its
 [early observations](docs/PRD.md#why-it-is-worth-doing) are marked there as not a result.
 
@@ -269,19 +269,31 @@ make compare
 scripts/close-milestone-3.sh -published docs/results.md
 ```
 
+The script of milestone 3 is for the repository as it was when that milestone was closed. When milestone 4 adds fault
+files, runs and releases, some of its points will say `FAIL`
+([why](docs/milestones/3.md#how-it-was-closed)). The tables can still be made and compared.
+
 Each script prints `OK` or `FAIL` for each point of "Done when" of [its milestone](docs/PRD.md#milestones), and no
 result. It also holds the published page against the table that you just made, and the script of milestone 3 the
 [whole table](docs/results-table.md) too, byte for byte. All is well when no line begins with `FAIL` and the exit status
 is 0. For milestone 2 the last line is then `GO ON`. `STOP` there would mean that both rule sets got the same verdict on
-all six outages.
+all six outages. For milestone 3 the last line is one more `OK`.
+
+The scripts ask GitHub's public API which recordings are released, and the one of milestone 3 also which runs there were.
+That took 4 requests. Without a token, GitHub allows
+[60 an hour](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
 
 To see whether your machine scores a rule file as another one does, run `make score` with the same rules on both, over
-every outage, so without `FAULTS`. Then add `-stranger THEIRS OURS` to the script of milestone 3: the two `table.md`
-files. They must be equal.
+every outage, so without `FAULTS`. Then give the script of milestone 3 both tables. They must be equal:
 
-On GitHub's Ubuntu machines with 4 cores, `make table` took 20 minutes for milestone 2 and 42 minutes for milestone 3,
-and `make compare` under 3 minutes ([the run](https://github.com/abd-ulbasit/who-noticed/actions/runs/53213501626)). That
-run ended as failed, because the published table had digits that differ between kinds of processor. They are rounded now.
+```sh
+make score RULES=../my-rules
+scripts/close-milestone-3.sh -published docs/results.md -stranger ../their-table.md .runs/score/table.md
+```
+
+On GitHub's Ubuntu machines with 4 cores, `make table` took 20 minutes for milestone 2 and 44 minutes for milestone 3,
+`make compare` under 3 minutes and `make score` 10 minutes ([jobs 1 and 2 of this run](https://github.com/abd-ulbasit/who-noticed/actions/runs/53232402285)).
+Another time, `make table MILESTONE=3` took 27 minutes ([this run](https://github.com/abd-ulbasit/who-noticed/actions/runs/53226357338)).
 
 ## Earlier work
 
