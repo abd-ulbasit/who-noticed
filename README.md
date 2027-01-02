@@ -277,10 +277,11 @@ Each script prints `OK` or `FAIL` for each point of "Done when" of [its mileston
 result. It also holds the published page against the table that you just made, and the script of milestone 3 the
 [whole table](docs/results-table.md) too, byte for byte. All is well when no line begins with `FAIL` and the exit status
 is 0. For milestone 2 the last line is then `GO ON`. `STOP` there would mean that both rule sets got the same verdict on
-all six outages. For milestone 3 the last line is one more `OK`.
+all six outages. For milestone 3 it is `Not looked at: the stranger's table`, because the command above compares none.
+With `-stranger`, as below, it is one more `OK`.
 
 The scripts ask GitHub's public API which recordings are released, and the one of milestone 3 also which runs there were.
-That took 4 requests. Without a token, GitHub allows
+That is 2 requests for milestone 2 and 4 for milestone 3. Without a token, GitHub allows
 [60 an hour](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
 
 To see whether your machine scores a rule file as another one does, run `make score` with the same rules on both, over
