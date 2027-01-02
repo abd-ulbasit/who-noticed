@@ -2,6 +2,7 @@ package agree
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/abd-ulbasit/who-noticed/internal/result"
 	"github.com/abd-ulbasit/who-noticed/internal/spec"
@@ -25,8 +26,15 @@ func Overloaded(n result.Load, l spec.Limits) []string {
 		{"etcd_commit_5m_seconds", n.EtcdCommit5mSeconds, o.EtcdCommit5m.Seconds()},
 	} {
 		if number.is > number.limit {
-			problems = append(problems, fmt.Sprintf("%s is %v, over the limit of %v", number.name, number.is, number.limit))
+			problems = append(problems, fmt.Sprintf("%s is %v, over the limit of %v", number.name, shown(number.is), number.limit))
 		}
 	}
 	return problems
+}
+
+// shown rounds a number to a millionth, for the text alone. Two kinds of processor
+// can work out the same rate with other last digits, and the table that holds this
+// text has to be the same file on both.
+func shown(number float64) float64 {
+	return math.Round(number*1e6) / 1e6
 }

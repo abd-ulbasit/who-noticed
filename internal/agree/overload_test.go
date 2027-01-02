@@ -29,6 +29,12 @@ func TestOverloaded(t *testing.T) {
 		{"gap", func(l *result.Load) { l.SelfScrapeGapSeconds = 75.001 }, []string{"self_scrape_gap_seconds is 75.001, over the limit of 75"}},
 		{"cpu", func(l *result.Load) { l.CPUWaiting5m = 0.51 }, []string{"cpu_waiting_5m is 0.51, over the limit of 0.5"}},
 		{"etcd", func(l *result.Load) { l.EtcdCommit5mSeconds = 0.251 }, []string{"etcd_commit_5m_seconds is 0.251, over the limit of 0.25"}},
+		// The same recording of fault 3, replayed on Apple silicon and on x86-64.
+		{"on Apple silicon", func(l *result.Load) { l.EtcdCommit5mSeconds = 0.3065600000000001 }, []string{"etcd_commit_5m_seconds is 0.30656, over the limit of 0.25"}},
+		{"on x86-64", func(l *result.Load) { l.EtcdCommit5mSeconds = 0.30656000000000116 }, []string{"etcd_commit_5m_seconds is 0.30656, over the limit of 0.25"}},
+		// Only the text is rounded, and to the nearest: these two are over the limit by less than it shows.
+		{"just over", func(l *result.Load) { l.EtcdCommit5mSeconds = 0.2500001 }, []string{"etcd_commit_5m_seconds is 0.25, over the limit of 0.25"}},
+		{"rounded up", func(l *result.Load) { l.CPUWaiting5m = 0.5000006 }, []string{"cpu_waiting_5m is 0.500001, over the limit of 0.5"}},
 		// The producer gives 0 for a number without data.
 		{"no data", func(l *result.Load) {
 			l.CPUWaiting5m, l.MissedEvaluations = 0, 3

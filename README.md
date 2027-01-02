@@ -256,6 +256,30 @@ make down
 The `record` command should end with status 1 and print the archive it made, `.recordings/ID.tar.gz`. Give the script
 the file beside it: `SKIPPED=.recordings/ID.json scripts/close-milestone-1.sh 02-20261223T203813Z-b7dc`.
 
+## Check milestones 2 and 3
+
+This repeats what was published, without a cluster. Milestone 2 has six outages and milestone 3 all 18:
+
+```sh
+make table MILESTONE=2
+scripts/close-milestone-2.sh -published docs/results.md
+
+make table MILESTONE=3
+make compare
+scripts/close-milestone-3.sh -published docs/results.md
+```
+
+Each script prints `OK` or `FAIL` for each point of "Done when" of [its milestone](docs/PRD.md#milestones), and no
+result. It also holds the published page and its [whole table](docs/results-table.md) against the table that you just
+made. All is well when no line begins with `FAIL` and the exit status is 0. For milestone 2 the last line is then
+`GO ON`. `STOP` there would mean that both rule sets got the same verdict on all six outages.
+
+To see whether your machine scores a rule file as another one does, run `make score` with the same rules on both, and
+add `-stranger THEIRS OURS` to the script of milestone 3: the two `table.md` files. They must be equal.
+
+On GitHub's Ubuntu machines with 4 cores, `make table` took 20 minutes for milestone 2 and 42 minutes for milestone 3,
+and `make compare` under 3 minutes ([the run](https://github.com/abd-ulbasit/who-noticed/actions/runs/53213501626)).
+
 ## Earlier work
 
 Others got to parts of this before us.
