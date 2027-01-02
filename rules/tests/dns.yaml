@@ -3,7 +3,7 @@ rule_files: [../missing-alerts.yaml]
 evaluation_interval: 1m
 tests:
   # CoreDNS is scaled to zero at minute 10. Its Pods need a minute to go, and take no new questions in that time.
-  # In another cluster, "two", DNS is fine.
+  # In another cluster, "two", DNS is fine. In the cluster "three" it goes the same way as here.
   - name: "ClusterDNSDown: outage"
     interval: 1m
     input_series:
@@ -25,12 +25,25 @@ tests:
         values: 1x60
       - series: kube_endpointslice_endpoints{cluster="two", namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1", ready="true"}
         values: 1x60
+      - series: kube_service_info{cluster="three", namespace="kube-system", service="kube-dns"}
+        values: 1x60
+      - series: kube_endpointslice_info{cluster="three", namespace="kube-system", endpointslice="kube-dns-abcde"}
+        values: 1x60
+      - series: kube_endpointslice_endpoints{cluster="three", namespace="kube-system", endpointslice="kube-dns-abcde", targetref_name="coredns-1", ready="true"}
+        values: 1x9 stale
     alert_rule_test:
       - {eval_time: 14m, alertname: ClusterDNSDown}
       - eval_time: 15m
         alertname: ClusterDNSDown
         exp_alerts:
           - exp_labels: {severity: critical, namespace: kube-system, service: kube-dns}
+            exp_annotations:
+              summary: No DNS server of the cluster is ready.
+              description: >-
+                Service kube-system/kube-dns has had no ready Pod for 5 minutes. Pods that ask it cannot look up any
+                name, so programs that find each other by name lose each other. Look at the Deployment behind it, mostly
+                CoreDNS: how many Pods it asks for, and why none is ready.
+          - exp_labels: {severity: critical, cluster: three, namespace: kube-system, service: kube-dns}
             exp_annotations:
               summary: No DNS server of the cluster is ready.
               description: >-

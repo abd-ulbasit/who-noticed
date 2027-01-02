@@ -4,7 +4,8 @@ evaluation_interval: 1m
 tests:
   # Deleted at minute 10 and never gone. kube-state-metrics itself moves to another Pod at minute 31, which
   # must not start the waiting time again. In another cluster, "two", the same happens to a namespace of that name,
-  # and two kube-state-metrics run side by side.
+  # and two kube-state-metrics run side by side. In the cluster "gap" none answers at minutes 40 and 41. There the
+  # waiting time starts again at minute 42.
   - name: "KubeNamespaceStuckTerminating: outage"
     interval: 1m
     input_series:
@@ -20,6 +21,10 @@ tests:
         values: 0x9 1x120
       - series: kube_namespace_status_phase{cluster="two", namespace="orders", phase="Terminating", pod="ksm-b"}
         values: 0x9 1x120
+      - series: kube_namespace_status_phase{cluster="gap", namespace="orders", phase="Terminating", pod="ksm-a"}
+        values: 0x9 1x29 stale
+      - series: kube_namespace_status_phase{cluster="gap", namespace="orders", phase="Terminating", pod="ksm-b"}
+        values: _x42 1x80
     alert_rule_test:
       - {eval_time: 69m, alertname: KubeNamespaceStuckTerminating}
       - eval_time: 70m
@@ -33,6 +38,47 @@ tests:
                 be used again. Something in it still has a finalizer, or an API of the cluster does not answer. The
                 conditions in its status say which.
           - exp_labels: {severity: warning, cluster: two, namespace: orders}
+            exp_annotations:
+              summary: A namespace is being deleted and does not go away.
+              description: >-
+                Namespace orders has been Terminating for an hour. Nothing new can be made in it, and its name cannot
+                be used again. Something in it still has a finalizer, or an API of the cluster does not answer. The
+                conditions in its status say which.
+      - eval_time: 101m
+        alertname: KubeNamespaceStuckTerminating
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: orders}
+            exp_annotations:
+              summary: A namespace is being deleted and does not go away.
+              description: >-
+                Namespace orders has been Terminating for an hour. Nothing new can be made in it, and its name cannot
+                be used again. Something in it still has a finalizer, or an API of the cluster does not answer. The
+                conditions in its status say which.
+          - exp_labels: {severity: warning, cluster: two, namespace: orders}
+            exp_annotations:
+              summary: A namespace is being deleted and does not go away.
+              description: >-
+                Namespace orders has been Terminating for an hour. Nothing new can be made in it, and its name cannot
+                be used again. Something in it still has a finalizer, or an API of the cluster does not answer. The
+                conditions in its status say which.
+      - eval_time: 102m
+        alertname: KubeNamespaceStuckTerminating
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: orders}
+            exp_annotations:
+              summary: A namespace is being deleted and does not go away.
+              description: >-
+                Namespace orders has been Terminating for an hour. Nothing new can be made in it, and its name cannot
+                be used again. Something in it still has a finalizer, or an API of the cluster does not answer. The
+                conditions in its status say which.
+          - exp_labels: {severity: warning, cluster: two, namespace: orders}
+            exp_annotations:
+              summary: A namespace is being deleted and does not go away.
+              description: >-
+                Namespace orders has been Terminating for an hour. Nothing new can be made in it, and its name cannot
+                be used again. Something in it still has a finalizer, or an API of the cluster does not answer. The
+                conditions in its status say which.
+          - exp_labels: {severity: warning, cluster: gap, namespace: orders}
             exp_annotations:
               summary: A namespace is being deleted and does not go away.
               description: >-

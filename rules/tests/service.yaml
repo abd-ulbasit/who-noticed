@@ -1,5 +1,6 @@
 # The tests of KubeServiceLostItsPods. One sample and one evaluation each minute.
-# An EndpointSlice is the list of the addresses behind a Service. Its name is that of the Service and five letters or digits.
+# An EndpointSlice is the list of the addresses behind a Service. Its name is that of the Service and five letters or
+# digits.
 rule_files: [../missing-alerts.yaml]
 evaluation_interval: 1m
 tests:
@@ -7,6 +8,7 @@ tests:
   # another Service. kube-state-metrics moves to another Pod at minute 26, and keeps its address, as on the network of
   # its node: that must neither start the waiting time again nor break the query. In another cluster, "two", and in
   # another namespace, a Service with the same names is fine. In the cluster "new" it never had a Pod.
+  # In the cluster "three" the same mistake is made. "brief" had its Pod for only 10 minutes, between two full half hours.
   - name: "KubeServiceLostItsPods: outage"
     interval: 1m
     input_series:
@@ -38,6 +40,18 @@ tests:
         values: 1x826
       - series: kube_pod_status_ready{cluster="new", namespace="shop", pod="web-1", condition="true"}
         values: 1x826
+      - series: kube_endpointslice_info{cluster="three", namespace="shop", endpointslice="web-abcde"}
+        values: 1x826
+      - series: kube_endpointslice_endpoints{cluster="three", namespace="shop", endpointslice="web-abcde", targetref_kind="Pod", targetref_name="web-1", ready="true"}
+        values: 1x19 stale
+      - series: kube_pod_status_ready{cluster="three", namespace="shop", pod="web-1", condition="true"}
+        values: 1x826
+      - series: kube_endpointslice_info{namespace="shop", endpointslice="brief-abcde"}
+        values: 1x826
+      - series: kube_endpointslice_endpoints{namespace="shop", endpointslice="brief-abcde", targetref_kind="Pod", targetref_name="brief-1", ready="true"}
+        values: _x10 1x9 stale
+      - series: kube_pod_status_ready{namespace="shop", pod="brief-1", condition="true"}
+        values: _x10 1x816
     alert_rule_test:
       - {eval_time: 34m, alertname: KubeServiceLostItsPods}
       - eval_time: 36m
@@ -50,6 +64,20 @@ tests:
                 EndpointSlice shop/web-abcde has been empty for 15 minutes, so nothing answers at its Service, whose
                 name is that of the slice without its last part. Pods that were in it are still ready. Compare the
                 selector of the Service with the labels of the Pods.
+          - exp_labels: {severity: warning, cluster: three, namespace: shop, endpointslice: web-abcde}
+            exp_annotations:
+              summary: A Service has no Pods any more, and Pods that it had are still ready.
+              description: >-
+                EndpointSlice shop/web-abcde has been empty for 15 minutes, so nothing answers at its Service, whose
+                name is that of the slice without its last part. Pods that were in it are still ready. Compare the
+                selector of the Service with the labels of the Pods.
+          - exp_labels: {severity: warning, namespace: shop, endpointslice: brief-abcde}
+            exp_annotations:
+              summary: A Service has no Pods any more, and Pods that it had are still ready.
+              description: >-
+                EndpointSlice shop/brief-abcde has been empty for 15 minutes, so nothing answers at its Service, whose
+                name is that of the slice without its last part. Pods that were in it are still ready. Compare the
+                selector of the Service with the labels of the Pods.
       # Eleven hours later it still speaks. After twelve it does not remember the Pod, which the comment above it says.
       - eval_time: 680m
         alertname: KubeServiceLostItsPods
@@ -59,6 +87,20 @@ tests:
               summary: A Service has no Pods any more, and Pods that it had are still ready.
               description: >-
                 EndpointSlice shop/web-abcde has been empty for 15 minutes, so nothing answers at its Service, whose
+                name is that of the slice without its last part. Pods that were in it are still ready. Compare the
+                selector of the Service with the labels of the Pods.
+          - exp_labels: {severity: warning, cluster: three, namespace: shop, endpointslice: web-abcde}
+            exp_annotations:
+              summary: A Service has no Pods any more, and Pods that it had are still ready.
+              description: >-
+                EndpointSlice shop/web-abcde has been empty for 15 minutes, so nothing answers at its Service, whose
+                name is that of the slice without its last part. Pods that were in it are still ready. Compare the
+                selector of the Service with the labels of the Pods.
+          - exp_labels: {severity: warning, namespace: shop, endpointslice: brief-abcde}
+            exp_annotations:
+              summary: A Service has no Pods any more, and Pods that it had are still ready.
+              description: >-
+                EndpointSlice shop/brief-abcde has been empty for 15 minutes, so nothing answers at its Service, whose
                 name is that of the slice without its last part. Pods that were in it are still ready. Compare the
                 selector of the Service with the labels of the Pods.
       - {eval_time: 800m, alertname: KubeServiceLostItsPods}

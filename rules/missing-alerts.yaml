@@ -4,8 +4,9 @@
 # would wake somebody for nothing, or stay silent while everybody trusts it.
 #
 # All three read kube-state-metrics, as kube-prometheus-stack collects it. "by (cluster, ...)" drops the labels of
-# kube-state-metrics itself, so that its own restart does not start a waiting time again. "cluster" is there for those
-# who watch several clusters from one Prometheus. With one cluster there is no such label.
+# kube-state-metrics itself, so that a new Pod of it does not start a waiting time again. If none answers for a moment,
+# the waiting time does start again. "cluster" is there for those who watch several clusters from one Prometheus. With
+# one cluster there is no such label.
 groups:
   - name: missing-alerts
     rules:
@@ -69,9 +70,10 @@ groups:
       # Written for fault 13. Why this threshold and this waiting time: the threshold is not one ready server behind the
       # Service kube-dns, because one that is left still answers. That name is no choice of ours. Kubernetes keeps it
       # for CoreDNS: https://kubernetes.io/docs/tasks/administer-cluster/dns-custom-nameservers/. Where the Service has
-      # another name, this rule is silent until the name is changed here. The waiting time is 5 minutes: without DNS
-      # almost everything fails at once, and a cluster with one DNS server needs a moment to start it again on a new
-      # version, or when its node is emptied for maintenance.
+      # another name, this rule is silent until the name is changed here. It is also silent if kube-state-metrics shows
+      # no such Service or no slice of it, and it sees readiness, not whether answers are right. The waiting time is 5
+      # minutes: without DNS almost everything fails at once, and a cluster with one DNS server needs a moment to start
+      # it again on a new version, or when its node is emptied for maintenance.
       # "and on" is for a kube-state-metrics that does not collect EndpointSlices. Without it the alert would never end.
       # Cannot tell: nodes can be told to ask another DNS server, and then kube-dns may be scaled to zero on purpose.
       # Google describes this for its clusters: https://cloud.google.com/kubernetes-engine/docs/how-to/cloud-dns
